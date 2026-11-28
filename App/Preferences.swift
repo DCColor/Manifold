@@ -321,7 +321,7 @@ enum StreamValidationError: Error {
     var message: String {
         switch self {
         case .empty:    return "Enter a stream URL."
-        case .notAURL:  return "That doesn’t look like a URL."
+        case .notAURL:  return "That doesn’t look like a URL. Use srt://host:port or https://…"
         case .unrecognisedScheme(let s):
             return "Unsupported URL scheme\(s.map { " “\($0)”" } ?? ""). Use https://, srt://, or an .m3u8 link."
         // ⚠️ THE RULE, NEVER A MEASUREMENT OF WHAT WAS TYPED — the same sentence, for the same

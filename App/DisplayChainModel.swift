@@ -47,8 +47,8 @@ struct DisplayChain: Equatable {
     var chroma: String = "—"
     /// Colour S3: the file's container tags against its own bitstream, when they disagree. nil otherwise.
     var tags: String? = nil
-    /// Colour S4: this window's display's EDR headroom — "HDR headroom 8.97× (all of it)" (0.9.6 naming item 19), or
-    /// "display is in SDR mode". From the renderer's own sample of its window's screen, the one the `[EDR]` log prints.
+    /// Colour S4: this window's display's EDR headroom — "Highlights up to 4.5× SDR white", or "HDR peak about 1000 nits (10.0× SDR white)" in a reference mode (0.9.6 item 19), or
+    /// "Display is in SDR mode". From the renderer's own sample of its window's screen, the one the `[EDR]` log prints.
     var headroom: String = "—"
     /// Colour S6, L3 (D7): the window's LUT — "name.cube — 3D 33³ · tetrahedral · out Rec.2020 PQ (HDR10)
     /// (stated)" — or nil with none. `InterpretationLUTModel.readoutLine`.

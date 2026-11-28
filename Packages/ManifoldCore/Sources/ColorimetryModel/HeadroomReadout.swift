@@ -30,14 +30,16 @@ public struct EDRHeadroom: Equatable, Sendable {
     public var isSDRMode: Bool { potential <= Self.sdrThreshold }
     public var isGranted: Bool { current > Self.sdrThreshold }
 
-    /// True when the two readings would SHOW differently (two decimal places, the readout's precision).
-    /// The log and the readout move together on this test, so a log line always means the line moved.
+    /// True when the two readings would SHOW differently (one decimal place, the readout's precision; `reference` too,
+    /// since 0.9.6 shows it as a peak). The log and the readout move together on this test, so a log line always means
+    /// the line moved.
     public func differsVisibly(from other: EDRHeadroom) -> Bool {
-        Self.hundredths(current) != Self.hundredths(other.current)
-            || Self.hundredths(potential) != Self.hundredths(other.potential)
+        Self.tenths(current) != Self.tenths(other.current)
+            || Self.tenths(potential) != Self.tenths(other.potential)
+            || Self.tenths(reference) != Self.tenths(other.reference)
     }
 
-    private static func hundredths(_ v: Double) -> Int { Int((v * 100).rounded()) }
+    private static func tenths(_ v: Double) -> Int { Int((v * 10).rounded()) }
 }
 
 /// The chain readout's Headroom line.
@@ -48,29 +50,37 @@ public struct EDRHeadroom: Equatable, Sendable {
 /// rather than reading as an SDR display.
 public enum HeadroomReadout {
 
-    public static let sdrModeText = "display is in SDR mode"
+    public static let sdrModeText = "Display is in SDR mode"
 
-    /// The figures are multiples of SDR white, written with "×" so the unit is on screen (0.9.6 naming item 19, Robbie,
-    /// 2026-11-28). Three cases, judged at the readout's precision:
+    /// SDR white's luminance assumed for a reference mode's peak in nits: the reference-preset convention. macOS states
+    /// no luminance for any display (batch 5 probe, docs/BUGS.md item 19), so a nits figure is always this assumption.
+    public static let assumedSDRWhiteNits = 100.0
+
+    /// The Headroom line, in a user's words (Robbie, 2026-11-28; docs/BUGS.md, 0.9.6 UI polish item 19):
     ///
-    ///   • all of it in use:  "HDR headroom 8.97× (all of it)"
-    ///   • part of it:        "HDR headroom 2.50× of 8.97×"
-    ///   • none in use:       "HDR headroom 8.97× available, none in use" (the §6.7 state: never read as an SDR display)
+    ///   • a reference mode (`reference` > 1): "HDR peak about 1000 nits (10.0× SDR white)", nits = reference × 100,
+    ///     rounded to the nearest 10 (`assumedSDRWhiteNits`)
+    ///   • otherwise: "Highlights up to 4.5× SDR white" from `current`, what is in use now, plus " (9.0× available)"
+    ///     when the display offers more than is in use
+    ///   • HDR off for the display (`potential` 1.0): "Display is in SDR mode" (capitalized 2026-11-28, Robbie)
     ///
-    /// Was "headroom 8.97 of 8.97" and "… — none granted" until 0.9.6.
+    /// One decimal throughout. Replaces 0.9.6 batch 4's "HDR headroom 8.97× (all of it)" / "… of …" wording.
     public static func text(_ h: EDRHeadroom?) -> String {
         guard let h else { return "no screen" }
         if h.isSDRMode { return sdrModeText }
-        let potential = format(h.potential) + "×"
-        guard h.isGranted else { return "HDR headroom " + potential + " available, none in use" }
-        if format(h.current) == format(h.potential) { return "HDR headroom " + potential + " (all of it)" }
-        return "HDR headroom " + format(h.current) + "× of " + potential
+        if h.reference > EDRHeadroom.sdrThreshold {
+            let nits = Int((h.reference * assumedSDRWhiteNits / 10).rounded()) * 10
+            return "HDR peak about \(nits) nits (\(format(h.reference))× SDR white)"
+        }
+        let inUse = format(h.current)
+        let available = format(h.potential)
+        let base = "Highlights up to \(inUse)× SDR white"
+        return inUse == available || h.current > h.potential ? base : base + " (\(available)× available)"
     }
 
-    /// Two decimal places, without Foundation (this target has no Foundation dependency in its API).
+    /// One decimal place, without Foundation (this target has no Foundation dependency in its API).
     static func format(_ v: Double) -> String {
-        let n = Int((v * 100).rounded())
-        let frac = n % 100
-        return "\(n / 100)." + (frac < 10 ? "0" : "") + "\(frac)"
+        let n = Int((v * 10).rounded())
+        return "\(n / 10).\(n % 10)"
     }
 }
