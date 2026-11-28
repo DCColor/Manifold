@@ -63,7 +63,7 @@ In **Settings ▸ DeckLink Output**:
 ### Sound and live streams
 
 With **SDI, with the picture**, the SDI sound follows the audio track you've chosen, and a live stream's audio offset
-moves it too. See *Live streams*.
+moves it too. See [*Live streams*](#live-streams).
 
 ### If output stops or won't start
 
@@ -74,4 +74,4 @@ moves it too. See *Live streams*.
 | "SDI sound stopped; restart output" | Stop output and start it again. |
 | "DeckLink output is running in “…”. Turn it off there to play here." | Another window has the output. Stop it there, or play in that window. |
 
-See also *Troubleshooting*.
+See also [*Troubleshooting*](#troubleshooting).

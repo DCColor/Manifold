@@ -8,8 +8,8 @@ your first file.
 
 - A Mac with Apple silicon, running macOS 15 or later.
 - For SDI or HDMI output (optional): a Blackmagic DeckLink or UltraStudio device and Blackmagic Desktop Video. See
-  *SDI and HDMI output*.
-- For NDI sources (optional): the NDI runtime. See *Live streams*.
+  [*SDI and HDMI output*](#sdi-and-hdmi-output).
+- For NDI sources (optional): the NDI runtime. See [*Live streams*](#live-streams).
 
 ### Install Manifold
 
@@ -53,7 +53,7 @@ Manifold doesn't need an internet connection to keep working. It checks your lic
 A new window shows "Open a file — or connect a stream", with two buttons:
 
 - **Open…** chooses a file to play. You can also drag a file onto the window.
-- **Connect Stream…** connects a live stream or an NDI source. See *Live streams*.
+- **Connect Stream…** connects a live stream or an NDI source. See [*Live streams*](#live-streams).
 
 Once something is playing, the controls appear in a bar at the bottom of the picture. The bar fades after a couple of
 seconds; move the pointer over the window to bring it back.
@@ -68,24 +68,24 @@ Hold the pointer over any button to see its name. From left to right in a wide w
 
 | Button | What it does | More in |
 |---|---|---|
-| Open… | Opens a file in this window. | *Opening files* |
+| Open… | Opens a file in this window. | [*Opening files*](#opening-files) |
 | Play / Pause | Starts and stops playback. | below |
 | Mute | Mutes the sound. Hold the pointer here to show the volume slider. | below |
 | Loop playback | Plays the file over and over. | below |
-| Framing guides | Safe zones and aspect ratio guides over the picture. | *Scopes and framing guides* |
-| Subtitles | Shows subtitles from an .srt file. | *Opening files* |
-| Inspector | Shows details about the file: format, color, audio tracks. | *Opening files* |
-| Edit in Flip | Opens the file in Flip, if you have it. | *Opening files* |
-| Refresh metadata | Reads the file's metadata again, for example after it changed on disk. | *Opening files* |
-| Export Frame… | Saves the frame on screen as an image. | *Export* |
-| Share Frame… | Sends the frame on screen through the macOS share menu. | *Export* |
-| Audio track | Chooses which audio track you hear, when the file has more than one. | *Opening files* |
-| Show or hide scopes | Shows the scopes below the picture. | *Scopes and framing guides* |
-| DeckLink output | Starts and stops SDI or HDMI output. | *SDI and HDMI output* |
-| Streaming | Connects and disconnects live streams and NDI sources. | *Live streams* |
-| Tags | Shows the file's color tags and lets you correct them or load a LUT. | *Color and display modes* |
-| Display transform | How the picture is shown on your screen: macOS, Reference or Bypass. | *Color and display modes* |
-| A/V | Moves a live stream's sound earlier or later. Shown only while a stream plays. | *Live streams* |
+| Framing guides | Safe zones and aspect ratio guides over the picture. | [*Scopes and framing guides*](#scopes-and-framing-guides) |
+| Subtitles | Shows subtitles from an .srt file. | [*Opening files*](#opening-files) |
+| Inspector | Shows details about the file: format, color, audio tracks. | [*Opening files*](#opening-files) |
+| Edit in Flip | Opens the file in Flip, if you have it. | [*Opening files*](#opening-files) |
+| Refresh metadata | Reads the file's metadata again, for example after it changed on disk. | [*Opening files*](#opening-files) |
+| Export Frame… | Saves the frame on screen as an image. | [*Export*](#export) |
+| Share Frame… | Sends the frame on screen through the macOS share menu. | [*Export*](#export) |
+| Audio track | Chooses which audio track you hear, when the file has more than one. | [*Opening files*](#opening-files) |
+| Show or hide scopes | Shows the scopes below the picture. | [*Scopes and framing guides*](#scopes-and-framing-guides) |
+| DeckLink output | Starts and stops SDI or HDMI output. | [*SDI and HDMI output*](#sdi-and-hdmi-output) |
+| Streaming | Connects and disconnects live streams and NDI sources. | [*Live streams*](#live-streams) |
+| Tags | Shows the file's color tags and lets you correct them or load a LUT. | [*Color and display modes*](#color-and-display-modes) |
+| Display transform | How the picture is shown on your screen: macOS, Reference or Bypass. | [*Color and display modes*](#color-and-display-modes) |
+| A/V | Moves a live stream's sound earlier or later. Shown only while a stream plays. | [*Live streams*](#live-streams) |
 | Always show controls | Keeps the controls showing. | above |
 
 In a narrower window, some of these move into the **More** menu (**…**) so the rest still fit. When something in the
@@ -109,7 +109,7 @@ More menu is on, such as loop or subtitles, its icon turns to the highlight colo
 
 You can also drag the playhead along the scrubber. Playback pauses while you drag and carries on when you let go.
 
-These are the default keys. To change them, choose **Help ▸ Keyboard Shortcuts…**. See *Keyboard shortcuts*.
+These are the default keys. To change them, choose **Help ▸ Keyboard Shortcuts…**. See [*Keyboard shortcuts*](#keyboard-shortcuts).
 
 #### Go to a timecode
 
@@ -137,15 +137,15 @@ Choose **File ▸ New Window** (⌘N) to open another window. Each window has it
 
 ### Settings and shortcuts
 
-- **Manifold ▸ Settings…** (⌘,) holds Manifold's preferences, in seven panes. See *Settings*.
-- **Help ▸ Keyboard Shortcuts…** lists every shortcut, and lets you change them. See *Keyboard shortcuts*.
+- **Manifold ▸ Settings…** (⌘,) holds Manifold's preferences, in seven panes. See [*Settings*](#settings).
+- **Help ▸ Keyboard Shortcuts…** lists every shortcut, and lets you change them. See [*Keyboard shortcuts*](#keyboard-shortcuts).
 
 ### Get help
 
 - **Help ▸ Manifold User Guide** opens this guide. **Help ▸ Sync and Color Guide** explains live stream sync and color
   management in depth.
 - **Help ▸ Export Diagnostics…** saves a text file you can send to support when something goes wrong. See
-  *Troubleshooting*.
+  [*Troubleshooting*](#troubleshooting).
 
 ### Updates
 

@@ -54,7 +54,7 @@ For more, see the Sync and Color Guide's *Quick answers*.
 | "The stream server refused the connection (HTTP …)." (web stream) | The server turned Manifold away. Often the broadcast hasn't started. When the server gave a reason, it follows in quotes, shortened. |
 | "Couldn't find a network route to the stream (it may be behind a firewall)." | Check your network and firewall. |
 | A message disappeared before you read it | Errors stay until you close them. Notices, such as a file playing without its audio, close after a few seconds; open the file again to see one again. |
-| Sound and picture are out of sync | Calibrate the stream. See *Live streams*. |
+| Sound and picture are out of sync | Calibrate the stream. See [*Live streams*](#live-streams). |
 | "Can move sound earlier by at most … ms on this stream right now." | Correct the rest at the sender. |
 
 Interlaced streams go out over SDI as progressive, with both fields in each frame.

@@ -67,7 +67,7 @@ An orange message at the top of the picture says what went wrong and what to try
   after it connected. Manifold disconnects after 5 seconds without it, as it does for a stream that stops. Connect to
   it again when it's back.
 
-An error stays until you close it or try again. See *Troubleshooting* for more.
+An error stays until you close it or try again. See [*Troubleshooting*](#troubleshooting) for more.
 
 ### Sound and picture sync
 
@@ -130,4 +130,4 @@ different sender. *Detail: the guide's "When sync was right and now it isn't".*
 ### Color on a live stream
 
 A stream that doesn't say what its color is is shown as Rec. 709, and the Transform chain panel says so. To correct
-it, see *Color and display modes*. On a saved stream, the correction can be saved with the stream.
+it, see [*Color and display modes*](#color-and-display-modes). On a saved stream, the correction can be saved with the stream.

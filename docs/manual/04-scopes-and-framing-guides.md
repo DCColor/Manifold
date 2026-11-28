@@ -24,7 +24,7 @@ The scopes measure the picture: the file, with any color correction or LUT. They
 | **Vectorscope** | Hue and saturation. |
 | **CIE** | The picture's colors on a chromaticity chart, with the edges of Rec. 709, P3 and Rec. 2020. |
 | **Audio Meters** | The level of each audio channel. |
-| **Markers** | The file's markers. See *Markers*. |
+| **Markers** | The file's markers. See [*Markers*](#markers). |
 
 #### Controls on each scope
 

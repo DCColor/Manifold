@@ -1,6 +1,6 @@
 ## Keyboard shortcuts
 
-These are Manifold's default keys. You can change most of them: see *Change a shortcut* below. To see every
+These are Manifold's default keys. You can change most of them: see [*Change a shortcut*](#change-a-shortcut) below. To see every
 shortcut as it's set on your Mac, choose **Help ▸ Keyboard Shortcuts…**.
 
 Keys without ⌘ (such as M, I, O and N) work when the picture has the focus. While you type in a text field, they're
@@ -124,4 +124,4 @@ macOS uses itself can't be chosen.
 - **Search shortcuts** finds an action by name or key. **Find by Key** shows what a key does: click it, then press the
   key.
 
-To use your shortcuts on another Mac, see *Settings*: Export Shortcuts and Streams….
+To use your shortcuts on another Mac, see [*Settings*](#settings): Export Shortcuts and Streams….

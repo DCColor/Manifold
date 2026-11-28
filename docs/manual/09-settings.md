@@ -79,7 +79,7 @@ your streams back.
 | **SDI scaling** | How Match source picks a mode: **Fit to mode** scales the picture to fill the closest mode; **1:1 pixels (scale down only if larger)** picks a mode that holds the picture unscaled. | Fit to mode |
 | **SDI output modes** | **HD/UHD only**, or **Include DCI** to add 2048×1080 and 4096×2160 modes. | HD/UHD only |
 
-See *SDI and HDMI output*.
+See [*SDI and HDMI output*](#sdi-and-hdmi-output).
 
 ### Sources
 
@@ -90,7 +90,7 @@ See *SDI and HDMI output*.
 
 ### License
 
-Shows your trial or license, and where you enter a key. See *Getting started*.
+Shows your trial or license, and where you enter a key. See [*Getting started*](#getting-started).
 
 | Item | What it does |
 |---|---|

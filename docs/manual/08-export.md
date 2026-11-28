@@ -38,15 +38,15 @@ If the frame can't be shared, a message at the top of the picture says so. Cance
 ### Export markers
 
 **File ▸ Export Markers…** saves a file's markers for DaVinci Resolve, Premiere Pro, a spreadsheet, plain text, or a
-YouTube or ffmpeg chapter list. See *Markers*.
+YouTube or ffmpeg chapter list. See [*Markers*](#markers).
 
 ### For support
 
 - **Help ▸ Export Frame for Support…** saves the frame on screen with measurement files that help support see exactly
   what Manifold is showing and sending. You choose where to save it; a message then names the saved file, as Export
   Frame does. It includes the picture, so share it only with people allowed to see the footage.
-- **Help ▸ Export Diagnostics…** saves a text file about your Mac and Manifold. See *Troubleshooting*.
+- **Help ▸ Export Diagnostics…** saves a text file about your Mac and Manifold. See [*Troubleshooting*](#troubleshooting).
 
 ### Move your settings to another Mac
 
-See *Settings*: **Export Shortcuts and Streams…** moves your keyboard shortcuts and saved streams.
+See [*Settings*](#settings): **Export Shortcuts and Streams…** moves your keyboard shortcuts and saved streams.
