@@ -110,9 +110,18 @@ the pins, but reproducing them takes real time.
 - [ ] A release that legitimately grows the DMG past 150% of the previous one is published with
       `RELEASE_ALLOW_SIZE_JUMP="<reason>"` (Graviton-Releases `DISTRIBUTION.md`, *Size check, and its
       override*); 0.9.0 used it for the bundled sync clips (25.9 MB)
-- [ ] Review the bundled guide's content for this release: `docs/guides/manifold-0.9-sync-and-color-guide.md`
-      (Help ▸ Sync and Color Guide; every build converts it). Its date line is not filled in by the app: the
-      version is (`{{VERSION}}`). The build log's "Guide shot list" names the screenshots still to take
+- [ ] Review the bundled guides' content for this release: the Manifold User Guide (`docs/manual/NN-name.md`, Help ▸
+      Manifold User Guide) and the Sync and Color Guide (`docs/guides/manifold-0.9-sync-and-color-guide.md`, Help ▸ Sync
+      and Color Guide). Every build converts both. Their header line, "Version X.Y.Z (build N) · Month Year", is written
+      by the build from `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and the build's month; no version is typed in the
+      docs. The preflight lists the screenshots still missing (`docs/manual/SCREENSHOTS.md`); a release leaves them out
+      of the page
+- [ ] Regenerate the Sync and Color Guide PDF, `docs/guides/Manifold-0.9-Sync-and-Color-Guide.pdf`, from the guide as
+      it ships, and commit it with the release (Robbie, 2026-11-28). How the PDF is made is not recorded in the repo
+      (`docs/manual/OUTLINE.md` §1: UNKNOWN); note the method here the first time
+- [ ] **1.0 release gate only (Robbie, 2026-11-28): all guide screenshots in place.** The preflight's "screenshot(s)
+      still missing" lines read 0 for both guides (`docs/manual/SCREENSHOTS.md`). Not required for 0.9.x releases,
+      which ship with the missing pictures left out
 - [ ] A long soak of the release candidate (Play cycles, overnight or at least 3 hours, counting freezes,
       recoveries and slips) (Robbie, 2026-11-09)
       - **0.9.2 build 25:** met by the 2026-11-08/09 overnight run (`docs/CARD_CLOCK_FINDINGS.md` §10.15: 13.2 h

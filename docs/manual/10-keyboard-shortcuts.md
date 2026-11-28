@@ -115,6 +115,8 @@ Rec. 709 / Source Primaries Graticule**, **Vectorscope: 75% / 100% / Both Boxes*
 2. Click the key beside the action.
 3. Press the new key. Esc cancels; Delete removes the key.
 
+![The Keyboard Shortcuts window: the categories, one changed shortcut marked with a dot, and Search shortcuts](images/shortcuts-window.png)
+
 If another action already uses that key, Manifold asks whether to move it: click **Replace** or **Cancel**. Keys that
 macOS uses itself can't be chosen.
 

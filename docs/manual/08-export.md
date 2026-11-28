@@ -18,6 +18,8 @@ A short message at the top of the picture names the saved file, with **Show in F
 couldn't be saved, the message says why, for example that the folder isn't there anymore or the disk is full, and what
 to do.
 
+![The message at the top of the picture after Export Frame: the saved file's name and Show in Finder](images/export-frame-message.png)
+
 The frame is the picture, with any color correction or LUT. It isn't changed by the window's display mode.
 
 **To choose the export folder,** choose **Manifold ▸ Settings…**, click **Files**, and under **Frame Export** click

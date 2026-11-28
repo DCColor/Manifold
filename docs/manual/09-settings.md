@@ -14,6 +14,8 @@ Output, Sources and License. It opens on General.
 | **Export Shortcuts and Streams…**, **Import Shortcuts and Streams…** | Move your keyboard shortcuts and saved streams to another Mac. See below. | |
 | **Restore from Backup…** | Puts back the shortcuts you had before an import. Appears once a backup exists. | |
 
+![Settings ▸ General: Highlight color, Controls, Window size for new windows, and the shortcut buttons](images/settings-general.png)
+
 #### Move your shortcuts and saved streams to another Mac
 
 1. Click **Export Shortcuts and Streams…**.
@@ -21,6 +23,8 @@ Output, Sources and License. It opens on General.
 3. If you include saved streams, type a password of at least 12 characters, twice. The file is encrypted with it.
 4. Click **Export…** and save the file.
 5. On the other Mac, click **Import Shortcuts and Streams…** and choose the file, or drag the file onto a Manifold window.
+
+![The Export Shortcuts and Streams sheet: Keyboard shortcuts and Saved streams checked, the password fields empty](images/settings-export-streams.png)
 
 > **The password can't be recovered.** Without it, nobody can open the file, including Graviton.
 
@@ -47,6 +51,8 @@ your streams back.
 | **Remember markers between sessions** | Saves each file's markers on this Mac. Turned off, markers last only while the file is open. | On |
 | **Delete All Stored Markers…** | Deletes every file's saved markers and thumbnails. Can't be undone. Exported files aren't touched. | |
 
+![Settings ▸ Files: Open files in, the Opening Files rows with their Use Manifold buttons, Frame Export and Markers](images/settings-files.png)
+
 ### Playback
 
 | Setting | What it does | Default |
@@ -68,6 +74,8 @@ your streams back.
 | **Guide line color**, **Guide line width** | The line around a frame guide. | White, 2 pt |
 | **Social safe zone color**, **width**, **opacity** (under **Social media safe zones**) | How the social media safe zone lines are drawn. | Yellow, 1 pt, 75% |
 
+![Settings ▸ Scopes & Guides: Scope scale, Scope brightness, Grid brightness, Marker text size, and the guide colors](images/settings-scopes.png)
+
 ### DeckLink Output
 
 | Setting | What it does | Default |
@@ -79,6 +87,8 @@ your streams back.
 | **SDI scaling** | How Match source picks a mode: **Fit to mode** scales the picture to fill the closest mode; **1:1 pixels (scale down only if larger)** picks a mode that holds the picture unscaled. | Fit to mode |
 | **SDI output modes** | **HD/UHD only**, or **Include DCI** to add 2048×1080 and 4096×2160 modes. | HD/UHD only |
 
+![Settings ▸ DeckLink Output: the DeckLink line with the device found, Enable output on launch, Audio at launch, SDI scaling and SDI output modes](images/settings-decklink.png)
+
 See [*SDI and HDMI output*](#sdi-and-hdmi-output).
 
 ### Sources
@@ -87,6 +97,8 @@ See [*SDI and HDMI output*](#sdi-and-hdmi-output).
 |---|---|
 | **NDI Runtime** | Shows whether the NDI runtime is installed. **Install NDI Runtime…** gets it; open Manifold again afterwards. |
 | **Pro Video Formats** | Shows whether Apple's Pro Video Formats are installed. They add AVC-Intra, XAVC, IMX, DVCPRO HD, uncompressed and ProRes RAW. MXF and DNxHR files don't need them. |
+
+![Settings ▸ Sources: the NDI Runtime and Pro Video Formats rows](images/settings-sources.png)
 
 ### License
 

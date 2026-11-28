@@ -16,6 +16,8 @@ each file in a window of its own, choose **Manifold ▸ Settings…**, click **F
 2. Under **Opening Files**, find the type, for example **MXF files** or **QuickTime movies**.
 3. Click **Use Manifold**.
 
+![Settings ▸ Files: Open files in, the Opening Files rows with their Use Manifold buttons, Frame Export and Markers](images/settings-files.png)
+
 Manifold can take a file type but can't hand it back. To change it later, select a file of that type in the Finder,
 choose **File ▸ Get Info** (⌘I) and change **Open with**.
 
@@ -37,10 +39,14 @@ need them.
 HDR. Play, loop, the audio track, captions, Export Frame and Share Frame aren't available, and the color controls are
 dimmed. The scopes measure the image. SDI and HDMI output send black while a still is open.
 
+![A still image open: the controls read "Still image" with its size and SDR, and the scrubber is gone](images/files-still.png)
+
 **An audio-only file** shows a card with its name, format, channels, sample rate and length. It plays like a movie,
 with the scrubber, play, loop, volume and the audio track. The video scopes are blank, and the **Audio Meters** scope
 shows its levels. The time readout can't show frames, and the arrow keys don't step frames. With SDI or HDMI output
 on, the card and the sound go to your monitor too.
+
+![An audio-only file playing: the card with its name, format, channels, sample rate and length, and the scrubber](images/files-audio-card.png)
 
 ### See details about a file
 
@@ -52,6 +58,8 @@ Click **Inspector** in the controls, or press **⌘I** (**View ▸ Show/Hide Ins
 - the color the file says it is, and HDR information when the file has it;
 - each audio track, and any captions or chapters in the file;
 - when the file was made and changed.
+
+![The Inspector beside the picture: file name, codec, size, frame rate, timecode, color and audio tracks](images/files-inspector.png)
 
 Values the file doesn't actually state are shown in gray italics. An orange line means the file can't be shown
 perfectly on this Mac, and says why.
@@ -70,6 +78,8 @@ choices:
 - **Field 1** and **Field 2** show one field at a time.
 - **Deinterlace** shows a deinterlaced picture.
 
+![An interlaced file with the Fields control open: Both fields (Weave), Field 1, Field 2 and Deinterlace](images/files-fields-menu.png)
+
 These change only how the window shows the file. The scopes, SDI output and exported frames always use the frame as
 stored. While a single field is showing, the picture is labeled, for example "FIELD 1 · DISPLAY ONLY".
 
@@ -80,6 +90,8 @@ stored. While a single field is showing, the picture is labeled, for example "FI
 
 Click **Subtitles** again to hide or show them. The arrow beside it has **Load different subtitles…**, **Clear
 subtitles** and the position: **Title-safe** or **Bottom edge**.
+
+![Subtitles showing over the picture, with the menu beside the Subtitles button open: Load different subtitles…, Clear subtitles, Title-safe and Bottom edge](images/files-subtitles-menu.png)
 
 ### Window size and full screen
 

@@ -22,6 +22,8 @@ Click **Display transform** in the controls, or use the **Color** menu:
 | **Reference** | Judge the picture as a reference monitor shows it (BT.1886). | ⌥⌘2 |
 | **Bypass** | Send the picture to the screen with no color management at all, for diagnostics. | ⌥⌘3 |
 
+![The Display transform control open: macOS, Reference and Bypass, each with its second line and its key](images/color-display-menu.png)
+
 The control and the Color menu use the same three names, with a second line that says what each is. A window in Bypass
 also says so in its title, and while the controls are hidden, windowed or in full screen, **BYPASS** stays in the
 picture's top-right corner.
@@ -38,6 +40,8 @@ washed out" difference, and it's what your client sees. *Detail: the guide's "Th
 Let go and the window goes back. While you hold a key, a badge on the picture and the window title say what you're
 comparing with.
 
+![A window while C is held: the compare badge on the picture, and the window title naming the mode compared with](images/color-compare-badge.png)
+
 ### See what's happening to the color
 
 Choose **Color ▸ Show/Hide Transform Chain** (⌥⌘4), or **Show Transform Chain…** in the display control. The
@@ -48,6 +52,8 @@ Choose **Color ▸ Show/Hide Transform Chain** (⌥⌘4), or **Show Transform Ch
 - **Display:** your display, from its macOS color profile.
 - **Headroom:** for HDR, how bright highlights can go on the display, for example "Highlights up to 4.5× SDR
   white".
+
+![The Transform chain panel for an SDR file in macOS mode: the Source, Transform and Display lines](images/color-transform-chain.png)
 
 A correction or LUT is marked in the panel and in the window title, so a changed picture is never silent.
 *Detail: the guide's "Reading the transform chain".*
@@ -62,6 +68,8 @@ Reference mode aims for the light a reference monitor would show. It needs to kn
   and **Display black**, if you have them.
 - **If your display is hardware-calibrated to BT.1886,** check the box. Manifold then sends the picture unchanged.
 
+![The This display part of the Transform chain panel in Reference: the BT.1886 checkbox unchecked, with Display white and Display black](images/color-this-display.png)
+
 > **Only check it if the display really is calibrated to BT.1886.** Manifold trusts the setting. If it's wrong,
 > Reference mode will be wrong and nothing will tell you.
 
@@ -75,6 +83,8 @@ panel says how bright highlights can go, in multiples of SDR white: "Highlights 
 4.5 times as bright as white in an SDR picture, right now. "(9.0× available)" after it means the display could
 go further than macOS is giving Manifold at the moment, for example when nothing on screen needs more yet. "Display is
 in SDR mode" means HDR is off for that display.
+
+![The Transform chain panel for an HDR (PQ) file in macOS mode, the Headroom line reading "Highlights up to …× SDR white"](images/color-hdr-headroom.png)
 
 With the display set to a reference preset, the line gives the peak in nits instead, for example "HDR peak about 1000
 nits (10.0× SDR white)". macOS doesn't report a display's brightness in nits, so this figure assumes SDR white is 100
@@ -93,6 +103,8 @@ If a file or stream says the wrong color, or none, correct it from **Tags** in t
 1. Click **Tags**.
 2. Choose the right color: **Rec.709 (SDR)**, **Rec.2020 PQ (HDR10)**, **Rec.2020 HLG**, **P3-D65 PQ** or
    **Rec.2020 SDR**.
+
+![The Tags control open: Auto, the five presets, Reset to File's Tags, Next Tag Override and Load LUT…](images/color-tags-menu.png)
 
 **Auto** goes back to what the file says. **Reset to File's Tags** (or **Reset to Stream's Tags**) does the same, in
 the control and in the Color menu. **Next Tag Override**, in both places too, steps to the next correction in the
@@ -123,6 +135,8 @@ another file.
   LUTs. Change it only for a LUT that converts to another color space, such as log to Rec. 709, or Rec. 709 to PQ.
 - **Bypass LUT** turns it off without unloading it. **Remove LUT** unloads it.
 - **Recent LUTs** brings back a LUT you've used, with its LUT Outputs setting.
+
+![The Tags control with a LUT loaded: its name, LUT Outputs, Bypass LUT, Remove LUT and Recent LUTs](images/color-lut.png)
 
 LUTs made to calibrate one particular monitor aren't supported here. *Detail: the guide's "LUTs".*
 

@@ -26,6 +26,8 @@ To clear an In and Out without adding a marker, press **⌥X** (**Mark ▸ Clear
 On the scrubber, each marker shows as a flag in its color, and a marker longer than one frame shows as a band. Click
 a flag to go to it.
 
+![The scrubber with marker flags in several colors and a span shown as a band](images/markers-scrubber.png)
+
 ### Edit or delete a marker
 
 **To edit a marker,** go to it and press **⇧M** (**Mark ▸ Edit Marker…**). This opens the marker at the playhead, or
@@ -42,6 +44,8 @@ In the marker window you can set:
 
 If you've set an In and Out, **Set Time and Duration from In and Out** makes the marker cover that span. Click
 **Done** to keep your changes.
+
+![The marker window: Time, Duration, End, Name, Notes, Keywords and the color swatches](images/markers-edit.png)
 
 **To delete a marker,** go to it and choose **Mark ▸ Delete Marker**, click **Delete Marker** in the marker window,
 or select it in the Markers list and press Delete.
@@ -61,6 +65,8 @@ window of its own.
 - **In the scopes:** open the scopes (⌥⌘S), click a scope's name and choose **Markers**.
 - **In its own window:** choose **Mark ▸ Show Markers Window** (⌃⌘M). The **Markers** window follows the window you're
   playing in.
+
+![The Markers list in the scopes, with thumbnails, names and timecodes](images/markers-scope.png)
 
 In the list:
 
@@ -82,6 +88,8 @@ The gear in the Markers scope has more:
 
 The Markers window has the same controls in its toolbar: **Filter by Color**, **Regenerate Thumbnails**,
 **Import…** and **Export…**.
+
+![The Markers window, with Filter by Color, Regenerate Thumbnails, Import… and Export… in its toolbar](images/markers-window.png)
 
 **To hide markers without deleting them,** choose **View ▸ Show Markers** so it's unchecked. They come back when you
 check it again, or when you add a marker. This applies in every window.
@@ -119,6 +127,8 @@ scope's gear and, as **Export…**, in the Markers window.
 | Premiere Pro (XML) | A Premiere sequence with your clip and its markers. |
 | Chapter List — ffmpeg (.ffmeta) | Chapters that ffmpeg can add to a file. |
 | Chapter List — YouTube (.txt) | Chapters for a YouTube description. |
+
+![The Export Markers panel with the Format menu open, listing every format](images/markers-export.png)
 
 **To export markers for DaVinci Resolve:**
 

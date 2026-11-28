@@ -12,6 +12,8 @@ With no window open, Manifold opens one to show the report's options in.
 3. Turn on **Include file names** if the problem is with a particular file. Folder names are never included.
 4. Click **Export…** and choose where to save the file.
 
+![The Export Diagnostics sheet: Connection, City or region and What were you doing? empty, Include file names off](images/support-diagnostics.png)
+
 The file holds your Manifold version, your Mac and display details, and Manifold's log. Stream passphrases, the
 private parts of stream addresses, IP addresses, folder paths, file names (unless you include them), display serial
 numbers and your Mac's name are removed. Markers are never included.

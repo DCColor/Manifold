@@ -55,6 +55,8 @@ A new window shows "Open a file — or connect a stream", with two buttons:
 - **Open…** chooses a file to play. You can also drag a file onto the window.
 - **Connect Stream…** connects a live stream or an NDI source. See [*Live streams*](#live-streams).
 
+![A new, empty window: "Open a file — or connect a stream" with the Open… and Connect Stream… buttons](images/start-empty-window.png)
+
 Once something is playing, the controls appear in a bar at the bottom of the picture. The bar fades after a couple of
 seconds; move the pointer over the window to bring it back.
 
@@ -65,6 +67,8 @@ seconds; move the pointer over the window to bring it back.
 #### The controls
 
 Hold the pointer over any button to see its name. From left to right in a wide window:
+
+![The controls along the bottom of the picture in a wide window, every button showing](images/start-controls.png)
 
 | Button | What it does | More in |
 |---|---|---|
@@ -91,6 +95,8 @@ Hold the pointer over any button to see its name. From left to right in a wide w
 In a narrower window, some of these move into the **More** menu (**…**) so the rest still fit. When something in the
 More menu is on, such as loop or subtitles, its icon turns to the highlight color.
 
+![A narrow window with the More menu (…) open, holding the buttons that didn't fit](images/start-more-menu.png)
+
 ### Play a file
 
 | To | Press |
@@ -116,6 +122,8 @@ These are the default keys. To change them, choose **Help ▸ Keyboard Shortcuts
 1. Click the timecode on the left of the controls, or just start typing numbers.
 2. Type the timecode. To move by an amount instead, start with **+** or **−**.
 3. Press Return to go there, or Esc to cancel. Delete removes the last digit.
+
+![Typing a timecode: the left-hand readout part-way through a new timecode](images/start-timecode-entry.png)
 
 If you type a time outside the file, Manifold goes to the first or last frame and says so.
 

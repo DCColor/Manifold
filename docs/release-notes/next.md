@@ -5,8 +5,9 @@
 ## New
 
 - **The Manifold User Guide is in the Help menu.** Choose **Help ▸ Manifold User Guide** for the whole guide in one
-  window: a list of contents at the top, links from each chapter to the others it mentions, and ⌘F to search every
-  chapter at once. The Sync and Color Guide is below it, in its own window.
+  window. It opens on a welcome page, a sidebar lists every chapter and highlights where you are, chapters link to the
+  others they mention, and ⌘F searches every chapter at once. The Sync and Color Guide is below it, in its own window,
+  with the same sidebar.
 
 ## Known limitations
 

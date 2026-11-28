@@ -14,6 +14,8 @@ found, for example "1 device (Desktop Video 16.4.0)".
   install it and open Manifold again.
 - **"No device detected":** connect the device and check it appears in Blackmagic's Desktop Video Setup.
 
+![Settings ▸ DeckLink Output: the DeckLink line with the device found, Enable output on launch, Audio at launch, SDI scaling and SDI output modes](images/settings-decklink.png)
+
 **Open Desktop Video Setup…** opens Blackmagic's setup app, when it's installed.
 
 ### Start and stop output
@@ -38,6 +40,8 @@ Click the arrow beside the TV button:
 
 Under **Signal**, the menu shows what's going out, for example "1080p23.98 · 10-bit 4:2:2 · Rec. 709 · SDR", and any
 warning about the source, such as a frame rate with no matching output mode.
+
+![The menu beside the DeckLink output button, with output on: Output device, Audio destination, Output mode and the Signal section](images/sdi-menu.png)
 
 #### How Match source picks a mode
 

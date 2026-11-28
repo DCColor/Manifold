@@ -16,6 +16,8 @@ A live stream has no scrubber, and markers aren't available on it.
    Stream…**.
 2. Choose **NDI**, then the source.
 
+![The Streaming menu with NDI open, listing a test source](images/streams-ndi-menu.png)
+
 While Manifold connects, the antenna pulses and its tooltip says "Connecting to …" with the source's name. It turns
 green once the source is connected, and the NDI menu puts a checkmark beside it. "Searching for NDI sources…" means
 Manifold is still looking.
@@ -36,6 +38,8 @@ Local Network.
 3. Give it a **Name** if you like. Without one, it's named after the server.
 4. For an SRT stream with a passphrase, type it in **Passphrase**.
 5. Click **Save**, then **Connect**.
+
+![The Stream Sources window: the saved streams by name, and Add a stream with its fields empty](images/streams-sources-sheet.png)
 
 Saved streams then appear in the Streaming menu, under **Streams**. Click one to connect. While it connects, the
 antenna pulses and its tooltip says "Connecting to …" with the stream's name; it turns green once the connection is
@@ -67,6 +71,8 @@ An orange message at the top of the picture says what went wrong and what to try
   after it connected. Manifold disconnects after 5 seconds without it, as it does for a stream that stops. Connect to
   it again when it's back.
 
+![An orange message at the top of the picture: "No NDI source found on this network within 5 seconds."](images/streams-error-banner.png)
+
 An error stays until you close it or try again. See [*Troubleshooting*](#troubleshooting) for more.
 
 ### Sound and picture sync
@@ -87,6 +93,8 @@ While a stream plays, the controls have an **A/V** menu:
 - **Reset to 0 ms** removes the offset.
 - **Save … to “stream name”** stores the offset with a saved stream, so it's used every time you connect. **Revert to
   Saved** goes back to the stored value.
+
+![The A/V menu while a stream plays, with an offset on: Sound later, Sound earlier, Reset to 0 ms, Save and Revert to Saved](images/streams-av-menu.png)
 
 From the keyboard: **⌥]** moves the sound 1 ms later and **⌥[** 1 ms earlier. Add **⇧** to move 10 ms.
 
@@ -114,6 +122,8 @@ Calibration measures the offset for you, from a sync clip played through the sen
 4. When it shows a result, such as "Sound is heard 40 ms late", click **Apply and Save** (or **Apply for Session**).
 5. Click **Start** again to check. It should read close to 0 ms.
 6. Stop the clip on the sender.
+
+![The calibration sheet with a result: "Sound is heard … ms late", the proposed offset, and Apply and Save, Apply for Session, Cancel and Measure Again](images/streams-calibration.png)
 
 Manifold never applies a result by itself. On NDI and streams you didn't save, a result lasts for the session only.
 Calibrate again whenever anything changes on the sender. Calibration isn't available on HLS.
