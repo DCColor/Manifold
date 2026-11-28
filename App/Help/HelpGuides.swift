@@ -3,12 +3,17 @@
 //  one reusable window.
 //
 //  Bundled, not hosted (Robbie, 2026-11-02): a guide opens offline and always describes the build it is in. The page is
-//  the guide's Markdown (docs/manual/ for the User Guide, its chapters combined into one page with a generated contents
-//  list, so Find searches all of it; docs/guides/ for the Sync and Color Guide), turned into Contents/Resources/Guides/<slug>/index.html and one shared
+//  the guide's Markdown (docs/manual/ for the User Guide, its chapters combined into one page with a chapter
+//  sidebar, so Find searches all of it; docs/guides/ for the Sync and Color Guide), turned into Contents/Resources/Guides/<slug>/index.html and one shared
 //  Guides/guide.css by scripts/guide/build_guide.py, a build phase that runs on every build (project.yml), so the bundle
-//  always matches the doc. What the doc cannot know, the app fills in: the version (CFBundleShortVersionString, the doc's
-//  {{VERSION}} token) and the highlight colour (Settings ▸ General ▸ Highlight color, followed live). Light and dark
+//  always matches the doc. The header (title, then "Version X.Y.Z (build N) · Month Year") is written by that build phase
+//  from the build's own version and build number. What the doc cannot know, the app fills in: the highlight colour
+//  (Settings ▸ General ▸ Highlight color, followed live). Light and dark
 //  follow the window: the stylesheet's prefers-color-scheme, and an image's -dark version.
+//
+//  THE SIDEBAR (both guides) is the page's own: build_guide.py --sidebar writes it and its script (scripts/guide/guide.js)
+//  into the page, so nothing here drives it. Find searches the guide's text in <main> only, never the sidebar, which may be
+//  hidden behind its Contents button in a narrow window.
 //
 //  FIND is the window's own, in its toolbar: ⌘F to the field, Return or ⌘G for the next match, ⇧Return or ⇧⌘G for the
 //  previous, the field's clear button to end it. WKWebView has no find of its own on macOS. ⌘F is full screen in a
@@ -111,10 +116,9 @@ fileprivate final class GuidePage: NSObject, ObservableObject, WKNavigationDeleg
 
     init(guide: HelpGuide) {
         let config = WKWebViewConfiguration()
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let accent = Self.accent()
         config.userContentController.addUserScript(WKUserScript(
-            source: Self.pageScript + "guideFill(\(Self.js(version)), \(Self.js(accent.0)), \(Self.js(accent.1)));",
+            source: Self.pageScript + "guideAccent(\(Self.js(accent.0)), \(Self.js(accent.1)));",
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         webView = GuideWebView(frame: .zero, configuration: config)
         super.init()
@@ -180,7 +184,7 @@ fileprivate final class GuidePage: NSObject, ObservableObject, WKNavigationDeleg
             .flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
     }
 
-    /// The version and accent, and find: every match highlighted (the CSS Custom Highlight API), the current one in the
+    /// The accent, and find: every match highlighted (the CSS Custom Highlight API), the current one in the
     /// highlight colour and scrolled into view. A match may cross elements ("**A/V** menu").
     private static let pageScript = """
     (function () {
@@ -190,12 +194,8 @@ fileprivate final class GuidePage: NSObject, ObservableObject, WKNavigationDeleg
         s.setProperty('--accent', accent);
         s.setProperty('--accent-text-light', textLight);
       };
-      window.guideFill = function (version, accent, textLight) {
-        document.querySelectorAll('.guide-version').forEach(function (e) { e.textContent = version; });
-        guideAccent(accent, textLight);
-      };
       function collect(query) {
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const walker = document.createTreeWalker(document.querySelector('main') || document.body, NodeFilter.SHOW_TEXT);
         const nodes = [], starts = [];
         let text = '';
         for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push(n); starts.push(text.length); text += n.data; }

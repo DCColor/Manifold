@@ -225,22 +225,38 @@ $(printf '%s\n' "$SPELL_OUT" | sed 's/^/       /')"
     ok "American spelling in ${SPELL_WHAT}"
 done
 
-# The Help guides' links (scripts/guide/build_guide.py --check). The "Bundle the guides" build phase fails on a broken link
-# too; this finds it before the archive. The manual's chapters are combined exactly as the build phase combines them
-# (docs/manual/NN-name.md, in file-name order), so a cross-reference between chapters is checked against the whole page.
-# The spelling run above already covers the chapters (check-us-spelling.py note_findings).
+# The Help guides' links and screenshots (scripts/guide/build_guide.py --check). A broken link fails the release here,
+# before the archive (the "Bundle the guides" build phase fails on one too). A screenshot not taken yet is never a failure
+# before 1.0: this prints how many are missing and which (docs/manual/SCREENSHOTS.md), and the archive below passes
+# GUIDE_OMIT_MISSING_IMAGES=YES, so a release leaves them out of the page (a dev build shows a gray placeholder). All of
+# them in place is a 1.0 release gate (docs/Manifold-BUILD.md). The
+# manual's chapters are combined exactly as the build phase combines them (docs/manual/NN-name.md, in file-name order),
+# so a cross-reference between chapters is checked against the whole page. The spelling run above already covers both
+# guides (check-us-spelling.py note_findings).
 MANUAL_SRCS=()
 for f in "${REPO_ROOT}"/docs/manual/[0-9][0-9]-*.md; do
     if [[ -f "$f" ]]; then MANUAL_SRCS+=(--src "$f"); fi
 done
 [[ ${#MANUAL_SRCS[@]} -gt 0 ]] || die "no user manual chapters in docs/manual/ (NN-name.md)"
-GUIDE_OUT=$(python3 "${REPO_ROOT}/scripts/guide/build_guide.py" "${MANUAL_SRCS[@]}" --contents --slug manual --check 2>&1) \
-    || die "broken link in the user manual (scripts/guide/build_guide.py --check):
-$(printf '%s\n' "$GUIDE_OUT" | sed 's/^/       /')"
-GUIDE_OUT=$(python3 "${REPO_ROOT}/scripts/guide/build_guide.py" \
-    --src "${REPO_ROOT}/docs/guides/manifold-0.9-sync-and-color-guide.md" --slug sync-and-color --check 2>&1) \
-    || die "broken link in the Sync and Color Guide (scripts/guide/build_guide.py --check):
-$(printf '%s\n' "$GUIDE_OUT" | sed 's/^/       /')"
+guide_check() {   # guide_check <name> <build_guide.py arguments…>
+    local name="$1" out missing
+    shift
+    out=$(python3 "${REPO_ROOT}/scripts/guide/build_guide.py" "$@" --sidebar --check 2>&1) \
+        || die "broken link or {{VERSION}} token in the ${name} (scripts/guide/build_guide.py --check):
+$(printf '%s\n' "$out" | grep -v -e ': warning: image ' -e '^  missing image: ' | sed 's/^/       /')"
+    missing=$(printf '%s\n' "$out" | sed -n 's/.* \([0-9][0-9]*\) missing image(s).*/\1/p')
+    [[ -n "$missing" ]] || die "scripts/guide/build_guide.py --check printed no summary for the ${name}:
+$(printf '%s\n' "$out" | sed 's/^/       /')"
+    if [[ "$missing" -gt 0 ]]; then
+        warn "${name}: ${missing} screenshot(s) still missing, left out of this release (docs/manual/SCREENSHOTS.md):"
+        printf '%s\n' "$out" | sed -n 's/^  missing image: images\/\([^ ]*\)\.png .*/\1/p' | paste -sd ' ' - \
+            | fold -s -w 104 | sed 's/^/       /'
+    else
+        ok "${name}: every screenshot present"
+    fi
+}
+guide_check "user manual" "${MANUAL_SRCS[@]}" --slug manual
+guide_check "Sync and Color Guide" --src "${REPO_ROOT}/docs/guides/manifold-0.9-sync-and-color-guide.md" --slug sync-and-color
 ok "Help guides' links resolve (user manual: $((${#MANUAL_SRCS[@]} / 2)) chapters; Sync and Color Guide)"
 
 [[ -f "$PROJECT_YML" ]] || die "project.yml not found at ${PROJECT_YML}"
@@ -547,6 +563,7 @@ xcodebuild archive \
     -destination 'generic/platform=macOS' \
     ARCHS=arm64 \
     ONLY_ACTIVE_ARCH=NO \
+    GUIDE_OMIT_MISSING_IMAGES=YES \
     > "${LOG_DIR}/archive.log" 2>&1
 archive_status=$?
 set -e
@@ -712,8 +729,17 @@ for slug in manual sync-and-color; do
     [[ -s "${GUIDES_DIR}/${slug}/index.html" ]] \
         || die "Help guide missing from the app: Contents/Resources/Guides/${slug}/index.html"
 done
-contains '<nav class="contents"' "$(cat "${GUIDES_DIR}/manual/index.html")" \
-    || die "the bundled user manual has no contents list — built without --contents?"
+for slug in manual sync-and-color; do
+    GUIDE_PAGE=$(cat "${GUIDES_DIR}/${slug}/index.html")
+    contains '<nav id="guide-sidebar"' "$GUIDE_PAGE" \
+        || die "the bundled ${slug} guide has no sidebar — built without --sidebar?"
+    # The header line comes from the build (project.yml "Bundle the guides"): it must name this version and build.
+    contains "<strong>Version ${VERSION} (build ${NEW_BUILD}) · " "$GUIDE_PAGE" \
+        || die "the bundled ${slug} guide's header does not read \"Version ${VERSION} (build ${NEW_BUILD})\""
+    # A release leaves screenshots not yet taken out of the page (GUIDE_OMIT_MISSING_IMAGES=YES on the archive).
+    ! contains 'class="image-placeholder"' "$GUIDE_PAGE" \
+        || die "the bundled ${slug} guide shows screenshot placeholders — GUIDE_OMIT_MISSING_IMAGES did not reach the build"
+done
 for f in "${REPO_ROOT}"/docs/manual/[0-9][0-9]-*.md; do
     if [[ -f "$f" ]]; then
         CHAPTER_ID=$(awk 'NR==1 && /^## /{sub(/^## /,""); print tolower($0); exit}' "$f" \
@@ -722,7 +748,7 @@ for f in "${REPO_ROOT}"/docs/manual/[0-9][0-9]-*.md; do
             || die "chapter $(basename "$f") (#${CHAPTER_ID}) is not in the bundled user manual"
     fi
 done
-ok "both Help guides bundled; the user manual holds all $((${#MANUAL_SRCS[@]} / 2)) chapters and its contents list"
+ok "both Help guides bundled: sidebars, header \"Version ${VERSION} (build ${NEW_BUILD})\", no placeholders; the user manual holds all $((${#MANUAL_SRCS[@]} / 2)) chapters"
 record "help guides:             Manifold User Guide ($((${#MANUAL_SRCS[@]} / 2)) chapters), Sync and Color Guide"
 
 # ══════════════════════════════════════════════════════════════════════════════════════════

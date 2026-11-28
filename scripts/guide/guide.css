@@ -89,20 +89,127 @@ table { border-collapse: collapse; }
 th, td { border: 1px solid var(--rule); padding: 5px 10px; text-align: left; vertical-align: top; }
 th { background: var(--panel); font-weight: 650; }
 
-/* The generated contents list (build_guide.py --contents): each chapter, its sections indented under it. */
-nav.contents {
-  margin: 18px 0 8px;
-  padding: 12px 16px;
+/* The sidebar (build_guide.py --sidebar, guide.js): fixed at the left with its own scroll; the window scrolls the content.
+   Below 720px it hides behind the Contents button and slides over the content when shown. */
+:root { --sidebar-w: 248px; }
+body.has-sidebar { padding-left: var(--sidebar-w); }
+.sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--sidebar-w);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 10px 48px;
   background: var(--panel);
-  border-radius: 4px;
+  border-right: 1px solid var(--rule);
+  font-size: 13px;
+  line-height: 1.35;
+  z-index: 20;
 }
-nav.contents .contents-title { font-weight: 650; margin: 0 0 6px; }
-nav.contents ul { list-style: none; padding-left: 0; margin: 0; }
-nav.contents > ul > li { margin: 8px 0 0; font-weight: 650; }
-nav.contents ul ul { padding-left: 1.2em; margin: 2px 0 0; font-weight: normal; }
-nav.contents ul ul li { margin: 1px 0; }
-nav.contents a { text-decoration: none; color: var(--text); }
-nav.contents a:hover { color: var(--accent-ink); text-decoration: underline; }
+.sidebar-title { margin: 0 8px 12px; font-weight: 650; color: var(--muted); font-size: 12px; }
+.sidebar ul { list-style: none; margin: 0; padding: 0; }
+.sidebar li { margin: 0; }
+.chapter { margin-top: 2px; }
+.chapter-row { display: flex; align-items: flex-start; }
+.sidebar a {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: var(--text);
+  text-decoration: none;
+}
+.chapter-row > a { font-weight: 600; }
+.sections a { padding: 3px 8px 3px 30px; color: var(--muted); }
+.sidebar a:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.sidebar a.current {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--text);
+  font-weight: 650;
+}
+.current-chapter > .chapter-row > a { color: var(--accent-ink); }
+.current-chapter > .chapter-row > a.current { color: var(--text); }
+.disclose, .disclose-space { flex: none; width: 22px; height: 25px; }
+.disclose {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.disclose::before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: 0 auto;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.open > .chapter-row > .disclose::before { transform: rotate(45deg); }
+.disclose:hover { color: var(--text); }
+.js .chapter:not(.open) > .sections { display: none; }
+.sections { margin: 1px 0 6px; }
+
+.sidebar-toggle, .sidebar-scrim { display: none; }
+
+@media (max-width: 720px) {
+  body.has-sidebar { padding-left: 0; }
+  body.has-sidebar main.guide { padding-top: 64px; }
+  body.has-sidebar h2, body.has-sidebar h3, body.has-sidebar h4 { scroll-margin-top: 52px; }
+  .sidebar {
+    width: min(300px, 85vw);
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: none;
+  }
+  .sidebar-open .sidebar { transform: none; box-shadow: 0 0 24px rgba(0, 0, 0, 0.3); }
+  /* A bar across the top, so the content never scrolls under a floating button. */
+  .sidebar-toggle {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 15;
+    padding: 10px 16px 10px 38px;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    background: var(--panel);
+    color: var(--text);
+    font: 600 13px -apple-system, BlinkMacSystemFont, sans-serif;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sidebar-toggle::before {
+    content: "";
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    width: 14px;
+    height: 10px;
+    margin-top: -5px;
+    background:
+      linear-gradient(currentColor, currentColor) top / 100% 1.5px no-repeat,
+      linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat,
+      linear-gradient(currentColor, currentColor) bottom / 100% 1.5px no-repeat;
+  }
+  .sidebar-open .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 18;
+    background: rgba(0, 0, 0, 0.25);
+  }
+}
 
 /* A heading reached by a link sits a little below the top of the window, not flush against it. */
 h2, h3, h4 { scroll-margin-top: 12px; }
@@ -111,14 +218,24 @@ h2, h3, h4 { scroll-margin-top: 12px; }
 figure { margin: 16px 0; }
 img { display: block; max-width: 100%; height: auto; }
 figcaption { color: var(--muted); font-size: 12px; margin-top: 6px; }
-.image-missing {
-  display: block;
-  padding: 16px;
-  border: 1px dashed var(--rule);
-  border-radius: 4px;
+/* A screenshot not taken yet (docs/manual/SCREENSHOTS.md): a gray box with the shot's id and what it will show. */
+.image-placeholder {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 140px;
+  padding: 16px 20px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  border-radius: 6px;
   color: var(--muted);
-  font-style: italic;
+  text-align: center;
 }
+li .image-placeholder { margin: 8px 0; }
+.image-placeholder-id { font: 600 12px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.02em; }
+.image-placeholder-text { font-size: 13px; }
 
 /* Find (the window's find field). */
 ::highlight(guide-find) { background-color: color-mix(in srgb, var(--accent) 38%, transparent); }

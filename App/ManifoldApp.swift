@@ -425,16 +425,17 @@ struct ManifoldApp: App {
 
         // Help ▸ Manifold User Guide and Help ▸ Sync and Color Guide (HelpGuides.swift). Single-instance, like Keyboard
         // Shortcuts: choosing one again raises its window. Each has its own window, so both can be open side by side.
+        // 1040 wide holds the guide's sidebar beside a full-width page; below 720 the sidebar hides behind a button.
         Window(HelpGuide.manual.title, id: HelpGuide.manual.windowID) {
             HelpGuideView(guide: .manual)
         }
-        .defaultSize(width: 820, height: 900)
+        .defaultSize(width: 1040, height: 900)
         .commandsRemoved()
 
         Window(HelpGuide.syncAndColor.title, id: HelpGuide.syncAndColor.windowID) {
             HelpGuideView(guide: .syncAndColor)
         }
-        .defaultSize(width: 820, height: 900)
+        .defaultSize(width: 1040, height: 900)
         .commandsRemoved()
 
         Window("About Manifold", id: AboutScene.windowID) {

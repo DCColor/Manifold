@@ -2,10 +2,10 @@
 """A guide's Markdown to the page Help ▸ <guide> shows: one index.html per guide, one shared guide.css. Stdlib only.
 
     build_guide.py --src docs/guides/manifold-0.9-sync-and-color-guide.md --slug sync-and-color --out <Resources>/Guides
-    build_guide.py --src docs/manual/01-….md --src docs/manual/02-….md … --title "Manifold User Guide" --contents \
+    build_guide.py --src docs/manual/00-….md --src docs/manual/01-….md … --title "Manifold User Guide" --sidebar \
                    --slug manual --out <Resources>/Guides
     build_guide.py --src … --shots            # the shot list only, nothing written
-    build_guide.py --src … --check            # the link check only, nothing written (release-mac.sh's preflight)
+    build_guide.py --src … --check            # links and images only, nothing written (release-mac.sh's preflight)
 
 Run by the "Bundle the guides" build phase (project.yml) on every build, so the bundle always matches the doc.
 
@@ -17,23 +17,33 @@ number: a "4." after a paragraph renders as 4), nesting by indent, > callouts (a
 tables, **bold**, *italic*, `code`, [links](url) and ![images](images/name.png "optional caption"). Raw HTML is shown as
 text, not passed through.
 
-{{VERSION}} is left for the app to fill (CFBundleShortVersionString), wrapped in <span class="guide-version">.
+THE HEADER is the build's, never the Markdown's: --title adds the <h1>, and --version/--build add the bold line under it,
+"Version 0.9.6 (build 31) · November 2026" (the month is the build's, --date YYYY-MM to set it). The build phase passes
+MARKETING_VERSION and CURRENT_PROJECT_VERSION, so no version is typed anywhere in the docs. A {{VERSION}} token, which an
+earlier version of this converter left for the app, is now an error.
 
 SEVERAL --src (the user manual's chapters, docs/manual/NN-name.md) make ONE page, in the order given, so the window's Find
 searches the whole guide. Each file is read on its own, so a warning names the real chapter file and line; heading ids are
-unique across the page (a second "Files" heading is #files-1). --title adds an <h1> above everything (inline Markdown,
-{{VERSION}} allowed). --contents adds a contents list under it: every ## heading, and the ### headings under each.
+unique across the page (a second "Files" heading is #files-1).
 
-LINKS ARE CHECKED on every build: an in-page link (#slug) must name a heading on the page, and a link may otherwise only be
+THE SIDEBAR (--sidebar): a fixed list at the left of every ## heading, each opening to the ### headings under it. The
+section being read is highlighted as the page scrolls and the sidebar keeps it in view; clicking a name jumps there. The
+content scrolls on its own (the window scrolls; the sidebar is fixed, with its own scroll). In a narrow window it hides
+behind a Contents button. Its script (guide.js) is written into the page; the page loads nothing from the network. The
+window's Find searches only <main>, never the sidebar (App/Help/HelpGuides.swift).
+
+LINKS ARE CHECKED on every build, sidebar included: an in-page link (#slug) must name a heading on the page, and a link may otherwise only be
 http(s) or mailto. A link to another file is refused: a pointer to another guide is plain text (it would open inside this
 guide's window, with no way back). A failed check prints file:line: error: and fails the build. Write a cross-reference
 as [*Live streams*](#live-streams): the heading's id is its text, lowercased, punctuation dropped, spaces as hyphens.
 
-IMAGES come from images/ beside the Markdown (docs/guides/images/):
+IMAGES come from images/ beside the Markdown (docs/guides/images/, docs/manual/images/; shot list docs/manual/SCREENSHOTS.md):
   * name.png, and name@2x.png for Retina: either alone, or both (the @2x then twice the 1x's size, or a warning);
   * name-dark.png (and name-dark@2x.png), optional, shown while the window is in dark appearance;
   * shown at the 1x size and scaled down to the window's width, never above it;
-  * a missing image shows its alt text, and the build warns with the guide's file and line.
+  * a missing image shows a gray placeholder box with its id (the file name) and its alt text, so the alt text should
+    say what the shot shows; the build warns with the guide's file and line, and --check counts and lists them;
+  * --omit-missing-images (release builds, release-mac.sh) leaves a missing image out entirely: no box, no figure.
 
 SHOTS: <!-- IMAGE: what the shot should show, which window/menu, suggested filename --> marks a place for a screenshot.
 Every build prints them as a shot list; a shot whose file is already in images/ is marked taken. Comments never reach
@@ -126,14 +136,18 @@ class Images:
         self.dir = os.path.join(os.path.dirname(os.path.abspath(src)), "images")
         self.resolved = {}      # src → dict, or None when missing
         self.copies = set()     # file names to copy into <slug>/images
+        self.missing = []       # (line, ref) of each image with no file yet, in order
+        self.omit = False       # True: a missing image is left out of the page (a release build), not a placeholder
         for i, line in enumerate(text.split("\n"), 1):
             for m in IMAGE_RE.finditer(line):
                 if m.group(2) not in self.resolved:
                     self.resolved[m.group(2)] = self.resolve(m.group(2), i)
+                    if self.resolved[m.group(2)] is None:
+                        self.missing.append((i, m.group(2)))
 
     def resolve(self, ref, line):
         if not ref.startswith("images/") or ".." in ref or "/" in ref[len("images/"):]:
-            warn(self.src, line, f"image {ref}: must be images/<name>, beside the guide — shown as its alt text")
+            warn(self.src, line, f"image {ref}: must be images/<name>, beside the guide — shown as a placeholder")
             return None
         base, ext = os.path.splitext(ref[len("images/"):])
         found = {}
@@ -148,7 +162,7 @@ class Images:
                 found[key] = (name, size)
         if "1x" not in found and "2x" not in found:
             warn(self.src, line, f"image {ref}: missing (looked for {base}{ext} and {base}@2x{ext} in "
-                                 f"{os.path.relpath(self.dir)}) — shown as its alt text")
+                                 f"{os.path.relpath(self.dir)}) — shown as a placeholder")
             return None
         for one, two in (("1x", "2x"), ("dark1x", "dark2x")):
             if one in found and two in found:
@@ -167,8 +181,14 @@ class Images:
     def html(self, ref, alt, title):
         r = self.resolved.get(ref)
         a = html.escape(alt, quote=True)
+        if r is None and self.omit:
+            return ""
         if r is None:
-            return f'<span class="image-missing" role="img" aria-label="{a}">{html.escape(alt) or html.escape(ref)}</span>'
+            # Not taken yet: a gray box naming the shot, so a reader sees a picture belongs here and the shooter sees which.
+            shot = html.escape(os.path.splitext(os.path.basename(ref))[0])
+            return (f'<span class="image-placeholder" role="img" aria-label="{a}">'
+                    f'<span class="image-placeholder-id">{shot}</span>'
+                    f'<span class="image-placeholder-text">{html.escape(alt)}</span></span>')
         f = r["found"]
 
         def srcset(one, two):
@@ -207,11 +227,11 @@ def inline(text, images):
 
     text = LINK_RE.sub(link, text)
     text = html.escape(text, quote=False)
-    text = re.sub(r'\*\*(?=\S)(.+?)(?<=\S)\*\*', r'<strong>\1</strong>', text)
-    text = re.sub(r'(?<![\w])__(?=\S)(.+?)(?<=\S)__(?![\w])', r'<strong>\1</strong>', text)
-    text = re.sub(r'(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])', r'<em>\1</em>', text)
-    text = re.sub(r'(?<![\w])_(?=\S)(.+?)(?<=\S)_(?![\w])', r'<em>\1</em>', text)
-    text = text.replace("{{VERSION}}", '<span class="guide-version">{{VERSION}}</span>')
+    # re.S: emphasis may run across a line break inside the paragraph ("**Revert to\n  Saved**"), as Markdown allows.
+    text = re.sub(r'\*\*(?=\S)(.+?)(?<=\S)\*\*', r'<strong>\1</strong>', text, flags=re.S)
+    text = re.sub(r'(?<![\w])__(?=\S)(.+?)(?<=\S)__(?![\w])', r'<strong>\1</strong>', text, flags=re.S)
+    text = re.sub(r'(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])', r'<em>\1</em>', text, flags=re.S)
+    text = re.sub(r'(?<![\w])_(?=\S)(.+?)(?<=\S)_(?![\w])', r'<em>\1</em>', text, flags=re.S)
     text = re.sub(r' {2,}\n', '<br>\n', text)
     while "\x00" in text:
         text = re.sub(r'\x00(\d+)\x00', lambda m: held[int(m.group(1))], text)
@@ -287,6 +307,8 @@ class Blocks:
                 para.append(lines[i])
                 i += 1
             body = inline("\n".join(para), self.images)
+            if not body.strip():
+                continue        # an image left out of a release build, alone in its paragraph
             if IMAGE_RE.fullmatch("\n".join(para).strip()):
                 m = IMAGE_RE.fullmatch("\n".join(para).strip())
                 cap = f"<figcaption>{inline(m.group(3), self.images)}</figcaption>" if m.group(3) else ""
@@ -391,10 +413,12 @@ class Part:
         self.raw = text.replace("\r\n", "\n").replace("\t", "    ")
         self.text, self.shots = strip_comments(self.raw, src)
         self.images = Images(src, self.text)
+        self.errors = [f"{src}:{n}: error: {{{{VERSION}}}}: the version comes from the build now (the page header); "
+                       f"remove the token" for n, line in enumerate(self.raw.split("\n"), 1) if "{{VERSION}}" in line]
 
 
-def contents_html(headings):
-    """The contents list: each ## heading, with the ### headings under it."""
+def sidebar_html(headings, title):
+    """The sidebar: each ## heading, with the ### headings under it, behind a disclosure button."""
     chapters = []
     for level, hid, body in headings:
         if level == 2:
@@ -403,10 +427,27 @@ def contents_html(headings):
             chapters[-1][2].append((hid, body))
     items = []
     for hid, body, sections in chapters:
-        sub = "".join(f'<li><a href="#{s_id}">{s_body}</a></li>' for s_id, s_body in sections)
-        items.append(f'<li><a href="#{hid}">{body}</a>' + (f"<ul>{sub}</ul>" if sub else "") + "</li>")
-    return ('<nav class="contents" aria-label="Contents"><p class="contents-title">Contents</p><ul>'
-            + "".join(items) + "</ul></nav>")
+        if sections:
+            sub = "".join(f'<li><a href="#{s_id}">{s_body}</a></li>' for s_id, s_body in sections)
+            disclose = (f'<button type="button" class="disclose" aria-expanded="false" '
+                        f'aria-label="Sections of {html.escape(plain(body), quote=True)}"></button>')
+            items.append(f'<li class="chapter" data-id="{hid}"><div class="chapter-row">{disclose}'
+                         f'<a href="#{hid}">{body}</a></div><ul class="sections">{sub}</ul></li>')
+        else:
+            items.append(f'<li class="chapter" data-id="{hid}"><div class="chapter-row"><span class="disclose-space"></span>'
+                         f'<a href="#{hid}">{body}</a></div></li>')
+    return ('<button type="button" class="sidebar-toggle" aria-controls="guide-sidebar" aria-expanded="false">'
+            'Contents</button>\n'
+            f'<nav id="guide-sidebar" class="sidebar" aria-label="Contents">'
+            f'<p class="sidebar-title">{html.escape(title)}</p><ul class="chapters">' + "".join(items) + "</ul></nav>\n"
+            '<div class="sidebar-scrim"></div>')
+
+
+def sidebar_script():
+    """guide.js, written into the page (nothing is loaded from outside it)."""
+    with open(os.path.join(HERE, "guide.js"), encoding="utf-8") as f:
+        js = f.read()
+    return "<script>\n" + js.replace("</", "<\\/") + "</script>\n"
 
 
 def check_links(page, parts):
@@ -430,8 +471,29 @@ def check_links(page, parts):
     return errors
 
 
-def build_page(parts, title=None, contents=False):
-    """(page HTML, link errors) for one or more Parts, rendered as one page in order."""
+def missing_images(parts):
+    """(file, line, ref) of every image with no file yet, in page order; one entry per shot, at its first use (a Settings
+    pane shown in its chapter and again in Settings is one screenshot)."""
+    seen, out = set(), []
+    for p in parts:
+        for line, ref in p.images.missing:
+            if ref not in seen:
+                seen.add(ref)
+                out.append((p.src, line, ref))
+    return out
+
+
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December")
+
+
+def byline(version, build, year, month):
+    """The header's second line: "Version 0.9.6 (build 31) · November 2026" (English month names, whatever the locale)."""
+    return f"Version {version} (build {build}) · {MONTHS[month - 1]} {year}"
+
+
+def build_page(parts, title=None, sidebar=False, byline=None, omit_missing=False):
+    """(page HTML, errors) for one or more Parts, rendered as one page in order. byline: the bold line under the title."""
     blocks = Blocks(None)
     head = []
     if title:
@@ -439,21 +501,28 @@ def build_page(parts, title=None, contents=False):
         hid = blocks.slug(body)
         blocks.headings.append((1, hid, body))
         head.append(f'<h1 id="{hid}">{body}</h1>')
+    if byline:
+        head.append(f'<p class="guide-byline"><strong>{html.escape(byline)}</strong></p>')
     rendered = []
     for p in parts:
+        p.images.omit = omit_missing
         blocks.images = p.images
         rendered.append(blocks.render(p.text.split("\n")))
-    if contents:
-        head.append(contents_html(blocks.headings))
     body = "\n".join(head + rendered)
     m = re.search(r'<h1[^>]*>(.*?)</h1>', body, re.S)
-    title_text = " ".join(plain(m.group(1)).replace("{{VERSION}}", "").split()) if m else "Manifold"
+    title_text = " ".join(plain(m.group(1)).split()) if m else "Manifold"
+    nav = script = body_class = ""
+    if sidebar:
+        nav = sidebar_html(blocks.headings, title_text) + "\n"
+        script = sidebar_script()
+        body_class = ' class="has-sidebar"'
     page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             '<meta name="color-scheme" content="light dark">\n'
             f'<title>{html.escape(title_text)}</title>\n<link rel="stylesheet" href="../guide.css">\n</head>\n'
-            f'<body>\n<main class="guide">\n{body}\n</main>\n</body>\n</html>\n')
-    return page, check_links(page, parts)
+            f'<body{body_class}>\n{nav}<main class="guide">\n{body}\n</main>\n'
+            f'{script}</body>\n</html>\n')
+    return page, [e for p in parts for e in p.errors] + check_links(page, parts)
 
 
 def build(src, text):
@@ -469,30 +538,55 @@ def main(argv=None):
                     help="the guide's Markdown; repeat it for chapters, in order, to make one page")
     ap.add_argument("--slug", help="the guide's folder under --out, e.g. sync-and-color")
     ap.add_argument("--out", help="the bundle's Guides folder")
-    ap.add_argument("--title", help="an <h1> above the page (inline Markdown, {{VERSION}} allowed)")
-    ap.add_argument("--contents", action="store_true", help="a contents list of the ## and ### headings")
+    ap.add_argument("--title", help="the page's <h1>, e.g. \"Manifold User Guide\"")
+    ap.add_argument("--version", help="the build's version (MARKETING_VERSION), for the line under the title")
+    ap.add_argument("--build", help="the build number (CURRENT_PROJECT_VERSION), with --version")
+    ap.add_argument("--date", help="YYYY-MM for the line under the title; default this month")
+    ap.add_argument("--omit-missing-images", action="store_true",
+                    help="leave images with no file out of the page (release builds) instead of showing placeholders")
+    ap.add_argument("--sidebar", action="store_true", help="a sidebar of the ## and ### headings")
     ap.add_argument("--shots", action="store_true", help="print the shot list only; write nothing")
-    ap.add_argument("--check", action="store_true", help="check the links only; write nothing")
+    ap.add_argument("--check", action="store_true", help="check the links and list missing images; write nothing")
     a = ap.parse_args(argv)
+    line = None
+    if a.version or a.build:
+        if not (a.version and a.build):
+            ap.error("--version and --build go together")
+        if a.date:
+            m = re.fullmatch(r"(\d{4})-(\d{2})", a.date)
+            if not m or not 1 <= int(m.group(2)) <= 12:
+                ap.error("--date is YYYY-MM")
+            year, month = int(m.group(1)), int(m.group(2))
+        else:
+            import datetime
+            today = datetime.date.today()
+            year, month = today.year, today.month
+        line = byline(a.version, a.build, year, month)
     parts = []
     for src in a.src:
         with open(src, encoding="utf-8") as f:
             parts.append(Part(src, f.read()))
-    page, errors = build_page(parts, a.title, a.contents)
+    page, errors = build_page(parts, a.title, a.sidebar, line, a.omit_missing_images)
     name = a.slug or os.path.basename(a.src[0])
+    missing = missing_images(parts)
     if a.check:
         for e in errors:
             print(e, file=sys.stderr)
-        print(f"Guide {name}: {len(errors)} broken link(s) in {len(parts)} file(s)")
+        # Missing images are warnings (printed as each file was read), never a failure; the count and list are for the
+        # release log, so it shows how many screenshots are still to take.
+        print(f"Guide {name}: {len(errors)} error(s), {len(missing)} missing image(s) in {len(parts)} file(s)")
+        for src, line, ref in missing:
+            print(f"  missing image: {ref} ({os.path.basename(src)}:{line})")
         return 1 if errors else 0
     for p in parts:
-        print(shot_list(p.shots, p.src, p.images.dir))
+        if p.shots:
+            print(shot_list(p.shots, p.src, p.images.dir))
     if a.shots:
         return 0
     if errors:
         for e in errors:
             print(e, file=sys.stderr)
-        print(f"Guide {name}: {len(errors)} broken link(s), nothing written", file=sys.stderr)
+        print(f"Guide {name}: {len(errors)} error(s), nothing written", file=sys.stderr)
         return 1
     if not (a.slug and a.out):
         ap.error("--slug and --out are required unless --shots or --check")
@@ -511,9 +605,8 @@ def main(argv=None):
         os.makedirs(os.path.join(dest, "images"))
         for n in sorted(copies):
             shutil.copyfile(copies[n], os.path.join(dest, "images", n))
-    missing = sum(1 for p in parts for r in p.images.resolved.values() if r is None)
     print(f"Guide {a.slug}: index.html from {len(parts)} file(s), links checked, {len(copies)} image file(s), "
-          f"{missing} missing image(s) → {os.path.relpath(dest) if not os.path.isabs(a.out) else dest}")
+          f"{len(missing)} missing image(s) → {os.path.relpath(dest) if not os.path.isabs(a.out) else dest}")
     return 0
 
 

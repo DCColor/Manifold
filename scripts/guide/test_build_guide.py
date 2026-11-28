@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for build_guide.py:  /usr/bin/python3 scripts/guide/test_build_guide.py  (stdlib unittest, no dependencies)."""
-import contextlib, io, os, re, struct, sys, tempfile, unittest, zlib
+import contextlib, glob, io, os, re, struct, sys, tempfile, unittest, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_guide as bg
@@ -74,13 +74,53 @@ class Guide(unittest.TestCase):
         self.assertEqual(body, '<p>Use <strong>Reference</strong>, <em>not</em> <code>a &lt;b&gt;</code> and '
                                '<a href="https://x.y/a?b=1&amp;c=2">docs</a> &amp; 3 &lt; 4.</p>')
 
+    def test_emphasis_across_a_line_break(self):
+        body, *_ = self.page("- **Save** stores it. **Revert to\n  Saved** goes back.\n\n*Detail: the guide's\n\"LUTs\".*\n")
+        self.assertIn("<strong>Revert to\nSaved</strong> goes back.", body)
+        self.assertIn("<em>Detail: the guide's\n\"LUTs\".</em>", body)
+
     def test_raw_html_is_text(self):
         body, *_ = self.page("<script>alert(1)</script>\n")
         self.assertEqual(body, "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>")
 
-    def test_version_token(self):
-        body, *_ = self.page("**Manifold {{VERSION}} · October 2026**\n")
-        self.assertIn('Manifold <span class="guide-version">{{VERSION}}</span>', body)
+    def test_a_version_token_is_an_error(self):
+        _, errors, _ = self.pages([("01.md", "## One\n\n**Manifold {{VERSION}} · October 2026**\n")])
+        self.assertEqual(errors, ["01.md:3: error: {{VERSION}}: the version comes from the build now (the page header); "
+                                  "remove the token"])
+
+    def test_header_title_and_build_line(self):
+        page, errors, _ = self.pages([("01.md", "## One\n")], title="Sync and Color Guide",
+                                     byline=bg.byline("0.9.6", "31", 2026, 11))
+        self.assertEqual(errors, [])
+        self.assertIn('<h1 id="sync-and-color-guide">Sync and Color Guide</h1>\n'
+                      '<p class="guide-byline"><strong>Version 0.9.6 (build 31) · November 2026</strong></p>\n'
+                      '<h2 id="one">', page)
+        self.assertIn("<title>Sync and Color Guide</title>", page)
+
+    def test_main_fills_the_build_line(self):
+        one = self.chapter("01.md", "## One\n")
+        out = os.path.join(self.dir, "out")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(bg.main(["--src", one, "--title", "T", "--version", "1.0", "--build", "40",
+                                      "--date", "2027-01", "--slug", "m", "--out", out]), 0)
+            with self.assertRaises(SystemExit):
+                bg.main(["--src", one, "--version", "1.0", "--slug", "m", "--out", out])
+        with open(os.path.join(out, "m", "index.html"), encoding="utf-8") as f:
+            self.assertIn("<strong>Version 1.0 (build 40) · January 2027</strong>", f.read())
+
+    def test_a_release_build_leaves_missing_images_out(self):
+        md = ("## One\n\nIntro.\n\n![The empty window](images/empty-window.png)\n\n"
+              "1. Step one.\n   ![The panel](images/panel.png)\n2. Step two.\n\n![Taken](images/taken.png)\n")
+        png(os.path.join(self.dir, "images", "taken@2x.png"), 40, 20)
+        page, errors, _ = self.pages([(self.src, md)], omit_missing=True)
+        self.assertEqual(errors, [])
+        main = re.search(r'<main class="guide">\n(.*)\n</main>', page, re.S).group(1)
+        self.assertNotIn("image-placeholder", main)
+        self.assertEqual(main.count("<figure>"), 1)
+        self.assertIn('src="images/taken@2x.png"', main)
+        self.assertIn("<ol><li>Step one.\n</li><li>Step two.</li></ol>", main)
+        page, *_ = self.pages([(self.src, md)])
+        self.assertEqual(page.count('class="image-placeholder"'), 2)
 
     # Comments and shots
 
@@ -124,16 +164,30 @@ class Guide(unittest.TestCase):
         _, err, *_ = self.page("![x](images/s.png)\n")
         self.assertIn("warning: image s@2x.png is 150×150, not twice s.png (100×100)", err)
 
-    def test_missing_image_shows_alt_and_warns_with_line(self):
+    def test_missing_image_is_a_placeholder_and_warns_with_line(self):
         body, err, images, _ = self.page("Intro.\n\nSee ![The calibration sheet](images/nope.png) here.\n")
-        self.assertIn('<span class="image-missing" role="img" aria-label="The calibration sheet">The calibration sheet</span>',
-                      body)
-        self.assertRegex(err, r"guide\.md:3: warning: image images/nope\.png: missing .* shown as its alt text")
+        self.assertIn('<span class="image-placeholder" role="img" aria-label="The calibration sheet">'
+                      '<span class="image-placeholder-id">nope</span>'
+                      '<span class="image-placeholder-text">The calibration sheet</span></span>', body)
+        self.assertRegex(err, r"guide\.md:3: warning: image images/nope\.png: missing .* shown as a placeholder")
         self.assertEqual(images.copies, set())
+        self.assertEqual(images.missing, [(3, "images/nope.png")])
+
+    def test_a_standalone_placeholder_is_a_figure_and_the_real_image_replaces_it(self):
+        md = "![The A/V menu open while a stream plays](images/av-menu.png)\n"
+        body, *_ = self.page(md)
+        self.assertTrue(body.startswith('<figure><span class="image-placeholder"'))
+        self.assertIn('<span class="image-placeholder-id">av-menu</span>', body)
+        png(os.path.join(self.dir, "images", "av-menu@2x.png"), 400, 200)
+        body, err, images, _ = self.page(md)
+        self.assertEqual(err, "")
+        self.assertNotIn("image-placeholder", body)
+        self.assertIn('src="images/av-menu@2x.png"', body)
+        self.assertEqual(images.missing, [])
 
     def test_image_outside_images_is_refused(self):
         body, err, *_ = self.page("![x](../secret.png)\n")
-        self.assertIn('class="image-missing"', body)
+        self.assertIn('class="image-placeholder"', body)
         self.assertIn("must be images/<name>", err)
 
     # Several files, one page (the user manual)
@@ -164,20 +218,41 @@ class Guide(unittest.TestCase):
                                                                "## Two\n\nIntro.\n\n![x](images/nope.png)\n")])
         self.assertRegex(err, r"02\.md:5: warning: image images/nope\.png: missing")
 
-    def test_title_and_contents(self):
+    def test_title_and_sidebar(self):
         page, errors, _ = self.pages([("01.md", "## Getting *started*\n\n### Install\n\n#### Deep\n\n### Play\n"),
-                                      ("02.md", "## Files\n")], title="Manifold {{VERSION}} User Guide", contents=True)
+                                      ("02.md", "## Files\n")], title="Manifold User Guide", sidebar=True)
         self.assertEqual(errors, [])
-        self.assertIn('<h1 id="manifold-version-user-guide">Manifold <span class="guide-version">{{VERSION}}</span> '
-                      'User Guide</h1>', page)
+        self.assertIn('<h1 id="manifold-user-guide">Manifold User Guide</h1>', page)
         self.assertIn("<title>Manifold User Guide</title>", page)
-        self.assertIn('<nav class="contents" aria-label="Contents"><p class="contents-title">Contents</p><ul>'
-                      '<li><a href="#getting-started">Getting <em>started</em></a><ul>'
-                      '<li><a href="#install">Install</a></li><li><a href="#play">Play</a></li></ul></li>'
-                      '<li><a href="#files">Files</a></li></ul></nav>', page)
-        self.assertNotIn('href="#deep"', page)
-        self.assertLess(page.index("</h1>"), page.index("<nav"))
-        self.assertLess(page.index("</nav>"), page.index('<h2 id="getting-started">'))
+        self.assertIn('<body class="has-sidebar">', page)
+        nav = re.search(r'<nav id="guide-sidebar" class="sidebar" aria-label="Contents">(.*?)</nav>', page, re.S).group(1)
+        self.assertEqual(nav, '<p class="sidebar-title">Manifold User Guide</p><ul class="chapters">'
+                              '<li class="chapter" data-id="getting-started"><div class="chapter-row">'
+                              '<button type="button" class="disclose" aria-expanded="false" '
+                              'aria-label="Sections of Getting started"></button>'
+                              '<a href="#getting-started">Getting <em>started</em></a></div><ul class="sections">'
+                              '<li><a href="#install">Install</a></li><li><a href="#play">Play</a></li></ul></li>'
+                              '<li class="chapter" data-id="files"><div class="chapter-row"><span class="disclose-space">'
+                              '</span><a href="#files">Files</a></div></li></ul>')
+        self.assertNotIn('href="#deep"', nav)
+        self.assertIn('<button type="button" class="sidebar-toggle" aria-controls="guide-sidebar"', page)
+        # The sidebar sits outside <main>, which Find searches; the script is in the page, and nothing is loaded.
+        self.assertLess(page.index("</nav>"), page.index('<main class="guide">'))
+        self.assertLess(page.index("</main>"), page.index("<script>"))
+        self.assertIn("getElementById('guide-sidebar')", page)
+        self.assertNotRegex(page, r'<script[^>]+src=|https?://')
+
+    def test_no_sidebar_no_script(self):
+        page, *_ = self.pages([("01.md", "## One\n")])
+        self.assertNotIn("<script", page)
+        self.assertNotIn("guide-sidebar", page)
+        self.assertIn("<body>", page)
+
+    def test_the_sidebar_links_are_checked_too(self):
+        page, errors, _ = self.pages([("01.md", "## One\n\n### Two\n")], sidebar=True)
+        self.assertEqual(errors, [])
+        self.assertEqual(bg.check_links(page.replace('href="#two"', 'href="#gone"'), [bg.Part("01.md", "")]),
+                         ["01.md:1: error: link #gone points at no heading on this page"])
 
     def test_a_cross_reference_is_an_in_page_link(self):
         page, errors, _ = self.pages([("01.md", "## One\n\nSee [*Two*](#two).\n"), ("02.md", "## Two\n")])
@@ -202,7 +277,7 @@ class Guide(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(bg.main(["--src", one, "--src", two, "--check"]), 0)
             self.assertFalse(os.path.exists(out))
-            self.assertEqual(bg.main(["--src", one, "--src", two, "--contents", "--slug", "m", "--out", out]), 0)
+            self.assertEqual(bg.main(["--src", one, "--src", two, "--sidebar", "--slug", "m", "--out", out]), 0)
             self.assertTrue(os.path.isfile(os.path.join(out, "m", "index.html")))
             self.assertTrue(os.path.isfile(os.path.join(out, "guide.css")))
             err = io.StringIO()
@@ -212,29 +287,66 @@ class Guide(unittest.TestCase):
             self.assertEqual(bg.main(["--src", one, "--slug", "bad", "--out", out]), 1)
             self.assertFalse(os.path.exists(os.path.join(out, "bad")))
 
+    def test_check_counts_and_lists_missing_images_without_failing(self):
+        one = self.chapter("01.md", "## One\n\n![The empty window](images/empty-window.png)\n\n![x](images/two.png)\n")
+        png(os.path.join(self.dir, "images", "two.png"), 10, 10)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(bg.main(["--src", one, "--slug", "m", "--check"]), 0)
+        self.assertIn("Guide m: 0 error(s), 1 missing image(s) in 1 file(s)", out.getvalue())
+        self.assertIn("  missing image: images/empty-window.png (01.md:3)", out.getvalue())
+        self.assertIn("01.md:3: warning: image images/empty-window.png: missing", err.getvalue())
+
+    def test_a_shot_used_twice_is_listed_once(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            parts = [bg.Part("02.md", "## Two\n\n![Files pane](images/settings-files.png)\n"),
+                     bg.Part("09.md", "## Nine\n\nIntro.\n\n![Files pane](images/settings-files.png)\n")]
+        self.assertEqual(bg.missing_images(parts), [("02.md", 3, "images/settings-files.png")])
+
     # The real guides
 
     def test_the_bundled_manual_builds_cleanly(self):
-        """docs/manual/NN-*.md as the build phase combines them: no warnings, no broken links, every chapter in the
-        contents, and no chapter named in italics without a link (a pointer to the Sync and Color Guide names *its*
-        sections, which are not chapter titles)."""
+        """docs/manual/NN-*.md as the build phase combines them: no warning but a not-yet-taken screenshot, no broken
+        links, the welcome page first, every chapter in the sidebar, and no chapter named in italics without a link (a
+        pointer to the Sync and Color Guide names *its* sections, which are not chapter titles)."""
         manual = os.path.join(os.path.dirname(bg.HERE), "..", "docs", "manual")
         names = sorted(f for f in os.listdir(manual) if re.match(r"\d\d-.*\.md$", f))
-        self.assertEqual(len(names), 11)
+        self.assertEqual(len(names), 12)
+        self.assertEqual(names[0], "00-welcome.md")
         chapters = []
         for n in names:
             with open(os.path.join(manual, n), encoding="utf-8") as f:
                 chapters.append((os.path.join(manual, n), f.read()))
-        page, errors, err = self.pages(chapters, title="Manifold {{VERSION}} User Guide", contents=True)
+        page, errors, err = self.pages(chapters, title="Manifold User Guide", sidebar=True)
         self.assertEqual(errors, [])
-        self.assertEqual(err, "")
+        self.assertEqual([l for l in err.splitlines() if ": missing (looked for" not in l], [])
         nav = re.search(r"<nav.*?</nav>", page, re.S).group(0)
+        self.assertRegex(nav, r'<ul class="chapters"><li class="chapter" data-id="welcome-to-manifold">')
         titles = [re.match(r"## (.*)", md).group(1) for _, md in chapters]
         for t in titles:
             self.assertIn(f">{t}</a>", nav)
-        unlinked = [t for t in titles if re.search(rf"(?<!\">)<em>{re.escape(t)}</em>", page)]
+        main = re.search(r'<main class="guide">.*</main>', page, re.S).group(0)
+        unlinked = [t for t in titles if re.search(rf"(?<!\">)<em>{re.escape(t)}</em>", main)]
         self.assertEqual(unlinked, [])
-        self.assertEqual(page.count("{{VERSION}}"), 1)
+        self.assertNotRegex(main, r"\*\*|(?<![\w*])\*(?=\S)")       # every * became emphasis
+        self.assertNotIn("{{VERSION}}", page)
+
+    def test_the_shot_list_matches_the_guides(self):
+        """docs/manual/SCREENSHOTS.md has one row per image the guides reference, saved in the right folder."""
+        root = os.path.join(os.path.dirname(bg.HERE), "..")
+        refs = {}
+        sources = sorted(glob.glob(os.path.join(root, "docs", "manual", "[0-9][0-9]-*.md")))
+        sources += glob.glob(os.path.join(root, "docs", "guides", "*.md"))
+        for path in sources:
+            with open(path, encoding="utf-8") as f:
+                for m in re.finditer(r"!\[[^\]]*\]\(images/([\w-]+)\.png\)", f.read()):
+                    refs.setdefault(m.group(1), os.path.basename(os.path.dirname(path)))
+        with open(os.path.join(root, "docs", "manual", "SCREENSHOTS.md"), encoding="utf-8") as f:
+            rows = {m.group(1): (m.group(2), m.group(3)) for m in re.finditer(
+                r"^\| ([\w-]+) \|.*?`docs/(manual|guides)/images/([\w-]+)(?:@2x)?\.png`", f.read(), re.M)}
+        self.assertEqual(sorted(set(refs) - set(rows)), [], "images with no row in SCREENSHOTS.md")
+        self.assertEqual(sorted(set(rows) - set(refs)), [], "rows for images no guide uses")
+        self.assertEqual({k: v for k, v in rows.items() if v != (refs[k], k)}, {}, "row saves to the wrong place")
 
     def test_the_bundled_guide_builds_cleanly(self):
         src = os.path.join(os.path.dirname(bg.HERE), "..", "docs", "guides", "manifold-0.9-sync-and-color-guide.md")
@@ -243,12 +355,13 @@ class Guide(unittest.TestCase):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             page, images, shots = bg.build(src, md)
-        self.assertEqual(err.getvalue(), "")
+        self.assertEqual([l for l in err.getvalue().splitlines() if ": missing (looked for" not in l], [])
         self.assertNotIn("<!--", page)
         self.assertNotRegex(page, r"\*\*|(?<!<code>)`")
-        self.assertEqual(page.count("{{VERSION}}"), 1)
+        self.assertNotIn("{{VERSION}}", page)
         self.assertEqual(page.count("<li>"), len(re.findall(r"^\s*(?:-|\d+\.) ", re.sub(r"<!--.*?-->", "", md, flags=re.S),
                                                          re.M)))
+        self.assertEqual(len(images.resolved), 16)      # the guide's 16 planned screenshots (docs/manual/SCREENSHOTS.md)
 
 
 if __name__ == "__main__":

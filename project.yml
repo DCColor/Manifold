@@ -335,12 +335,16 @@ targets:
           done
           echo "Sync clips bundled: $n of $total (from build/syncclips/)"
       # ── THE GUIDES (App/Help/HelpGuides.swift) ──────────────────────────────────────────────────
-      # Help ▸ Manifold User Guide is docs/manual/NN-name.md, its chapters in file-name order, combined into ONE page
-      # so the window's Find searches all of it, with a generated contents list (OUTLINE.md and NAMING_PROPOSAL.md are
-      # planning documents and never shipped). Help ▸ Sync and Color Guide is docs/guides/<guide>.md. Both are converted
+      # Help ▸ Manifold User Guide is docs/manual/NN-name.md, its chapters in file-name order (00-welcome.md first, the
+      # page it opens on), combined into ONE page so the window's Find searches all of it (OUTLINE.md, NAMING_PROPOSAL.md
+      # and SCREENSHOTS.md are planning documents and never shipped). Help ▸ Sync and Color Guide is
+      # docs/guides/<guide>.md. Both get the chapter sidebar (--sidebar, scripts/guide/guide.js). Both are converted
       # on EVERY build (stdlib Python, no dependencies) into Contents/Resources/Guides/<slug>/index.html with one shared
-      # Guides/guide.css and the images they use, so the bundle always matches the docs. A missing image is a build
-      # warning; the shot list (the <!-- IMAGE: … --> comments) is printed in the log. A failed conversion, or a link
+      # Guides/guide.css and the images they use, so the bundle always matches the docs. A screenshot not taken yet
+      # (docs/manual/SCREENSHOTS.md) is a gray placeholder in the page and a build warning; release-mac.sh sets
+      # GUIDE_OMIT_MISSING_IMAGES=YES, which leaves it out of the page instead. Each page's header is its title and
+      # "Version <MARKETING_VERSION> (build <CURRENT_PROJECT_VERSION>) · <month year>", from this build, so no version is
+      # typed in the docs (a {{VERSION}} token fails the build). A failed conversion, or a link
       # that resolves to no heading on its page, fails the build. release-mac.sh's preflight runs the same link check.
       # One line per guide; a new guide is a new line and a HelpGuide case.
       - name: Bundle the guides
@@ -355,10 +359,17 @@ targets:
             if [ -f "$f" ]; then set -- "$@" --src "$f"; fi
           done
           [ $# -gt 0 ] || { echo "error: no chapters in docs/manual/ (NN-name.md)"; exit 1; }
-          /usr/bin/python3 "${SRCROOT}/scripts/guide/build_guide.py" "$@" \
-            --title "Manifold {{VERSION}} User Guide" --contents --slug manual --out "$DEST"
+          [ -n "${MARKETING_VERSION:-}" ] && [ -n "${CURRENT_PROJECT_VERSION:-}" ] \
+            || { echo "error: MARKETING_VERSION or CURRENT_PROJECT_VERSION is empty: the guides' header needs both"; exit 1; }
+          set -- "$@" --version "$MARKETING_VERSION" --build "$CURRENT_PROJECT_VERSION" --sidebar
+          OMIT=""
+          if [ "${GUIDE_OMIT_MISSING_IMAGES:-NO}" = "YES" ]; then OMIT="--omit-missing-images"; fi
+          /usr/bin/python3 "${SRCROOT}/scripts/guide/build_guide.py" "$@" $OMIT \
+            --title "Manifold User Guide" --slug manual --out "$DEST"
           /usr/bin/python3 "${SRCROOT}/scripts/guide/build_guide.py" \
-            --src "${SRCROOT}/docs/guides/manifold-0.9-sync-and-color-guide.md" --slug sync-and-color --out "$DEST"
+            --src "${SRCROOT}/docs/guides/manifold-0.9-sync-and-color-guide.md" \
+            --version "$MARKETING_VERSION" --build "$CURRENT_PROJECT_VERSION" --sidebar $OMIT \
+            --title "Sync and Color Guide" --slug sync-and-color --out "$DEST"
     info:
       path: App/Info.generated.plist
       properties:

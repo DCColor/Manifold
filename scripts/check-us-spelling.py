@@ -6,7 +6,8 @@ alerts, banners, Settings, accessibility labels, export summaries and the files 
 
 Scans STRING LITERALS (never comments) in App/ and Packages/*/Sources, Swift and Objective-C, and the
 release notes as text: RELEASE_NOTES.md and docs/release-notes/*.md (Robbie, 2026-11-16), and the user
-manual's chapters, docs/manual/*.md except OUTLINE.md (Robbie, 2026-11-27).
+manual's chapters, docs/manual/*.md except OUTLINE.md (Robbie, 2026-11-27), and the Sync and Color Guide,
+docs/guides/*.md (Robbie, 2026-11-28).
 Also flags day-month-year dates ("16 November 2026"): write "November 16, 2026".
 Not scanned, on purpose:
   * a literal inside a log call (NSLog, print, os_log, Logger methods, fatalError, assert…), or
@@ -246,7 +247,8 @@ def self_check():
 
 
 def note_findings(root):
-    """The release notes and the user manual's chapters, line by line, as text (they are all user-facing)."""
+    """The release notes, the user manual's chapters and the Sync and Color Guide, line by line, as text (they are all
+    user-facing)."""
     paths = [os.path.join(root, "RELEASE_NOTES.md")]
     rn = os.path.join(root, "docs", "release-notes")
     if os.path.isdir(rn):
@@ -258,6 +260,10 @@ def note_findings(root):
         # The user manual's chapters (Robbie, 2026-11-27). OUTLINE.md is a planning document that quotes code, so it is skipped.
         paths += [os.path.join(manual, f) for f in sorted(os.listdir(manual))
                   if f.endswith(".md") and f != "OUTLINE.md"]
+    guides = os.path.join(root, "docs", "guides")
+    if os.path.isdir(guides):
+        # The Sync and Color Guide, bundled as Help ▸ Sync and Color Guide (Robbie, 2026-11-28).
+        paths += [os.path.join(guides, f) for f in sorted(os.listdir(guides)) if f.endswith(".md")]
     for path in paths:
         if not os.path.isfile(path):
             continue
