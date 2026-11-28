@@ -1,8 +1,10 @@
 //
-//  HelpGuides.swift — Help ▸ Sync and Color Guide: the guides bundled in the app, each in one reusable window.
+//  HelpGuides.swift — Help ▸ Manifold User Guide and Help ▸ Sync and Color Guide: the guides bundled in the app, each in
+//  one reusable window.
 //
 //  Bundled, not hosted (Robbie, 2026-11-02): a guide opens offline and always describes the build it is in. The page is
-//  the guide's Markdown (docs/guides/), turned into Contents/Resources/Guides/<slug>/index.html and one shared
+//  the guide's Markdown (docs/manual/ for the User Guide, its chapters combined into one page with a generated contents
+//  list, so Find searches all of it; docs/guides/ for the Sync and Color Guide), turned into Contents/Resources/Guides/<slug>/index.html and one shared
 //  Guides/guide.css by scripts/guide/build_guide.py, a build phase that runs on every build (project.yml), so the bundle
 //  always matches the doc. What the doc cannot know, the app fills in: the version (CFBundleShortVersionString, the doc's
 //  {{VERSION}} token) and the highlight colour (Settings ▸ General ▸ Highlight color, followed live). Light and dark
@@ -12,8 +14,12 @@
 //  previous, the field's clear button to end it. WKWebView has no find of its own on macOS. ⌘F is full screen in a
 //  player window and nothing here: `ShortcutCenter` acts only while a player window is key.
 //
-//  A NEW GUIDE (the "Manifold User Guide") is a case of `HelpGuide`, a `Window` scene in `ManifoldApp` and a line in the
-//  "Bundle the guides" build phase. The Help menu lists every case, at its top.
+//  LINKS: a link to a heading on the page (#slug) moves within it, and the build fails if one names no heading
+//  (scripts/guide/build_guide.py). A pointer from one guide to the other is plain text ("choose Help ▸ Sync and Color
+//  Guide"): a relative link would open the other guide inside this window, with no way back.
+//
+//  A NEW GUIDE is a case of `HelpGuide`, a `Window` scene in `ManifoldApp` and a line in the "Bundle the guides" build
+//  phase. The Help menu lists every case, at its top, in case order.
 //
 
 import AppKit
@@ -21,8 +27,10 @@ import SwiftUI
 import WebKit
 import PlayheadSlider
 
-/// The bundled guides, in Help-menu order.
+/// The bundled guides, in Help-menu order: the User Guide first, then the Sync and Color Guide (Robbie, 2026-11-27).
+/// The raw value is the guide's folder under Contents/Resources/Guides (the build phase's --slug).
 enum HelpGuide: String, CaseIterable, Identifiable {
+    case manual = "manual"
     case syncAndColor = "sync-and-color"
 
     var id: String { rawValue }
@@ -30,6 +38,7 @@ enum HelpGuide: String, CaseIterable, Identifiable {
     /// The Help-menu item and the window's title.
     var title: String {
         switch self {
+        case .manual: return "Manifold User Guide"
         case .syncAndColor: return "Sync and Color Guide"
         }
     }

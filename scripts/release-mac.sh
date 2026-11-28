@@ -225,6 +225,24 @@ $(printf '%s\n' "$SPELL_OUT" | sed 's/^/       /')"
     ok "American spelling in ${SPELL_WHAT}"
 done
 
+# The Help guides' links (scripts/guide/build_guide.py --check). The "Bundle the guides" build phase fails on a broken link
+# too; this finds it before the archive. The manual's chapters are combined exactly as the build phase combines them
+# (docs/manual/NN-name.md, in file-name order), so a cross-reference between chapters is checked against the whole page.
+# The spelling run above already covers the chapters (check-us-spelling.py note_findings).
+MANUAL_SRCS=()
+for f in "${REPO_ROOT}"/docs/manual/[0-9][0-9]-*.md; do
+    if [[ -f "$f" ]]; then MANUAL_SRCS+=(--src "$f"); fi
+done
+[[ ${#MANUAL_SRCS[@]} -gt 0 ]] || die "no user manual chapters in docs/manual/ (NN-name.md)"
+GUIDE_OUT=$(python3 "${REPO_ROOT}/scripts/guide/build_guide.py" "${MANUAL_SRCS[@]}" --contents --slug manual --check 2>&1) \
+    || die "broken link in the user manual (scripts/guide/build_guide.py --check):
+$(printf '%s\n' "$GUIDE_OUT" | sed 's/^/       /')"
+GUIDE_OUT=$(python3 "${REPO_ROOT}/scripts/guide/build_guide.py" \
+    --src "${REPO_ROOT}/docs/guides/manifold-0.9-sync-and-color-guide.md" --slug sync-and-color --check 2>&1) \
+    || die "broken link in the Sync and Color Guide (scripts/guide/build_guide.py --check):
+$(printf '%s\n' "$GUIDE_OUT" | sed 's/^/       /')"
+ok "Help guides' links resolve (user manual: $((${#MANUAL_SRCS[@]} / 2)) chapters; Sync and Color Guide)"
+
 [[ -f "$PROJECT_YML" ]] || die "project.yml not found at ${PROJECT_YML}"
 
 for tool in xcodegen xcodebuild create-dmg codesign hdiutil python3; do
@@ -678,6 +696,34 @@ for label in "${SYNCCLIP_LABELS[@]}"; do
 done
 ok "${#SYNCCLIP_LABELS[@]} sync clips bundled, identical to step 3b's"
 record "sync clips:              ${#SYNCCLIP_LABELS[@]} H.264 + PCM .mov clips in Contents/Resources/SyncClips"
+
+# ══════════════════════════════════════════════════════════════════════════════════════════
+# 6d. The bundled Help guides (App/Help/HelpGuides.swift, project.yml "Bundle the guides")
+# ══════════════════════════════════════════════════════════════════════════════════════════
+#
+# Help ▸ Manifold User Guide and Help ▸ Sync and Color Guide, in the EXPORTED (signed) app. Without its page a guide's
+# window says "The guide isn't included in this build", which a release must never ship.
+
+step "Verify the bundled Help guides"
+
+GUIDES_DIR="${APP}/Contents/Resources/Guides"
+[[ -s "${GUIDES_DIR}/guide.css" ]] || die "Contents/Resources/Guides/guide.css missing from the app — did \"Bundle the guides\" run?"
+for slug in manual sync-and-color; do
+    [[ -s "${GUIDES_DIR}/${slug}/index.html" ]] \
+        || die "Help guide missing from the app: Contents/Resources/Guides/${slug}/index.html"
+done
+contains '<nav class="contents"' "$(cat "${GUIDES_DIR}/manual/index.html")" \
+    || die "the bundled user manual has no contents list — built without --contents?"
+for f in "${REPO_ROOT}"/docs/manual/[0-9][0-9]-*.md; do
+    if [[ -f "$f" ]]; then
+        CHAPTER_ID=$(awk 'NR==1 && /^## /{sub(/^## /,""); print tolower($0); exit}' "$f" \
+            | sed -E 's/[^[:alnum:][:space:]_-]//g; s/[[:space:]_]+/-/g; s/^-+|-+$//g')
+        contains "<h2 id=\"${CHAPTER_ID}\">" "$(cat "${GUIDES_DIR}/manual/index.html")" \
+            || die "chapter $(basename "$f") (#${CHAPTER_ID}) is not in the bundled user manual"
+    fi
+done
+ok "both Help guides bundled; the user manual holds all $((${#MANUAL_SRCS[@]} / 2)) chapters and its contents list"
+record "help guides:             Manifold User Guide ($((${#MANUAL_SRCS[@]} / 2)) chapters), Sync and Color Guide"
 
 # ══════════════════════════════════════════════════════════════════════════════════════════
 # 6b. The embedded libav dylibs

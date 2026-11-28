@@ -2,7 +2,10 @@
 """A guide's Markdown to the page Help ▸ <guide> shows: one index.html per guide, one shared guide.css. Stdlib only.
 
     build_guide.py --src docs/guides/manifold-0.9-sync-and-color-guide.md --slug sync-and-color --out <Resources>/Guides
+    build_guide.py --src docs/manual/01-….md --src docs/manual/02-….md … --title "Manifold User Guide" --contents \
+                   --slug manual --out <Resources>/Guides
     build_guide.py --src … --shots            # the shot list only, nothing written
+    build_guide.py --src … --check            # the link check only, nothing written (release-mac.sh's preflight)
 
 Run by the "Bundle the guides" build phase (project.yml) on every build, so the bundle always matches the doc.
 
@@ -15,6 +18,16 @@ tables, **bold**, *italic*, `code`, [links](url) and ![images](images/name.png "
 text, not passed through.
 
 {{VERSION}} is left for the app to fill (CFBundleShortVersionString), wrapped in <span class="guide-version">.
+
+SEVERAL --src (the user manual's chapters, docs/manual/NN-name.md) make ONE page, in the order given, so the window's Find
+searches the whole guide. Each file is read on its own, so a warning names the real chapter file and line; heading ids are
+unique across the page (a second "Files" heading is #files-1). --title adds an <h1> above everything (inline Markdown,
+{{VERSION}} allowed). --contents adds a contents list under it: every ## heading, and the ### headings under each.
+
+LINKS ARE CHECKED on every build: an in-page link (#slug) must name a heading on the page, and a link may otherwise only be
+http(s) or mailto. A link to another file is refused: a pointer to another guide is plain text (it would open inside this
+guide's window, with no way back). A failed check prints file:line: error: and fails the build. Write a cross-reference
+as [*Live streams*](#live-streams): the heading's id is its text, lowercased, punctuation dropped, spaces as hyphens.
 
 IMAGES come from images/ beside the Markdown (docs/guides/images/):
   * name.png, and name@2x.png for Retina: either alone, or both (the @2x then twice the 1x's size, or a warning);
@@ -215,6 +228,7 @@ class Blocks:
     def __init__(self, images):
         self.images = images
         self.slugs = {}
+        self.headings = []      # (level, id, inner HTML), in page order: the contents list and the link check
 
     def slug(self, text):
         s = re.sub(r'[^\w\s-]', '', plain(text).lower())
@@ -238,7 +252,9 @@ class Blocks:
             m = HEADING_RE.match(line)
             if m:
                 n, body = len(m.group(1)), inline(m.group(2), self.images)
-                out.append(f'<h{n} id="{self.slug(body)}">{body}</h{n}>')
+                hid = self.slug(body)
+                self.headings.append((n, hid, body))
+                out.append(f'<h{n} id="{hid}">{body}</h{n}>')
                 i += 1
                 continue
             if re.match(r'^ {0,3}([-*_])( *\1){2,} *$', line):
@@ -367,37 +383,119 @@ class Blocks:
 
 # MARK: the page
 
-def build(src, text):
-    """(page HTML, Images, shots) for one guide's Markdown."""
-    text = text.replace("\r\n", "\n").replace("\t", "    ")
-    text, shots = strip_comments(text, src)
-    images = Images(src, text)
-    body = Blocks(images).render(text.split("\n"))
+class Part:
+    """One Markdown file of a page: its text without comments, its shots and its images."""
+
+    def __init__(self, src, text):
+        self.src = src
+        self.raw = text.replace("\r\n", "\n").replace("\t", "    ")
+        self.text, self.shots = strip_comments(self.raw, src)
+        self.images = Images(src, self.text)
+
+
+def contents_html(headings):
+    """The contents list: each ## heading, with the ### headings under it."""
+    chapters = []
+    for level, hid, body in headings:
+        if level == 2:
+            chapters.append((hid, body, []))
+        elif level == 3 and chapters:
+            chapters[-1][2].append((hid, body))
+    items = []
+    for hid, body, sections in chapters:
+        sub = "".join(f'<li><a href="#{s_id}">{s_body}</a></li>' for s_id, s_body in sections)
+        items.append(f'<li><a href="#{hid}">{body}</a>' + (f"<ul>{sub}</ul>" if sub else "") + "</li>")
+    return ('<nav class="contents" aria-label="Contents"><p class="contents-title">Contents</p><ul>'
+            + "".join(items) + "</ul></nav>")
+
+
+def check_links(page, parts):
+    """file:line: error: lines for every link that is neither a heading on this page nor http(s)/mailto. Empty: all good."""
+    ids = set(html.unescape(i) for i in re.findall(r'\sid="([^"]*)"', page))
+    errors = []
+    for href in dict.fromkeys(html.unescape(h) for h in re.findall(r'<a href="([^"]*)"', page)):
+        if href.startswith("#"):
+            if href[1:] in ids:
+                continue
+            why = f"link {href} points at no heading on this page"
+        elif re.match(r'(?i)(https?|mailto):', href):
+            continue
+        else:
+            why = (f"link {href}: only a heading on this page (#slug) or http(s)/mailto — a pointer to another guide "
+                   f"is plain text")
+        where = [(p.src, n) for p in parts for n, line in enumerate(p.raw.split("\n"), 1)
+                 if f"]({href})" in line or f"]({href} " in line]
+        for src, n in where or [(parts[0].src, 1)]:
+            errors.append(f"{src}:{n}: error: {why}")
+    return errors
+
+
+def build_page(parts, title=None, contents=False):
+    """(page HTML, link errors) for one or more Parts, rendered as one page in order."""
+    blocks = Blocks(None)
+    head = []
+    if title:
+        body = inline(title, parts[0].images)
+        hid = blocks.slug(body)
+        blocks.headings.append((1, hid, body))
+        head.append(f'<h1 id="{hid}">{body}</h1>')
+    rendered = []
+    for p in parts:
+        blocks.images = p.images
+        rendered.append(blocks.render(p.text.split("\n")))
+    if contents:
+        head.append(contents_html(blocks.headings))
+    body = "\n".join(head + rendered)
     m = re.search(r'<h1[^>]*>(.*?)</h1>', body, re.S)
-    title = html.escape(plain(m.group(1))) if m else "Manifold"
+    title_text = " ".join(plain(m.group(1)).replace("{{VERSION}}", "").split()) if m else "Manifold"
     page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             '<meta name="color-scheme" content="light dark">\n'
-            f'<title>{title}</title>\n<link rel="stylesheet" href="../guide.css">\n</head>\n'
+            f'<title>{html.escape(title_text)}</title>\n<link rel="stylesheet" href="../guide.css">\n</head>\n'
             f'<body>\n<main class="guide">\n{body}\n</main>\n</body>\n</html>\n')
-    return page, images, shots
+    return page, check_links(page, parts)
 
 
-def main():
+def build(src, text):
+    """(page HTML, Images, shots) for one guide's Markdown."""
+    part = Part(src, text)
+    page, _ = build_page([part])
+    return page, part.images, part.shots
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--src", required=True, help="the guide's Markdown")
+    ap.add_argument("--src", required=True, action="append",
+                    help="the guide's Markdown; repeat it for chapters, in order, to make one page")
     ap.add_argument("--slug", help="the guide's folder under --out, e.g. sync-and-color")
     ap.add_argument("--out", help="the bundle's Guides folder")
+    ap.add_argument("--title", help="an <h1> above the page (inline Markdown, {{VERSION}} allowed)")
+    ap.add_argument("--contents", action="store_true", help="a contents list of the ## and ### headings")
     ap.add_argument("--shots", action="store_true", help="print the shot list only; write nothing")
-    a = ap.parse_args()
-    with open(a.src, encoding="utf-8") as f:
-        text = f.read()
-    page, images, shots = build(a.src, text)
-    print(shot_list(shots, a.src, images.dir))
+    ap.add_argument("--check", action="store_true", help="check the links only; write nothing")
+    a = ap.parse_args(argv)
+    parts = []
+    for src in a.src:
+        with open(src, encoding="utf-8") as f:
+            parts.append(Part(src, f.read()))
+    page, errors = build_page(parts, a.title, a.contents)
+    name = a.slug or os.path.basename(a.src[0])
+    if a.check:
+        for e in errors:
+            print(e, file=sys.stderr)
+        print(f"Guide {name}: {len(errors)} broken link(s) in {len(parts)} file(s)")
+        return 1 if errors else 0
+    for p in parts:
+        print(shot_list(p.shots, p.src, p.images.dir))
     if a.shots:
         return 0
+    if errors:
+        for e in errors:
+            print(e, file=sys.stderr)
+        print(f"Guide {name}: {len(errors)} broken link(s), nothing written", file=sys.stderr)
+        return 1
     if not (a.slug and a.out):
-        ap.error("--slug and --out are required unless --shots")
+        ap.error("--slug and --out are required unless --shots or --check")
     dest = os.path.join(a.out, a.slug)
     if os.path.isdir(dest):
         shutil.rmtree(dest)
@@ -405,13 +503,17 @@ def main():
     shutil.copyfile(os.path.join(HERE, "guide.css"), os.path.join(a.out, "guide.css"))
     with open(os.path.join(dest, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
-    if images.copies:
+    copies = {}
+    for p in parts:
+        for n in p.images.copies:
+            copies.setdefault(n, os.path.join(p.images.dir, n))
+    if copies:
         os.makedirs(os.path.join(dest, "images"))
-        for name in sorted(images.copies):
-            shutil.copyfile(os.path.join(images.dir, name), os.path.join(dest, "images", name))
-    missing = sum(1 for r in images.resolved.values() if r is None)
-    print(f"Guide {a.slug}: index.html, {len(images.copies)} image file(s), {missing} missing image(s) → "
-          f"{os.path.relpath(dest) if not os.path.isabs(a.out) else dest}")
+        for n in sorted(copies):
+            shutil.copyfile(copies[n], os.path.join(dest, "images", n))
+    missing = sum(1 for p in parts for r in p.images.resolved.values() if r is None)
+    print(f"Guide {a.slug}: index.html from {len(parts)} file(s), links checked, {len(copies)} image file(s), "
+          f"{missing} missing image(s) → {os.path.relpath(dest) if not os.path.isabs(a.out) else dest}")
     return 0
 
 

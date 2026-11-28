@@ -136,7 +136,105 @@ class Guide(unittest.TestCase):
         self.assertIn('class="image-missing"', body)
         self.assertIn("must be images/<name>", err)
 
-    # The real guide
+    # Several files, one page (the user manual)
+
+    def chapter(self, name, md):
+        path = os.path.join(self.dir, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(md)
+        return path
+
+    def pages(self, chapters, **kw):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            parts = [bg.Part(p, md) for p, md in chapters]
+            page, errors = bg.build_page(parts, **kw)
+        return page, errors, err.getvalue()
+
+    def test_chapters_make_one_page_in_order_with_ids_unique_across_it(self):
+        page, errors, _ = self.pages([("01.md", "## One\n\n### Files\n\nA.\n"), ("02.md", "## Two\n\n### Files\n\nB.\n")])
+        self.assertEqual(errors, [])
+        self.assertLess(page.index('<h2 id="one">'), page.index('<h2 id="two">'))
+        self.assertIn('<h3 id="files">', page)
+        self.assertIn('<h3 id="files-1">', page)
+        self.assertEqual(page.count("<main"), 1)
+
+    def test_a_warning_names_the_real_chapter_and_line(self):
+        _, _, err = self.pages([("01.md", "## One\n\nA.\n"), (os.path.join(self.dir, "02.md"),
+                                                               "## Two\n\nIntro.\n\n![x](images/nope.png)\n")])
+        self.assertRegex(err, r"02\.md:5: warning: image images/nope\.png: missing")
+
+    def test_title_and_contents(self):
+        page, errors, _ = self.pages([("01.md", "## Getting *started*\n\n### Install\n\n#### Deep\n\n### Play\n"),
+                                      ("02.md", "## Files\n")], title="Manifold {{VERSION}} User Guide", contents=True)
+        self.assertEqual(errors, [])
+        self.assertIn('<h1 id="manifold-version-user-guide">Manifold <span class="guide-version">{{VERSION}}</span> '
+                      'User Guide</h1>', page)
+        self.assertIn("<title>Manifold User Guide</title>", page)
+        self.assertIn('<nav class="contents" aria-label="Contents"><p class="contents-title">Contents</p><ul>'
+                      '<li><a href="#getting-started">Getting <em>started</em></a><ul>'
+                      '<li><a href="#install">Install</a></li><li><a href="#play">Play</a></li></ul></li>'
+                      '<li><a href="#files">Files</a></li></ul></nav>', page)
+        self.assertNotIn('href="#deep"', page)
+        self.assertLess(page.index("</h1>"), page.index("<nav"))
+        self.assertLess(page.index("</nav>"), page.index('<h2 id="getting-started">'))
+
+    def test_a_cross_reference_is_an_in_page_link(self):
+        page, errors, _ = self.pages([("01.md", "## One\n\nSee [*Two*](#two).\n"), ("02.md", "## Two\n")])
+        self.assertEqual(errors, [])
+        self.assertIn('See <a href="#two"><em>Two</em></a>.', page)
+
+    def test_a_broken_link_is_an_error_at_its_file_and_line(self):
+        _, errors, _ = self.pages([("01.md", "## One\n\nFine: [x](#one).\n"),
+                                   ("02.md", "## Two\n\nIntro.\n\nSee [*Three*](#three) and [*Three*](#three).\n")])
+        self.assertEqual(errors, ["02.md:5: error: link #three points at no heading on this page"])
+
+    def test_only_headings_and_web_links_are_allowed(self):
+        _, errors, _ = self.pages([("01.md", "## One\n\n[a](https://x.y) [b](mailto:a@b.c) "
+                                             "[c](../sync-and-color/index.html#luts)\n")])
+        self.assertEqual(len(errors), 1)
+        self.assertRegex(errors[0], r"^01\.md:3: error: link \.\./sync-and-color/index\.html#luts: only a heading")
+
+    def test_main_writes_one_page_and_fails_on_a_broken_link(self):
+        one = self.chapter("01.md", "## One\n\nSee [*Two*](#two).\n")
+        two = self.chapter("02.md", "## Two\n")
+        out = os.path.join(self.dir, "out")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(bg.main(["--src", one, "--src", two, "--check"]), 0)
+            self.assertFalse(os.path.exists(out))
+            self.assertEqual(bg.main(["--src", one, "--src", two, "--contents", "--slug", "m", "--out", out]), 0)
+            self.assertTrue(os.path.isfile(os.path.join(out, "m", "index.html")))
+            self.assertTrue(os.path.isfile(os.path.join(out, "guide.css")))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(bg.main(["--src", one, "--check"]), 1)
+            self.assertIn("01.md:3: error: link #two points at no heading", err.getvalue())
+            self.assertEqual(bg.main(["--src", one, "--slug", "bad", "--out", out]), 1)
+            self.assertFalse(os.path.exists(os.path.join(out, "bad")))
+
+    # The real guides
+
+    def test_the_bundled_manual_builds_cleanly(self):
+        """docs/manual/NN-*.md as the build phase combines them: no warnings, no broken links, every chapter in the
+        contents, and no chapter named in italics without a link (a pointer to the Sync and Color Guide names *its*
+        sections, which are not chapter titles)."""
+        manual = os.path.join(os.path.dirname(bg.HERE), "..", "docs", "manual")
+        names = sorted(f for f in os.listdir(manual) if re.match(r"\d\d-.*\.md$", f))
+        self.assertEqual(len(names), 11)
+        chapters = []
+        for n in names:
+            with open(os.path.join(manual, n), encoding="utf-8") as f:
+                chapters.append((os.path.join(manual, n), f.read()))
+        page, errors, err = self.pages(chapters, title="Manifold {{VERSION}} User Guide", contents=True)
+        self.assertEqual(errors, [])
+        self.assertEqual(err, "")
+        nav = re.search(r"<nav.*?</nav>", page, re.S).group(0)
+        titles = [re.match(r"## (.*)", md).group(1) for _, md in chapters]
+        for t in titles:
+            self.assertIn(f">{t}</a>", nav)
+        unlinked = [t for t in titles if re.search(rf"(?<!\">)<em>{re.escape(t)}</em>", page)]
+        self.assertEqual(unlinked, [])
+        self.assertEqual(page.count("{{VERSION}}"), 1)
 
     def test_the_bundled_guide_builds_cleanly(self):
         src = os.path.join(os.path.dirname(bg.HERE), "..", "docs", "guides", "manifold-0.9-sync-and-color-guide.md")

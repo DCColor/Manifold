@@ -335,10 +335,13 @@ targets:
           done
           echo "Sync clips bundled: $n of $total (from build/syncclips/)"
       # ── THE GUIDES (App/Help/HelpGuides.swift) ──────────────────────────────────────────────────
-      # Help ▸ Sync and Color Guide is docs/guides/<guide>.md, converted on EVERY build (stdlib Python, no
-      # dependencies) into Contents/Resources/Guides/<slug>/index.html with one shared Guides/guide.css and the
-      # images it uses, so the bundle always matches the doc. A missing image is a build warning; the shot list
-      # (the guide's <!-- IMAGE: … --> comments) is printed in the log. A failed conversion fails the build.
+      # Help ▸ Manifold User Guide is docs/manual/NN-name.md, its chapters in file-name order, combined into ONE page
+      # so the window's Find searches all of it, with a generated contents list (OUTLINE.md and NAMING_PROPOSAL.md are
+      # planning documents and never shipped). Help ▸ Sync and Color Guide is docs/guides/<guide>.md. Both are converted
+      # on EVERY build (stdlib Python, no dependencies) into Contents/Resources/Guides/<slug>/index.html with one shared
+      # Guides/guide.css and the images they use, so the bundle always matches the docs. A missing image is a build
+      # warning; the shot list (the <!-- IMAGE: … --> comments) is printed in the log. A failed conversion, or a link
+      # that resolves to no heading on its page, fails the build. release-mac.sh's preflight runs the same link check.
       # One line per guide; a new guide is a new line and a HelpGuide case.
       - name: Bundle the guides
         basedOnDependencyAnalysis: false
@@ -347,6 +350,13 @@ targets:
           DEST="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Guides"
           rm -rf "$DEST"
           mkdir -p "$DEST"
+          set --
+          for f in "${SRCROOT}"/docs/manual/[0-9][0-9]-*.md; do
+            if [ -f "$f" ]; then set -- "$@" --src "$f"; fi
+          done
+          [ $# -gt 0 ] || { echo "error: no chapters in docs/manual/ (NN-name.md)"; exit 1; }
+          /usr/bin/python3 "${SRCROOT}/scripts/guide/build_guide.py" "$@" \
+            --title "Manifold {{VERSION}} User Guide" --contents --slug manual --out "$DEST"
           /usr/bin/python3 "${SRCROOT}/scripts/guide/build_guide.py" \
             --src "${SRCROOT}/docs/guides/manifold-0.9-sync-and-color-guide.md" --slug sync-and-color --out "$DEST"
     info:
