@@ -3,6 +3,7 @@
 ### Send a report to support
 
 Choose **Help ▸ Export Diagnostics…**. Manifold writes a plain text file you can send to support@graviton.tools.
+With no window open, Manifold opens one to show the report's options in.
 
 1. Choose your **Connection**: **Wired (ethernet)**, **Wi-Fi** or **Other / not sure**. Manifold won't export
    without it.
@@ -46,6 +47,7 @@ For more, see the Sync and Color Guide's *Quick answers*.
 | No NDI sources appear, or "No NDI source found on this network within 5 seconds." | Check that an NDI sender is running on the same network, that **Settings ▸ Sources** shows the NDI runtime installed, and that Manifold is allowed in System Settings ▸ Privacy & Security ▸ Local Network. |
 | "Couldn't connect to “…”." (NDI) | Check that the NDI sender is still running, then choose it again. |
 | "The NDI source “…” stopped sending" (NDI) | The source closed or left the network after it connected. When it's back, choose it again. |
+| "Couldn't reach …" (web stream) | The server didn't answer. Check that the stream server is running and the address is right, then connect again. |
 | "Nothing answered at …" (SRT) | The sender isn't running, or a firewall is blocking it. Check the address and port. |
 | "Connected, but no video is arriving from the sender." | The connection works, but the sender isn't sending yet. |
 | "That stream is … — Manifold's SRT support is H.264 and HEVC only." | Set the sender to H.264 or HEVC. |

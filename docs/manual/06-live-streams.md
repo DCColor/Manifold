@@ -50,7 +50,7 @@ addresses and passphrases are kept in your Mac's keychain.
 
 #### When a stream doesn't play
 
-An orange message at the top of the picture says what went wrong, for example:
+An orange message at the top of the picture says what went wrong and what to try next, for example:
 
 - "Nothing answered at …" (SRT): the sender isn't running, or a firewall is in the way. Check the address and port,
   and that the sender is on.
@@ -58,6 +58,8 @@ An orange message at the top of the picture says what went wrong, for example:
 - "The stream server refused the connection (HTTP …)." (web stream): the server turned Manifold away. When the server
   gave a reason, it follows in quotes, shortened, for example “Live broadcast not started yet.”
 - "The stream stopped sending video (the broadcaster may have ended it).": the stream ended at the sender.
+- "Couldn't reach …" (web stream): the server didn't answer. Check that the stream server is running and the address
+  is right, then connect again.
 - "That stream is not playing yet — it connected, but no video has started after … seconds. Still trying." (HLS).
 - "No NDI source found on this network within 5 seconds." or "Couldn't connect to “…”." (NDI): check that the NDI
   sender is running and on the same network.
