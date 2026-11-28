@@ -178,7 +178,7 @@ final class WHEPClient: ObservableObject {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               url.host != nil else {
             NSLog("[WHEP] refusing to connect — not an http(s) stream URL")
-            lastError = "That isn’t a web stream URL."
+            lastError = "That isn’t a web stream URL. Check the address: it starts with http:// or https://."
             return
         }
 
@@ -301,7 +301,7 @@ final class WHEPClient: ObservableObject {
             } else if state == .failed {
                 NSLog("[WHEP] FAILED at ICE — no working candidate pair.")
                 NSLog("[WHEP]   On a NAT'd network the host candidates plus the server's answer found no route.")
-                self.lastError = "Couldn’t find a network route to the stream (it may be behind a firewall)."
+                self.lastError = "Couldn’t find a network route to the stream (it may be behind a firewall). Check your network and firewall, then connect again."
             }
         }
 
@@ -356,7 +356,7 @@ final class WHEPClient: ObservableObject {
             guard let self else { return }
             guard let offerSDP else {
                 NSLog("[WHEP] FAILED at offer/gathering: %@", error ?? "unknown")
-                self.lastError = "Couldn’t set up the connection (no network route)."
+                self.lastError = "Couldn’t set up the connection (no network route). Check your network connection, then connect again."
                 self.disconnect()
                 return
             }
@@ -464,7 +464,7 @@ final class WHEPClient: ObservableObject {
             } else if CACurrentMediaTime() - mediaWatchdogSinceHost >= Self.mediaStallWindow {
                 NSLog("[WHEP] no media for %.0fs on a healthy transport — publisher likely stopped; tearing down",
                       Self.mediaStallWindow)
-                lastError = "The stream stopped sending video (the broadcaster may have ended it)."
+                lastError = "The stream stopped sending video (the broadcaster may have ended it). Connect again when the broadcast is back."
                 disconnect()
                 return
             }
@@ -550,14 +550,14 @@ final class WHEPClient: ObservableObject {
         } catch {
             NSLog("[WHEP] FAILED at POST — %@", error.localizedDescription)
             let host = endpoint.host ?? "the stream server"
-            await MainActor.run { self.lastError = "Couldn’t reach \(host)."; self.disconnect() }
+            await MainActor.run { self.lastError = "Couldn’t reach \(host). Check that the stream server is running and the address is right, then connect again."; self.disconnect() }
             return
         }
 
         guard let http = response as? HTTPURLResponse else {
             NSLog("[WHEP] FAILED at POST — non-HTTP response")
             await MainActor.run {
-                self.lastError = "The stream server gave an unexpected response."
+                self.lastError = "The stream server gave an unexpected response. Check that the address is the stream’s playback address, then connect again."
                 self.disconnect()
             }
             return
@@ -596,7 +596,7 @@ final class WHEPClient: ObservableObject {
         guard let answer = String(data: data, encoding: .utf8), answer.contains("v=0") else {
             NSLog("[WHEP] FAILED at answer — body is not SDP (%d bytes)", data.count)
             await MainActor.run {
-                self.lastError = "The stream server’s response wasn’t a valid stream."
+                self.lastError = "The stream server’s response wasn’t a valid stream. Check that the address is the stream’s playback address, then connect again."
                 self.disconnect()
             }
             return

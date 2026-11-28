@@ -297,7 +297,16 @@ struct ManifoldApp: App {
                 // is gated: the people who need them are the testers, on whichever configuration we shipped them, and
                 // the release gate's debug switch must not hide them.
                 Divider()
-                Button("Export Diagnostics…") { DiagnosticsExporter.shared.begin() }
+                // With no window open there is nothing to present the sheet on, so open one and present it there (0.9.6
+                // item 35; `DiagnosticsExporter.beginInNewWindow`).
+                Button("Export Diagnostics…") {
+                    if DeckRegistry.shared.hasVisibleDeckWindow {
+                        DiagnosticsExporter.shared.begin()
+                    } else {
+                        DiagnosticsExporter.shared.beginInNewWindow()
+                        openWindow(id: PlayerScene.windowID)
+                    }
+                }
                 // The frame's diagnostic set (Robbie, 2026-10-24). Never part of Export Diagnostics (`exportFrameForSupport`).
                 ShortcutMenuItem(id: .exportFrameForSupport, registry: shortcuts)
             }

@@ -903,6 +903,14 @@ final class DeckRegistry {
         return deck(for: keyDeckID())
     }
 
+    /// At least one player window is open and on screen. Help ▸ Export Diagnostics… opens a window to present its sheet in
+    /// when there is none (docs/BUGS.md, 0.9.6 UI polish item 35). `isVisible`, not just a live entry: a closed SwiftUI
+    /// window can outlive its close for a moment before `prune` sees it go.
+    var hasVisibleDeckWindow: Bool {
+        prune()
+        return entries.values.contains { $0.window?.isVisible == true }
+    }
+
     /// Set the KEY window's raster size — the View menu's action.
     ///
     /// The write goes to that window's own `WindowChrome`, which is the single owner of the value;

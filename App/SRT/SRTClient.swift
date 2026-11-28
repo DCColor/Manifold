@@ -330,8 +330,8 @@ final class SRTClient: ObservableObject {
         /// and never the passphrase.
         var message: String {
             switch self {
-            case .notAnSRTURL: return "That isn’t an SRT stream URL."
-            case .noHost:      return "That SRT address has no host."
+            case .notAnSRTURL: return "That isn’t an SRT stream URL. Check the address: it starts with srt://."
+            case .noHost:      return "That SRT address has no host. Add one: srt://host:port."
             case .noPort:      return "An SRT address needs a port — srt://host:port."
 
             // ── LISTENER MODE IS THE ONE THAT MUST BE REFUSED BY NAME ───────────────────────
@@ -342,9 +342,9 @@ final class SRTClient: ObservableObject {
             // completely misleading. Naming the mode is the whole fix.
             case .unsupportedMode(let mode) where mode == "listener":
                 return "Listener mode isn’t supported yet — Manifold connects to a sender, "
-                     + "not the reverse."
+                     + "not the reverse. Set the sender to listen, and remove mode=listener from the address."
             case .unsupportedMode(let mode):
-                return "This build dials SRT as a caller; it can’t use mode “\(mode)”."
+                return "This build dials SRT as a caller; it can’t use mode “\(mode)”. Remove mode=\(mode) from the address."
 
             case .badLatency:
                 return "That stream latency isn’t usable — give a value in milliseconds between "
@@ -655,7 +655,7 @@ final class SRTClient: ObservableObject {
 
         guard let created = ManifoldSRTSessionCreate(&callbacks) else {
             NSLog("[SRT] session create failed")
-            showError("Couldn’t start the SRT connection.")
+            showError("Couldn’t start the SRT connection. Connect again; if it keeps happening, quit and reopen Manifold.")
             teardownDisplayAndState()
             return
         }
@@ -700,7 +700,7 @@ final class SRTClient: ObservableObject {
         }
         guard started else {
             NSLog("[SRT] session start failed")
-            showError("Couldn’t start the SRT connection.")
+            showError("Couldn’t start the SRT connection. Connect again; if it keeps happening, quit and reopen Manifold.")
             ManifoldSRTSessionDestroy(created)
             session = nil
             teardownDisplayAndState()
@@ -830,7 +830,7 @@ final class SRTClient: ObservableObject {
             // the two outcomes this gate exists to prevent. Set BEFORE disconnect(), which does not
             // touch `lastError`, so the message survives the teardown and is what the user reads.
             showError("That stream is \(Self.codecDisplayName(codec)) — Manifold’s SRT support "
-                      + "is H.264 and HEVC only.")
+                      + "is H.264 and HEVC only. Set the sender to H.264 or HEVC, then connect again.")
             disconnect()
             return
         }
@@ -1101,7 +1101,7 @@ final class SRTClient: ObservableObject {
             } else if now - watchdogSinceHost >= Self.mediaStallWindow {
                 NSLog("[SRT] no video for %.0fs on a healthy link — publisher likely stopped; tearing down",
                       Self.mediaStallWindow)
-                showError("The stream stopped sending video (the broadcaster may have ended it).")
+                showError("The stream stopped sending video (the broadcaster may have ended it). Connect again when the broadcast is back.")
                 disconnect()
                 return
             }

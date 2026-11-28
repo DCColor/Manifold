@@ -1200,7 +1200,7 @@ final class SRTFrameRouter {
             NSLog("[SRT] %@ SPS: %@ → refusing: more than %d bits (D5); nothing is truncated to fit",
                   codecName, format.described, SPSFormat.maximumBitDepth)
             refuse("That stream is \(codecName) \(format.chromaName) \(format.depthName) — Manifold plays up to "
-                   + "10-bit over SRT (4:2:0, 4:2:2 and 4:4:4).")
+                   + "10-bit over SRT (4:2:0, 4:2:2 and 4:4:4). Set the sender to 10-bit or less, then connect again.")
             return false
         }
     }
@@ -1212,7 +1212,7 @@ final class SRTFrameRouter {
         NSLog("[SRT] refusing %@: %@ — there is no other decoder to fall back to, and nothing is converted to fit",
               what, why)
         refuse("That stream is \(what) — this Mac’s VideoToolbox can’t decode it, and Manifold has no "
-               + "other decoder for it.")
+               + "other decoder for it. Set the sender to H.264 or HEVC, then connect again.")
     }
 
     private func refuse(_ banner: String) {

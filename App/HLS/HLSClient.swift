@@ -1108,8 +1108,12 @@ final class HLSClient: ObservableObject {
         // NEVER THE URL. An HLS path can carry a token exactly as an SRT path can carry a stream
         // key — same rule the bookmark rows follow when they show a name and not a link.
         let detail = (error as NSError?)?.localizedDescription
-        lastError = detail.map { "That stream could not be played — \($0)" }
-            ?? "That stream could not be played."
+        // A next step after the system's reason (0.9.6 batch 5): its own trailing period is dropped so the sentence ends once.
+        let step = " Check the address and that the stream is live, then connect again."
+        lastError = detail.map { d -> String in
+            let reason = d.hasSuffix(".") ? String(d.dropLast()) : d
+            return "That stream could not be played — \(reason)." + step
+        } ?? "That stream could not be played." + step
         NSLog("%@", "[HLS] connect failed: \(detail ?? "no reason given by AVFoundation")")
         disconnect()
     }

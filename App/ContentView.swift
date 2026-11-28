@@ -997,6 +997,8 @@ struct ContentView: View {
         .sheet(isPresented: $diagnostics.isPresenting) {
             DiagnosticsPromptSheet()
         }
+        // A window opened by Export Diagnostics… with no window open presents the sheet now (0.9.6 item 35).
+        .onAppear { diagnostics.windowAppeared() }
         .sheet(isPresented: $showGetFlipSheet) {
             VStack(spacing: 16) {
                 // Same mark as the control bar's Edit-in-Flip button, for the same reason — see

@@ -571,7 +571,7 @@ static void runSession(ManifoldSRTSession *s) {
     bool srtStarted = false;
 
     ManifoldSRTEndReason reason = ManifoldSRTEndReasonSetupFailed;
-    char message[256] = {0};
+    char message[512] = {0};   // 512 since 0.9.6: the messages now end with a next step
 
     s->connectedAt = srtNow();
     s->videoIndex = -1;
@@ -589,7 +589,7 @@ static void runSession(ManifoldSRTSession *s) {
     if (srt_startup() == SRT_ERROR) {
         int sysErr = 0; const int err = srt_getlasterror(&sysErr);
         NSLog(@"[SRT] srt_startup failed: %s (srt errno %d)", srt_strerror(err, sysErr), err);
-        strlcpy(message, "Couldn’t start the SRT transport.", sizeof(message));
+        strlcpy(message, "Couldn’t start the SRT transport. Connect again; if it keeps happening, quit and reopen Manifold.", sizeof(message));
         goto cleanup;
     }
     srtStarted = true;
@@ -603,7 +603,7 @@ static void runSession(ManifoldSRTSession *s) {
         const int gaiErr = getaddrinfo(s->host, s->port, &hints, &res);
         if (gaiErr != 0 || !res) {
             NSLog(@"[SRT] cannot resolve %s:%s — %s", s->host, s->port, gai_strerror(gaiErr));
-            snprintf(message, sizeof(message), "Couldn’t find %s.", s->host);
+            snprintf(message, sizeof(message), "Couldn’t find %s. Check the host name in the address, then connect again.", s->host);
             goto cleanup;
         }
     }
@@ -612,7 +612,7 @@ static void runSession(ManifoldSRTSession *s) {
     if (sock == SRT_INVALID_SOCK) {
         int sysErr = 0; const int err = srt_getlasterror(&sysErr);
         NSLog(@"[SRT] srt_create_socket failed: %s (srt errno %d)", srt_strerror(err, sysErr), err);
-        strlcpy(message, "Couldn’t open an SRT socket.", sizeof(message));
+        strlcpy(message, "Couldn’t open an SRT socket. Connect again; if it keeps happening, quit and reopen Manifold.", sizeof(message));
         goto cleanup;
     }
     s->sock = sock;
@@ -643,7 +643,7 @@ static void runSession(ManifoldSRTSession *s) {
                 int sysErr = 0; const int err = srt_getlasterror(&sysErr);
                 NSLog(@"[SRT] SRTO_RCVLATENCY %d ms rejected: %s (srt errno %d)",
                       latency, srt_strerror(err, sysErr), err);
-                strlcpy(message, "That stream latency isn’t a value SRT will accept.",
+                strlcpy(message, "That stream latency isn’t a value SRT will accept. Change the latency in the address, then connect again.",
                         sizeof(message));
                 goto cleanup;
             }
@@ -668,7 +668,7 @@ static void runSession(ManifoldSRTSession *s) {
                 int sysErr = 0; const int err = srt_getlasterror(&sysErr);
                 NSLog(@"[SRT] SRTO_STREAMID rejected: %s (srt errno %d)",
                       srt_strerror(err, sysErr), err);
-                strlcpy(message, "That stream ID isn’t a value SRT will accept.", sizeof(message));
+                strlcpy(message, "That stream ID isn’t a value SRT will accept. Check the stream ID, then connect again.", sizeof(message));
                 goto cleanup;
             }
             NSLog(@"[SRT] SRTO_STREAMID accepted (value logged, redacted, by SRTClient)");
@@ -691,7 +691,7 @@ static void runSession(ManifoldSRTSession *s) {
                 // was broken, never what was supplied.
                 NSLog(@"[SRT] SRTO_PASSPHRASE rejected: %s (srt errno %d)",
                       srt_strerror(err, sysErr), err);
-                strlcpy(message, "That stream passphrase isn’t valid (SRT requires 10–79 characters).",
+                strlcpy(message, "That stream passphrase isn’t valid (SRT requires 10–79 characters). Check the passphrase, then connect again.",
                         sizeof(message));
                 goto cleanup;
             }
@@ -734,10 +734,12 @@ static void runSession(ManifoldSRTSession *s) {
                          s->host, s->port, srt_strerror(err, sysErr));
             } else if (err == SRT_ECONNREJ) {
                 snprintf(message, sizeof(message),
-                         "The stream refused the connection: %s. (%s)",
+                         "The stream refused the connection: %s. Check the passphrase and stream ID, then connect again. (%s)",
                          srt_rejectreason_str(reject), srt_strerror(err, sysErr));
             } else {
-                snprintf(message, sizeof(message), "%s", srt_strerror(err, sysErr));
+                snprintf(message, sizeof(message),
+                         "The SRT connection failed. Check the address and that the sender is running, then connect again. (%s)",
+                         srt_strerror(err, sysErr));
             }
             goto cleanup;
         }
@@ -760,7 +762,7 @@ static void runSession(ManifoldSRTSession *s) {
     ioBuffer = av_malloc(kSRTIOBufferSize);
     if (!ioBuffer) {
         NSLog(@"[SRT] av_malloc failed");
-        strlcpy(message, "Out of memory starting the stream.", sizeof(message));
+        strlcpy(message, "Out of memory starting the stream. Quit and reopen Manifold, then connect again.", sizeof(message));
         goto cleanup;
     }
 
@@ -777,7 +779,7 @@ static void runSession(ManifoldSRTSession *s) {
         NSLog(@"[SRT] avio_alloc_context failed");
         av_free(ioBuffer);
         ioBuffer = NULL;
-        strlcpy(message, "Out of memory starting the stream.", sizeof(message));
+        strlcpy(message, "Out of memory starting the stream. Quit and reopen Manifold, then connect again.", sizeof(message));
         goto cleanup;
     }
     ioBuffer = NULL;   // ownership has moved into avio->buffer; free it from there only.
@@ -789,14 +791,14 @@ static void runSession(ManifoldSRTSession *s) {
     if (!mpegts) {
         NSLog(@"[SRT] av_find_input_format(\"mpegts\") returned NULL — the mpegts demuxer "
               @"is not in this FFmpeg build. See ThirdParty/ffmpeg/README.md.");
-        strlcpy(message, "This build can’t read MPEG-TS.", sizeof(message));
+        strlcpy(message, "This build can’t read MPEG-TS. Reinstall Manifold.", sizeof(message));
         goto cleanup;
     }
 
     fmt = avformat_alloc_context();
     if (!fmt) {
         NSLog(@"[SRT] avformat_alloc_context failed");
-        strlcpy(message, "Out of memory starting the stream.", sizeof(message));
+        strlcpy(message, "Out of memory starting the stream. Quit and reopen Manifold, then connect again.", sizeof(message));
         goto cleanup;
     }
 
@@ -844,7 +846,7 @@ static void runSession(ManifoldSRTSession *s) {
             // us mid-open, which is not a failure to report.
             reason = (openResult == AVERROR_EXIT) ? ManifoldSRTEndReasonStopped
                                                   : ManifoldSRTEndReasonSetupFailed;
-            strlcpy(message, "Couldn’t read the stream.", sizeof(message));
+            strlcpy(message, "Couldn’t read the stream. Check the sender’s output settings, then connect again.", sizeof(message));
             goto cleanup;
         }
     }
@@ -857,7 +859,7 @@ static void runSession(ManifoldSRTSession *s) {
             NSLog(@"[SRT] avformat_find_stream_info failed: %s (%d)", errbuf, infoResult);
             reason = (infoResult == AVERROR_EXIT) ? ManifoldSRTEndReasonStopped
                                                   : ManifoldSRTEndReasonSetupFailed;
-            strlcpy(message, "Couldn’t identify the stream’s contents.", sizeof(message));
+            strlcpy(message, "Couldn’t identify the stream’s contents. Check the sender’s output settings, then connect again.", sizeof(message));
             goto cleanup;
         }
     }
@@ -882,7 +884,7 @@ static void runSession(ManifoldSRTSession *s) {
     logStreamDiscovery(fmt, s->videoIndex, s->audioIndex);
     if (s->videoIndex < 0) {
         NSLog(@"[SRT] no video stream in this program — nothing to display");
-        strlcpy(message, "That stream carries no video.", sizeof(message));
+        strlcpy(message, "That stream carries no video. Check that the sender includes video, then connect again.", sizeof(message));
         goto cleanup;
     }
 
@@ -916,7 +918,7 @@ static void runSession(ManifoldSRTSession *s) {
             ? ManifoldSRTVideoCodecHEVC : ManifoldSRTVideoCodecH264);
     if (!s->reader) {
         NSLog(@"[SRT] access-unit reader alloc failed");
-        strlcpy(message, "Out of memory starting the stream.", sizeof(message));
+        strlcpy(message, "Out of memory starting the stream. Quit and reopen Manifold, then connect again.", sizeof(message));
         goto cleanup;
     }
     ManifoldSRTAccessUnitReaderSetHandler(s->reader, srtForwardAccessUnit, s);
@@ -924,7 +926,7 @@ static void runSession(ManifoldSRTSession *s) {
     pkt = av_packet_alloc();
     if (!pkt) {
         NSLog(@"[SRT] av_packet_alloc failed");
-        strlcpy(message, "Out of memory starting the stream.", sizeof(message));
+        strlcpy(message, "Out of memory starting the stream. Quit and reopen Manifold, then connect again.", sizeof(message));
         goto cleanup;
     }
 
@@ -973,15 +975,15 @@ static void runSession(ManifoldSRTSession *s) {
                                                                     : ManifoldSRTEndReasonPeerClosed;
                 strlcpy(message,
                         reason == ManifoldSRTEndReasonConnectionLost
-                            ? "The connection to the stream was lost."
-                            : "The stream ended.",
+                            ? "The connection to the stream was lost. Check your network, then connect again."
+                            : "The stream ended. Connect again when the sender is back.",
                         sizeof(message));
             } else {
                 char errbuf[AV_ERROR_MAX_STRING_SIZE] = {0};
                 av_strerror(readResult, errbuf, sizeof(errbuf));
                 NSLog(@"[SRT] av_read_frame failed: %s (%d)", errbuf, readResult);
                 reason = ManifoldSRTEndReasonTransportError;
-                strlcpy(message, "The stream stopped unexpectedly.", sizeof(message));
+                strlcpy(message, "The stream stopped unexpectedly. Connect again.", sizeof(message));
             }
             break;
         }

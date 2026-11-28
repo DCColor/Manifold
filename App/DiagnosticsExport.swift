@@ -997,6 +997,25 @@ final class DiagnosticsExporter: ObservableObject {
 
     func begin() { isPresenting = true }
 
+    /// Help ▸ Export Diagnostics… with no window open (docs/BUGS.md, 0.9.6 UI polish item 35). The sheet is hosted by a
+    /// player window (`ContentView`), so with none open `begin()` presented nothing, and the sheet popped up later in the
+    /// next window to open. Now the menu opens a new window and calls this; the window calls `windowAppeared()` when it
+    /// is on screen, and the sheet is presented in it straight away.
+    func beginInNewWindow() {
+        pendingForNewWindow = true
+        NSLog("[DIAG] no window open — opening one to present Export Diagnostics")
+    }
+
+    /// A player window is on screen. Presents the sheet if `beginInNewWindow` asked for it, once. Async, so the window is
+    /// in place before the sheet is attached to it.
+    func windowAppeared() {
+        guard pendingForNewWindow else { return }
+        pendingForNewWindow = false
+        DispatchQueue.main.async { self.isPresenting = true }
+    }
+
+    private var pendingForNewWindow = false
+
     /// Build, scrub, and offer a save panel. Called from the sheet's Export button.
     func write(context: DiagnosticsContext) {
         let text = DiagnosticsReport.build(context: context)
