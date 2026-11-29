@@ -127,7 +127,7 @@ about 26 MB/s. CONFIRMED.
 |---|---|---|---|
 | Rsiz, depth, tiles, tile-parts | 0x0004, 12-bit ×3, 1 tile, 6 tile-parts | same | yes |
 | Quality layers | 1 | 1 | yes |
-| Code-block size, style | 32×32, style 0 | same | yes |
+| Code-block size, style | 32×32, style byte 0x00 (no bypass, reset, termall, vertical causal, predictable termination or segmentation symbols), no COC | same | yes |
 | Precincts | 128×128 (LL), 256×256 ×6 | same | yes |
 | Progression, POC, TLM | CPRL, POC 0–5 then 6, TLM | same | yes |
 | Wavelet, MCT | 9/7, on | same | yes |
@@ -198,6 +198,13 @@ marked.
   share being high. But the share alone does not predict speed: the dark episode window has a high share and is fast.
   Confirming the mechanism needs the code-block pass counts, from decoding the packet headers or from an
   instrumented decoder. Not done here; **UNKNOWN**.
+- **Code-block style ruled out.** The code-block style byte (SPcod/SPcoc bits: selective arithmetic-coding bypass,
+  context reset, terminate every pass, vertically causal context, predictable termination, segmentation symbols) is
+  **0x00, no options set**, in every DCP here. That covers DCP-4K (t = 120 s), the feature (t = 1200 s), the episode
+  (t = 2032 s and t = 1200 s) and the Interop 2K (t = 517 s). None of these frames carries a COC marker, in the main
+  header or in any tile-part header, so no component overrides the style. The coding-mode options are identical, so
+  they do not explain DCP-4K's 1.75× per-byte cost. CONFIRMED: 24 frames per window, parsed from
+  `ffmpeg -c copy -f data`, 2026-11-28.
 - **Which picture traits cost more** (grain, noise, or the source and its grade): **UNKNOWN**. Among three DCPs,
   one is the outlier. The other two, a feature and an episode from the same facility and encoder, both cost
   ≈0.27 core-s/frame at about 1.04 MB per frame, about 46 fps at 15 threads.
