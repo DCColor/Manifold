@@ -199,7 +199,7 @@ One sequence named after the clip. E3 is decided: the sequence holds the media c
 
 ## 2. Final Cut Pro: FCPXML (next build, not 0.9.5)
 
-**Deferred (Robbie, 2026-11-17, §8).**
+**Deferred (Robbie, 2026-11-17, §8).** **B0 received 2026-12-03: findings in §16.**
 
 - The Final Cut export moves to the build after 0.9.5.
 - Before any code, Robbie supplies a **sample FCPXML with embedded markers exported from Final Cut itself**. It takes
@@ -1217,7 +1217,7 @@ in seconds (§4.2; E4's override still deferred).
 - **Writer:** ~260 lines, tests ~300 (§7, unchanged).
 - **Unit tests:** §6.2's FCP items, plus empty-name handling and the colour-keyword option if FC1 takes it.
 - **Attended, Abba (FCP 13.0):**
-  - **B0, a real reference export** (needed before code): a project with one clip of `mk-2997df-tc.mov`, holding one
+  - **B0, a real reference export** (needed before code; **Robbie's own, received 2026-12-03, §16**): a project with one clip of `mk-2997df-tc.mov`, holding one
     standard, one to-do, one completed and one chapter marker, a ranged marker, a two-line note, and a marker whose
     name was cleared. File ▸ Export XML at 1.15 and at the previous version; also Share a `.mov` with chapter markers
     on. Save to `~/Code/Manifold/fixtures/markers/fcpx/`.
@@ -1397,3 +1397,245 @@ style checklist in the phase 2 report).
     has no COM attribute (now omitted); `/13` mid-comment, `//` for a typed `/`, `\` literal; accents raw UTF-8.
     **Emoji: UNKNOWN** (`?` runs, what was typed is not recorded).
 18. **Next:** re-run J2 with the new export (names in Marker Name, no empty COM).
+
+## 16. Final Cut Pro: B0, Robbie's own export (2026-12-03)
+
+**Files:** two `.fcpxmld` bundles in `~/Code/Manifold/fixtures/markers/FCP X/`, each holding only `Info.fcpxml`:
+
+- `mk-2997df-tc.fcpxmld`: the browser clip, exported with the clip selected (**browser export**).
+- `markers.fcpxmld`: the project `markers`, one trimmed clip of `mk-2997df-tc.mov` (**project export**).
+
+Reduced copies are in `docs/markers/fcp-reference/` (README there; §16.6). Marker text below is Robbie's own test
+text, so it is quoted.
+
+### 16.1 Versions
+
+- **FCPXML 1.15**: `<fcpxml version="1.15">`, line 4 of both files.
+- **FCP's version is not recorded.** Neither file has an app or version attribute, and the bundles hold no other
+  file. The FCP on this Mac is **13.0** (`CFBundleShortVersionString` of `/Applications/Final Cut Pro.app`). That
+  matches ABBA's "13.0 writes 1.15" (§11.1). That this export came from that copy is likely, not recorded.
+- **FCP 13.0 ships DTDs 1.0 to 1.15**, in `Contents/Frameworks/Interchange.framework/Versions/A/Resources/`, and
+  `Contents/MacOS/fcptool` (not run).
+- **`marker`, `chapter-marker`, `keyword`, `event`, `asset`, `media-rep` and `asset-clip` are defined identically in
+  1.10 and 1.15** (`FCPXMLv1_10.dtd:655-660, 772-777, 669-673, 33-35, 81-89, 106-110, 493-501`;
+  `FCPXMLv1_15.dtd:705-710, 829-834, 719-723, 33-35, 81-89, 107-111, 527-535`).
+- **Validation works here without an import.** Both exports validate against FCP's own 1.15 DTD with
+  `xmllint --noout --dtdvalid`. The DTD must first be copied to a path without spaces; given the app path, xmllint
+  fails with "Could not parse DTD". A sketch of §11.2's event-clip shape (`asset-clip` in a top-level `event`, a
+  `note` with `&#10;`, an empty `value`, a `keyword` range) validates against the 1.10 DTD the same way.
+- **So FC3 stands: write 1.10.** Nothing the writer uses changed between 1.10 and 1.15, and FCP 13.0 carries the
+  1.10 DTD. Whether it imports 1.10 is still F1, but it is now cheap to test: FCP 13.0 is on this Mac.
+
+### 16.2 What is there, against what was expected
+
+**The browser export has no markers.** Its `asset-clip` (browser export line 27) is empty. **All five markers are
+in the project export**, on the `asset-clip` inside the project's spine (project export lines 30-34).
+
+- INFERENCE, not recorded: they were added to the clip in the timeline. FCP keeps such markers on that timeline clip,
+  not on the browser clip, so the browser export cannot show them.
+- What a marker on a browser clip looks like in a browser export is therefore **not seen**. The DTD and Apple's
+  sample 2 say it is the same `marker` inside the event's `asset-clip` (§2).
+
+Times below are frames of the file (frame 0 = 01:00:00;00), computed exactly from the rational seconds (§16.3).
+
+| Expected | Found | |
+|---|---|---|
+| Standard "Standard é / test", first frame | `marker`, no `completed`, value `Standard é / test`, frame 855 (01:00:28;15), **the trimmed clip's first frame** | ✓ |
+| To Do "To do item", ~2 s | `marker completed="0"`, `To do item`, frame 870 (01:00:29;00), **0.50 s** into the clip | **Position differs** |
+| To Do completed "Done item", ~4 s | `marker completed="1"`, **`To Do completed`**, frame 878 (01:00:29;08), **0.77 s** in | **Name and position differ** |
+| Chapter "Chapter one", ~6 s | `chapter-marker`, **`Chapter`**, `posterOffset="11/30s"`, frame 894 (01:00:29;24), **1.30 s** in | **Name and position differ** |
+| Standard, empty name, last frame | `marker value=""`, frame 1793 (01:00:59;23). The clip's last frame is 1795 | **2 frames before the last frame** |
+| Clip trimmed ~1 s at the head | Clip `start` = frame 855 (01:00:28;15): **855 frames, 28.5 s**, off the head. It ends after frame 1795, so **302 frames** are also off the tail. 941 frames on the timeline (`duration="941941/30000s"`) | **Differs** |
+| Two timeline markers | **None.** Nothing in `sequence` or `spine` but the one clip, and the DTD gives neither a marker. They are either among the five or were not exported | **Missing** |
+| (B0 list, §11.4) a ranged marker, a two-line note | **None.** Every marker's `duration` is one frame (`1001/30000s`); no `note` attribute anywhere | **Missing**: F3 still open |
+
+The positions don't change the shape findings. Every marker is frame-aligned and every type is present.
+
+### 16.3 Settled by the export
+
+**Element shapes.** Attribute order as FCP writes it:
+
+```xml
+<marker start="…" duration="1001/30000s" value="Standard é / test"/>
+<marker start="…" duration="1001/30000s" value="To do item" completed="0"/>
+<marker start="…" duration="1001/30000s" value="To Do completed" completed="1"/>
+<chapter-marker start="…" duration="1001/30000s" value="Chapter" posterOffset="11/30s"/>
+<marker start="…" duration="1001/30000s" value=""/>
+```
+
+- Standard: no `completed`. To-do: `completed="0"`. Completed to-do: `completed="1"`. Chapter: its own element.
+- Markers sit in the clip after its timing attributes, in time order, one element per line.
+
+**`posterOffset` is relative to the chapter marker's `start`** (Abba's open question, §11.1). `11/30s` (0.367 s)
+can't be a time on the clip: the clip's times all lie past 3 628 s. It is also **not frame-aligned** (10.99 frames at
+29.97). Whether 11/30 s is FCP's default for a new chapter marker or where Robbie set the poster frame: not recorded.
+
+**Times.**
+
+- **Rational seconds, reduced by FCP:** `36285249/10000s`, `18145127/5000s`, `10887877/3000s`, `0s`. A reader must
+  accept any `n/ds` and `ns`, not assume a denominator of 30000.
+- **The asset's `start` is the media's own start timecode as a frame count × frameDuration**, not 3 600 s:
+  `107999892/30000s` = 107 892 × 1001/30000 s. 107 892 is 01:00:00;00 counted as DF.
+- **A marker's `start` is in the clip's source time, not the timeline's.** The first marker's `start` equals the
+  clip's `start` (`36285249/10000s`, source 01:00:28;15). The clip's timeline position is 0: `offset="0s"`, sequence
+  `tcStart="0s"`.
+- **So the trim doesn't touch marker times.** On the source file, frame = marker `start` / frameDuration − the asset's
+  start frame: 855, 870, 878, 894, 1793. §2's rule (asset start + frame × frameDuration) is confirmed exactly, both
+  ways.
+- **Duration: one frame each**, as Apple documents. The asset's own `duration="70004/1000s"` is the container's and
+  is not frame-aligned. The clips' durations are frame-aligned (2 098 and 941 frames).
+
+**Drop frame.** Only `tcFormat="DF"`, on the `asset-clip` and on the `sequence`. No time in the file is a timecode:
+every value is real seconds from a frame count. DF matters only when Manifold turns a frame count into a label, which
+`StartTimecode` already does. The writer writes `tcFormat` from the file's basis. The reader takes the file's own
+basis and treats `tcFormat` as a display hint.
+
+**Note.** None in the export. Both DTDs give `marker` and `chapter-marker` an optional `note` CDATA, and the
+`&#10;` sketch validates. Whether FCP shows a two-line note: **UNKNOWN** (F3).
+
+**Empty names.** FCP itself writes `value=""` (a required attribute, left empty), and it validates. So §11.3's
+fallback (first line of the notes, else `Marker`) is not needed: **write `value=""`**.
+
+**Escaping.** `é` is raw UTF-8 (`C3 A9`, precomposed); `/` is literal. FCP uses no numeric references. The writer
+emits UTF-8 and escapes only `&`, `<`, `>` and `"` (plus `&#10;` and `&#9;` inside `note`).
+
+**What FCP adds that Manifold doesn't need:**
+
+- the `<library location>` wrapper. The DTD allows `event` at the top (`FCPXMLv1_10.dtd:16`).
+- asset `uid` and `media-rep sig`, "assigned by FCP" (`FCPXMLv1_10.dtd:108`).
+- `<bookmark>`, which is optional and carries the user name and the volume UUID.
+- `metadata` and the smart collections.
+
+The format's `name` (`FFVideoFormat640x360p2997`) is still F1: whether FCP accepts a format without one.
+
+### 16.4 Writer plan (for OK; no code yet)
+
+**`Packages/ManifoldCore/Sources/Markers/FCPXMLMarkers.swift`**, shaped like `AvidMarkerXML.swift`: `export`,
+`notice`, `escape`, plus the reader (§16.5).
+
+**File shape (FC2, FC3): FCPXML 1.10, one `asset-clip` in an `event`, no project.**
+
+```xml
+<fcpxml version="1.10">
+  <resources>
+    <format id="r1" frameDuration="1001/30000s" width="…" height="…"/>
+    <asset id="r2" name="<file>" start="<S>" duration="<N frames>" hasVideo="1" format="r1" videoSources="1"
+           [hasAudio="1" audioSources="1" audioChannels="…" audioRate="…"]>
+      <media-rep kind="original-media" src="file:///…/<file>"/>
+    </asset>
+  </resources>
+  <event name="<file> markers">
+    <asset-clip ref="r2" name="<file>" start="<S>" duration="<N frames>" format="r1" tcFormat="DF|NDF">
+      <marker …/> <chapter-marker …/> <keyword …/>
+    </asset-clip>
+  </event>
+</fcpxml>
+```
+
+- **Does it import into the browser?** That is the intent: File ▸ Import ▸ XML makes a new event holding the clip,
+  linked to the media, with the markers on it. Markers then follow the clip into any timeline. **Not yet proven:**
+  B0 shows FCP's own browser clip, not one that has been imported (F1).
+- `S` = (file start frame) × frameDuration, reduced. A file with no timecode starts at `0s`. E4 (the start override)
+  is still deferred.
+- **Durations, times and the frame rate:** all exact multiples of frameDuration (§2's list). A rate not on that list
+  is refused with a notice (F5).
+
+**Marker by marker:**
+
+| Manifold | FCPXML |
+|---|---|
+| marker with the keyword "chapter" | `chapter-marker`, no `posterOffset` (FCP chooses; ours would be a guess) |
+| any other marker | `marker`, no `completed` (E1: no color becomes a to-do) |
+| `name` | `value`; empty stays `value=""` |
+| `notes` | `note`, breaks as `&#10;`; omitted when empty |
+| `duration` | **FB1:** frames × frameDuration (recommended); FCP's own are all one frame (§16.3) |
+| `keywords` | one `keyword` range over the marker's span, comma-separated; "chapter" left out once it became the type |
+| `color` | **Dropped and counted** (FC1): "Final Cut has no marker colors; 12 colors were dropped." |
+
+**Manifold colors with no FCP type.** That is every color, because E1 writes no to-do. A round trip through FCP comes
+back Blue (or Red or Green, if the editor changed a marker's type there). FC1's later opt-in stays the way to keep
+colors: write each color as a keyword range (`Manifold Red`), which the reader would turn back into the color.
+
+**Tests (~250 lines):**
+
+- Golden files for 23.976, 25 and 29.97 DF, starting at 01:00:00:00 and at 0.
+- `é /` in a name, an empty name, a two-line note, a chapter, keywords, a ranged marker.
+- An opt-in test that validates each golden file with xmllint against FCP's `FCPXMLv1_10.dtd`, copied from the app;
+  it skips when FCP is absent. Apple's DTDs are not committed.
+
+Writer ~220 lines.
+
+### 16.5 Reader plan (for OK; no code yet)
+
+**Input.** Import Markers… accepts `.fcpxml` and `.fcpxmld` (the bundle's `Info.fcpxml`), recognized by its
+`<fcpxml` root as the Avid file is by content.
+
+**Which clip.** Every `asset-clip` whose asset is the opened file:
+
+- First by `media-rep` file name, then by asset `name`.
+- With none matching and only one asset in the file, use that one and say so.
+- Otherwise refuse, naming the clips found.
+
+**Where the markers go.** Markers on an `asset-clip` are in source time (§16.3), so they map straight onto the
+opened source file, whether the clip is in the browser or in a project, trimmed or not:
+
+- frame = round(`start` / frameDuration) − the file's start frame.
+- Rounding is counted. B0's times are all exact.
+- Markers outside the file are dropped and counted.
+
+**Two routes.**
+
+- **Route A, the source file (recommended first, FB3):** the above, for a colorist given the camera or source file
+  plus the editor's FCPXML.
+- **Route B, a render of the project:** timeline frame = clip `offset` + (`start` − clip `start`), per nesting level,
+  then `tcStart` against the render's start timecode. This is §12's large reader; leave it until a colorist actually
+  receives one (R1).
+- **Refused with a notice in both:** markers inside `sync-clip`, `mc-clip` or `ref-clip` (compound) for now; any
+  clip with `timeMap` or `conform-rate`; a frameDuration other than the file's.
+
+**Type → color (FB2):**
+
+| FCP | Manifold |
+|---|---|
+| standard `marker` | Blue (FCP's blue; Manifold's default) |
+| `completed="0"` | Red (FCP's red) |
+| `completed="1"` | Green (FCP's green) |
+| `chapter-marker` | **Yellow + the keyword "chapter"** (FCP's orange; Manifold has no orange; Yellow, 0xF2A701, is nearest; the keyword makes it a chapter again on export, §4.3) |
+
+**The other fields:**
+
+- `value` → name; `note` → notes; `duration` → duration, at least 1.
+- A `keyword` range starting where a marker starts → that marker's keywords. Others are ignored and counted.
+- A `Manifold <Color>` keyword (if FC1's opt-in is built) → the color.
+- Placement and merge go through `ResolveEDL.place` and the existing merge, as the Avid reader does.
+
+**Tests (~250 lines):** the two reduced B0 files.
+
+- The project export gives frames 855, 870, 878, 894 and 1793 on `mk-2997df-tc.mov`, with Blue, Red, Green, Yellow +
+  "chapter", and Blue with an empty name.
+- The browser export gives none.
+- A round trip of the writer's own golden files.
+- Bundles, rounding, refusals, a rate mismatch.
+
+Reader ~300 lines.
+
+### 16.6 Privacy (§13 applied)
+
+| File | Holds | Commit? |
+|---|---|---|
+| `mk-2997df-tc.fcpxmld`, `markers.fcpxmld` | `media-rep` and library paths with the macOS user name and library name; a base64 `bookmark` holding the same plus the volume UUID; FCP's media, event and project UIDs | **Reduced copies only:** `docs/markers/fcp-reference/fcp13.0-1.15-browser-clip.fcpxml` and `…-project.fcpxml` (bookmark removed, paths → `file:///fixtures/…`, UIDs → counters; 9 and 11 lines differ; both still validate). Made in this pass, **uncommitted** |
+| The FCP library (`.fcpbundle`) | Robbie's library | **Never**, and never read |
+
+### 16.7 Decisions for Robbie
+
+| # | Question | Recommendation |
+|---|---|---|
+| FB1 | Ranged markers: write the real duration, or one frame as FCP does? | **Real duration.** It's valid, and if FCP clamps it (F3) nothing is lost that one frame would keep; the notice then says so |
+| FB2 | FCP chapter → which Manifold color? | **Yellow + "chapter" keyword** |
+| FB3 | Reader scope | **Route A only** (source file, any clip in browser or project); route B when a colorist receives one |
+| FB4 | `posterOffset` | **Omit** on write; ignore on read |
+| FB5 | B0's gaps (no ranged marker, no note, no browser-clip marker) | **Go ahead without a re-export.** F1 and F3 in FCP 13.0 on this Mac, importing Manifold's own file, cover them, and that test is needed anyway |
+| FB6 | Commit the reduced B0 copies (§16.6) | **Yes**, never the bundles or the library |
+
+**Then:** the writer and reader together (~520 lines and ~500 lines of tests); then F1–F6 on this Mac's FCP 13.0
+(attended, Robbie).
