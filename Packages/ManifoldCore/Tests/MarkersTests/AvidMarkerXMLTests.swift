@@ -8,6 +8,7 @@ import SMPTETimecode
 ///   once J2 imports them into Media Composer. Every name and note here is synthetic.
 /// - `Fixtures/avid-reference-mc25.12*.xml` are Media Composer 25.12.2's own exports (reduced copies of
 ///   `docs/markers/avid-reference/`): the writer is checked against their STRUCTURE, and the reader against their values.
+///   `-j1b` holds Marker Names, a Gold marker, an empty comment and a comment with `\`, `/`, `é` and mid-comment returns.
 ///
 /// To regenerate the golden files after an intended change: `MANIFOLD_WRITE_GOLDEN=1 swift test --filter AvidMarkerXMLTests`,
 /// then read the diff before committing it.
@@ -135,21 +136,47 @@ final class AvidMarkerXMLTests: XCTestCase {
         return (Array(lines[..<firstClass]), Array(lines[(lastClass + 1)...]), shapes)
     }
 
+    static let references = ["avid-reference-mc25.12", "avid-reference-mc25.12-2997df", "avid-reference-mc25.12-j1b"]
+
+    /// An attribute line's key (`=_ATN_CRM_TC`).
+    static func key(_ attr: String) -> String {
+        attr.components(separatedBy: "OMFI:ATTB:Name:string=")[1].components(separatedBy: " ")[0]
+    }
+
+    /// Every marker shape Media Composer wrote (named or not, with or without a comment) is one Manifold writes, minus
+    /// `_ATN_CRM_ID` (§10.5), with `_ATN_CRM_LONG_MOD_DATE` compared by presence: Media Composer moves it with the
+    /// marker's edit history (J1b).
     func testStructureMatchesMediaComposer() throws {
-        let ours = try Self.shapes(Self.write(Self.goldens[0]).data)
-        for ref in ["avid-reference-mc25.12", "avid-reference-mc25.12-2997df"] {
+        let ourShapes = try Self.goldens.prefix(3).flatMap { try Self.shapes(Self.write($0).data).markers }
+        let head = try Self.shapes(Self.write(Self.goldens[0]).data)
+        func normalized(_ s: Shape) -> Shape {
+            Shape(numItems: s.numItems, attrs: s.attrs.filter { !$0.contains("=_ATN_CRM_LONG_MOD_DATE ") }, trailingEmpty: s.trailingEmpty)
+        }
+        let ours = Set(ourShapes.map { normalized($0).attrs })
+        for o in ourShapes {
+            XCTAssertEqual(o.numItems, o.attrs.count)
+            XCTAssertTrue(o.trailingEmpty)
+            XCTAssertEqual(o.attrs.filter { $0.contains("=_ATN_CRM_LONG_MOD_DATE ") }.count, 1)
+        }
+        var seen = Set<[String]>()
+        for ref in Self.references {
             let theirs = try Self.shapes(try Self.fixture(ref))
-            XCTAssertEqual(ours.head, theirs.head, "\(ref): envelope")
-            XCTAssertEqual(ours.tail, theirs.tail, "\(ref): closing lines")
+            XCTAssertEqual(head.head, theirs.head, "\(ref): envelope")
+            XCTAssertEqual(head.tail, theirs.tail, "\(ref): closing lines")
             XCTAssertFalse(theirs.markers.isEmpty)
             for t in theirs.markers {
-                // Media Composer's shape, minus `_ATN_CRM_ID` (§10.5).
-                let expected = Shape(numItems: t.numItems - 1, attrs: t.attrs.filter { !$0.contains("=_ATN_CRM_ID ") },
-                                     trailingEmpty: true)
                 XCTAssertEqual(t.attrs.first.map { $0.contains("=_ATN_CRM_ID ") }, true, "\(ref): ID comes first")
-                for o in ours.markers { XCTAssertEqual(o, expected, ref) }
+                XCTAssertEqual(t.numItems, t.attrs.count, ref)
+                XCTAssertTrue(t.trailingEmpty, ref)
+                let expected = normalized(Shape(numItems: t.numItems - 1, attrs: t.attrs.filter { !$0.contains("=_ATN_CRM_ID ") },
+                                                trailingEmpty: true))
+                XCTAssertTrue(ours.contains(expected.attrs),
+                              "\(ref): no Manifold marker has Media Composer's shape \(expected.attrs.map(Self.key))")
+                seen.insert(expected.attrs)
             }
         }
+        XCTAssertEqual(seen.count, 3, "MC wrote three shapes: comment only, name only, name and comment")
+        XCTAssertTrue(ours.isSuperset(of: seen))
     }
 
     func testBytes() throws {
@@ -178,14 +205,15 @@ final class AvidMarkerXMLTests: XCTestCase {
         XCTAssertEqual(try values(data, "_ATN_CRM_USER"), Array(repeating: "Manifold", count: 4))
         XCTAssertEqual(try values(data, "_ATN_CRM_TRK"), Array(repeating: "V1", count: 4))
         XCTAssertEqual(try values(data, "_ATN_CRM_COLOR_EXTENDED"), ["Green", "Red", "Yellow", "Cyan"])
-        XCTAssertEqual(try values(data, "_ATN_CRM_COM"),
-                       ["Head", "Ranged shot — Hold for the whole move".replacingOccurrences(of: "—", with: "&#8212;"),
-                        "First line Second line", "Last frame"])
+        XCTAssertEqual(try values(data, "_ATN_CRM_MARKNAME"), ["Head", "Ranged shot", "Last frame"])
+        XCTAssertEqual(try values(data, "_ATN_CRM_COM"), ["Hold for the whole move", "First line Second line"],
+                       "no COM when the comment is empty (J1b)")
         XCTAssertEqual(try values(data, "_ATN_CRM_DATE"), Array(repeating: "11//14//2023", count: 4))
         XCTAssertEqual(try values(data, "_ATN_CRM_TIME"), Array(repeating: "22:13", count: 4))
         XCTAssertEqual(try values(data, "_ATN_CRM_LONG_CREATE_DATE"), Array(repeating: "1700000000", count: 4))
         XCTAssertEqual(try values(data, "_ATN_CRM_LONG_MOD_DATE"), Array(repeating: "1700000005", count: 4))
-        XCTAssertNil(AvidMarkerXML.markerNameKey, "AV4: name in the comment until J1b")
+        XCTAssertEqual(AvidMarkerXML.markerNameKey, "_ATN_CRM_MARKNAME", "AV4, J1b")
+        XCTAssertEqual(Self.write(Self.goldens[1]).report.namesInComments, 0)
     }
 
     func testDropFrameLabelsUseSemicolonsThroughout() throws {
@@ -198,12 +226,12 @@ final class AvidMarkerXMLTests: XCTestCase {
         XCTAssertEqual(AvidMarkerXML.timecode(48, Self.basis25Override), "01:00:01:23")
     }
 
-    func testNameAndKeywordsInComment() throws {
+    func testNameOwnAttributeAndKeywordsInComment() throws {
         let out = Self.write(Self.goldens[2])
+        XCTAssertEqual(try values(out.data, "_ATN_CRM_MARKNAME"), ["Head", "Ranged shot", "Last frame"])
         XCTAssertEqual(try values(out.data, "_ATN_CRM_COM"),
-                       ["Head", "Ranged shot &#8212; Hold for the whole move", "First line Second line [titles, graphics]",
-                        "Last frame [end]"])
-        XCTAssertEqual(out.report.namesInComments, 3)
+                       ["Hold for the whole move", "First line Second line [titles, graphics]", "[end]"])
+        XCTAssertEqual(out.report.namesInComments, 0)
         XCTAssertEqual(out.report.appendedKeywords, 2)
         XCTAssertEqual(out.report.droppedKeywords, 0)
         XCTAssertEqual(out.report.flattenedNotes, 1)
@@ -228,6 +256,7 @@ final class AvidMarkerXMLTests: XCTestCase {
         XCTAssertEqual(AvidMarkerXML.unescape("blue/13"), "blue\n")
         XCTAssertEqual(AvidMarkerXML.unescape("one/13two/10three"), "one\ntwo\nthree")
         XCTAssertEqual(AvidMarkerXML.unescape("a///13"), "a/\n")
+        XCTAssertEqual(AvidMarkerXML.unescape(#"x \/13///13?é"#), "x \\\n/\n?é", "J1b: backslash literal, mid-comment /13")
         XCTAssertEqual(AvidMarkerXML.unescape("1/2 /x /"), "1/2 /x /", "any other / is kept")
         for s in ["a/b", "//", "x/13y", "é/🎬", "/", "1/1"] {
             XCTAssertEqual(AvidMarkerXML.unescape(AvidMarkerXML.escape(s).replacingOccurrences(of: "&#233;", with: "é")
@@ -254,16 +283,29 @@ final class AvidMarkerXMLTests: XCTestCase {
         XCTAssertEqual(Self.write(Self.goldens[0]).report.nearestColors, 9)
     }
 
-    /// Media Composer's own pairings in J1 (§10.9): its legacy fallback for each 16-color name.
-    func testLegacyColumnIsMediaComposersFallback() throws {
-        let parsed = try AvidMarkerXML.parse(try Self.fixture("avid-reference-mc25.12-2997df"))
-        let text = try XCTUnwrap(String(data: try Self.fixture("avid-reference-mc25.12-2997df"), encoding: .utf8))
+    /// J1b: Media Composer's own Gold, its spelling and its legacy fallback.
+    func testGoldIsMediaComposersPair() throws {
+        let text = try XCTUnwrap(String(data: try Self.fixture("avid-reference-mc25.12-j1b"), encoding: .utf8))
         let ext = try values(Data(text.utf8), "_ATN_CRM_COLOR_EXTENDED")
         let leg = try values(Data(text.utf8), "_ATN_CRM_COLOR")
-        XCTAssertEqual(ext.count, parsed.entries.count)
-        for (e, l) in zip(ext, leg) {
-            for c in MarkerColor.allCases where AvidMarkerXML.colors(for: c).extended == e {
-                XCTAssertEqual(AvidMarkerXML.colors(for: c).legacy, l, "\(c.name) → \(e)")
+        let i = try XCTUnwrap(ext.firstIndex(of: "Gold"))
+        XCTAssertEqual(leg[i], "Yellow")
+        XCTAssertEqual(AvidMarkerXML.colors(for: .lemon), .init(extended: "Gold", legacy: "Yellow", sameName: false))
+        XCTAssertEqual(AvidMarkerXML.markerColor(avidName: "Gold"), .lemon)
+    }
+
+    /// Media Composer's own pairings in J1 (§10.9): its legacy fallback for each 16-color name.
+    func testLegacyColumnIsMediaComposersFallback() throws {
+        for ref in ["avid-reference-mc25.12-2997df", "avid-reference-mc25.12-j1b"] {
+            let parsed = try AvidMarkerXML.parse(try Self.fixture(ref))
+            let text = try XCTUnwrap(String(data: try Self.fixture(ref), encoding: .utf8))
+            let ext = try values(Data(text.utf8), "_ATN_CRM_COLOR_EXTENDED")
+            let leg = try values(Data(text.utf8), "_ATN_CRM_COLOR")
+            XCTAssertEqual(ext.count, parsed.entries.count)
+            for (e, l) in zip(ext, leg) {
+                for c in MarkerColor.allCases where AvidMarkerXML.colors(for: c).extended == e {
+                    XCTAssertEqual(AvidMarkerXML.colors(for: c).legacy, l, "\(ref): \(c.name) → \(e)")
+                }
             }
         }
     }
@@ -309,6 +351,20 @@ final class AvidMarkerXMLTests: XCTestCase {
         XCTAssertEqual(placed.markers.last?.frame, 6 * 30 + 17)
         XCTAssertFalse(placed.dropFrameMismatch)
         XCTAssertTrue(placed.outside.isEmpty)
+    }
+
+    /// J1b (§10.10): Marker Names read as names, Gold as Lemon, an empty comment (no COM) as empty notes, and a comment's
+    /// mid-comment returns kept as line breaks, its `\` literal, its `//` a slash, its raw UTF-8 `é` as is.
+    func testParseMediaComposerJ1b() throws {
+        let p = try AvidMarkerXML.parse(try Self.fixture("avid-reference-mc25.12-j1b"))
+        XCTAssertEqual(p.entries.count, 4)
+        XCTAssertEqual(p.dropFrame, true)
+        XCTAssertEqual(p.entries.map(\.timecode), ["01;00;07;10", "01;00;09;18", "01;00;10;18", "01;00;12;10"])
+        XCTAssertEqual(p.entries.map(\.name), ["name", "gold", "empty comment", "wierd chars"])
+        XCTAssertEqual(p.entries.map(\.color), [.red, .lemon, .red, .red])
+        XCTAssertEqual(p.entries.map(\.notes).prefix(3), ["", "", ""])
+        XCTAssertEqual(p.entries[3].notes, "dsfads \\\n/\n?é\n???????????")
+        XCTAssertTrue(p.entries.allSatisfy { $0.duration == 1 && !$0.unknownColor && $0.track == "V3" })
     }
 
     /// Frame.io's form (§10.3): 7 attributes, `_ATN_CRM_TC` a frame count, legacy color only. Read from docs/, which holds
@@ -357,15 +413,13 @@ final class AvidMarkerXMLTests: XCTestCase {
                 AvidMarkerXML.colors(for: $0.color).extended)! }, g.file)
             XCTAssertFalse(placed.dropFrameMismatch, g.file)
             for (m, s) in zip(placed.markers, sorted) {
-                let notes = AvidMarkerXML.flatten(s.notes)
-                let name = AvidMarkerXML.flatten(s.name)
-                var expected = name.isEmpty ? notes : notes.isEmpty ? name : name + " — " + notes
+                var expected = AvidMarkerXML.flatten(s.notes)
                 if g.keywords, !s.keywords.isEmpty {
                     let k = "[" + s.keywords.joined(separator: ", ") + "]"
                     expected = expected.isEmpty ? k : expected + " " + k
                 }
                 XCTAssertEqual(m.notes, expected, g.file)
-                XCTAssertEqual(m.name, "", "AV4: the name stays in the comment")
+                XCTAssertEqual(m.name, Marker.singleLine(AvidMarkerXML.flatten(s.name)), "AV4: the name comes back as a name")
             }
         }
     }
@@ -375,8 +429,8 @@ final class AvidMarkerXMLTests: XCTestCase {
     func testLogAndNoticeAreCountsOnly() {
         let out = Self.write(Self.goldens[0])
         let line = MarkerLog.exported(avid: out.report, unconvertedFileMarkers: 2)
-        XCTAssertEqual(line, "[MARKERS] export avid n=16 ranged=1 nearest-colors=9 names-in-comments=15 flattened-notes=2 "
-                       + "non-ascii=3 dropped-keywords=0 keywords-in-comments=0 unconverted-file-markers=2")
+        XCTAssertEqual(line, "[MARKERS] export avid n=16 ranged=1 nearest-colors=9 names-in-comments=0 flattened-notes=2 "
+                       + "non-ascii=1 dropped-keywords=0 keywords-in-comments=0 unconverted-file-markers=2")
         let notice = AvidMarkerXML.notice(out.report, start: "01;00;00;00", unconvertedFileMarkers: 0)
         XCTAssertTrue(notice.hasPrefix("Exported 16 markers to Avid Media Composer XML. Import onto a sequence that starts at 01;00;00;00."))
         for m in Self.allColors where !m.name.isEmpty { XCTAssertFalse(line.contains(m.name)); XCTAssertFalse(notice.contains(m.name)) }

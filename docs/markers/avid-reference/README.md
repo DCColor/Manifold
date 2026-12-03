@@ -46,3 +46,15 @@ each comment is the colour name as Joey typed it (typos kept). The marker commen
 unchanged (761 and 64 364 bytes). Made with the commands above, with `SRC="$HOME/Code/_scratch/manifold-joeyavidnew"`
 and the two output names changed. The AAF, MOV, MXF and screenshot beside the originals are never committed
 (MARKER_EXPORT_PLAN §13). What the files show: §10.9.
+
+## Third export: names, Gold, empty comment, escapes (J1b, 2026-12-03)
+
+| File | From | Changed |
+|---|---|---|
+| `avid-mc25.12-j1b.xml` | `Untitled Sequence.02.xml` | The login → `editor`; each `_ATN_CRM_ID` → counter and zeros. Otherwise byte for byte (8 lines differ), including the raw UTF-8 `é` |
+
+Media Composer 25.12.2. Four one-frame markers on V3 of a 29.97 DF sequence, each with a Marker Name (Joey's test
+strings, typo kept): one Gold, one with no comment, one whose comment holds `\`, `/`, `é`, mid-comment returns and runs
+of `?`. XML only (no TXT was exported). Size unchanged (15 744 bytes). Made with the commands above, with
+`SRC="$HOME/Code/Manifold/fixtures/markers/joey xml 2"`, the input file name changed and the XML command only. What the
+file shows: MARKER_EXPORT_PLAN §10.10. The original is never committed (§13).

@@ -162,8 +162,8 @@ The file holds only markers, not your media, so import it onto a sequence cut fr
 its timecode on the sequence's V1 track, with its duration. Media Composer's marker files have no frame rate, so the
 sequence must have the same rate as the clip.
 
-Media Composer's own Marker Name field isn't filled in: a marker's name goes at the start of its comment, followed by
-" — " and the notes. A note's line breaks become spaces. Manifold's 16 colors become Media Composer's 16, by name where
+A marker's name goes into Media Composer's Marker Name field and its notes into the comment. A note's line breaks
+become spaces. Manifold's 16 colors become Media Composer's 16, by name where
 they share one (Blue, Cyan, Green, Yellow, Red, Pink, Purple) and otherwise the nearest, so two pairs share a color:
 Rose and Pink are both Pink, and Sand and Cocoa are both Orange. Versions of Media Composer before 2024.6 show their
 own 8 colors instead. To keep keywords, turn on **Add keywords to comments**.
@@ -188,7 +188,8 @@ new, and an import can be undone in one step with **Edit ▸ Undo**.
 If the markers are an hour off from the file, for example because the timeline started at 01:00:00:00, Manifold
 offers to shift them: click **Shift by** the amount shown, **Import As Is**, or **Cancel**.
 
-Media Composer's markers arrive with their comment as the notes, their duration and the nearest of Manifold's colors.
+Media Composer's markers arrive with their Marker Name as the name, their comment as the notes (line breaks kept),
+their duration and the nearest of Manifold's colors.
 Markers from every track come in, and the file's timecodes are read at the clip's own frame rate, since Media
 Composer's marker files don't state one.
 

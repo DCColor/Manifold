@@ -11,7 +11,7 @@
 
 - **Markers go to and from Avid Media Composer.** In **File ▸ Export Markers…**, choose **Avid Media Composer (XML)**
   and import the file in Media Composer's Markers window onto a sequence that starts at the timecode Manifold shows.
-  Markers keep their timecode, duration, comment and color; a marker's name goes at the start of its comment.
+  Markers keep their timecode, duration, name, notes and color.
   **File ▸ Import Markers…** now also reads Media Composer's XML marker exports, as well as Resolve's marker EDLs.
 
 ## Fixed

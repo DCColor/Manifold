@@ -30,6 +30,11 @@
         </ListElem>
         <ListElem>
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_MARKNAME</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Head</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR_EXTENDED</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Green</AvProp>
         </ListElem>
@@ -37,11 +42,6 @@
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Green</AvProp>
-        </ListElem>
-        <ListElem>
-          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
-          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COM</AvProp>
-          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Head</AvProp>
         </ListElem>
         <ListElem>
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
@@ -67,7 +67,7 @@
       </List>
     </AvClass>
     <AvClass id="ATTR">
-      <AvProp id="ATTR" name="__OMFI:ATTR:NumItems" type="int32">11</AvProp>
+      <AvProp id="ATTR" name="__OMFI:ATTR:NumItems" type="int32">12</AvProp>
       <List id="OMFI:ATTR:AttrRefs">
         <ListElem>
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
@@ -91,6 +91,11 @@
         </ListElem>
         <ListElem>
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_MARKNAME</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Ranged shot</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR_EXTENDED</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Red</AvProp>
         </ListElem>
@@ -102,7 +107,7 @@
         <ListElem>
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COM</AvProp>
-          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Ranged shot &#8212; Hold for the whole move</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Hold for the whole move</AvProp>
         </ListElem>
         <ListElem>
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
@@ -213,6 +218,11 @@
         </ListElem>
         <ListElem>
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_MARKNAME</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Last frame</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR_EXTENDED</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Cyan</AvProp>
         </ListElem>
@@ -220,11 +230,6 @@
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR</AvProp>
           <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Cyan</AvProp>
-        </ListElem>
-        <ListElem>
-          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
-          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COM</AvProp>
-          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Last frame</AvProp>
         </ListElem>
         <ListElem>
           <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>

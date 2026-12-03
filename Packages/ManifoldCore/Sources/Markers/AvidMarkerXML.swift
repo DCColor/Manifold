@@ -1,12 +1,12 @@
 //
 //  AvidMarkerXML.swift — Avid Media Composer marker XML, written and read (docs/MARKER_EXPORT_PLAN.md §10; decisions
-//  §14: AV1 XML only, AV2 track V1, AV3 user "Manifold", AV4 name in the comment, AV5 line breaks flattened, AV6 colors
-//  by name, AV7 Media Composer's own legacy fallbacks, AV8 drop-frame `;` throughout; R1 import alongside the writer).
+//  §14: AV1 XML only, AV2 track V1, AV3 user "Manifold", AV4 Marker Name as its own attribute (J1b), AV5 line breaks
+//  flattened, AV6 colors by name, AV7 Media Composer's own legacy fallbacks, AV8 drop-frame `;` throughout; R1 import alongside the writer).
 //
 //  ── THE MODEL IS MEDIA COMPOSER'S OWN EXPORT (§10.3, §10.9), NOT FRAME.IO'S ─────────────────────────────────
 //
-//  `docs/markers/avid-reference/avid-mc25.12.xml` and `avid-mc25.12-2997df.xml` (Media Composer 25.12.2, Markers
-//  window ▸ Export Markers, XML; reduced copies), byte for byte in shape:
+//  `docs/markers/avid-reference/avid-mc25.12.xml`, `avid-mc25.12-2997df.xml` and `avid-mc25.12-j1b.xml` (Media Composer
+//  25.12.2, Markers window ▸ Export Markers, XML; reduced copies), byte for byte in shape:
 //
 //      <?xml version="1.0" encoding="UTF-8" standalone="no" ?>
 //      <!DOCTYPE Avid:StreamItems SYSTEM "AvidSettingsFile.dtd">
@@ -26,26 +26,29 @@
 //      (blank line)
 //      </Avid:StreamItems>
 //
-//  - ASCII, LF, a final LF, no BOM, two-space indents.
-//  - Attribute order: _ATN_CRM_ID, LONG_CREATE_DATE, USER, DATE, TIME, COLOR_EXTENDED, COLOR, COM, LONG_MOD_DATE, TC,
-//    TRK, LENGTH. MANIFOLD OMITS `_ATN_CRM_ID` (§10.5; Frame.io omits it too), so NumItems is 11. If J2 shows Media
-//    Composer needs it, generate one of the same shape.
+//  - LF, a final LF, no BOM, two-space indents. Media Composer writes non-ASCII as raw UTF-8 (`é` in J1b); Manifold
+//    writes numeric references and stays ASCII (see Non-ASCII below).
+//  - Attribute order: _ATN_CRM_ID, LONG_CREATE_DATE, USER, DATE, TIME, MARKNAME, COLOR_EXTENDED, COLOR, COM,
+//    LONG_MOD_DATE, TC, TRK, LENGTH. `_ATN_CRM_MARKNAME` is present only on a named marker and `_ATN_CRM_COM` only on a
+//    marker with a comment (J1b: an empty comment has no COM attribute at all); NumItems counts what is there. Media
+//    Composer moves LONG_MOD_DATE with its edit history (J1b has it right after MARKNAME on three markers); Manifold
+//    keeps it after COM. MANIFOLD OMITS `_ATN_CRM_ID` (§10.5; Frame.io omits it too); J2 imported a file without it.
 //  - `_ATN_CRM_TC` is a timecode STRING in the sequence's rate; drop-frame is `HH;MM;SS;FF`, `;` in all three places
 //    (§10.9). No rate, sequence name or start timecode anywhere in the file: the import takes the TC as the receiving
 //    sequence's own, so that sequence must start where this file's basis starts (the export notice says so).
 //  - `_ATN_CRM_LENGTH`: frames; End = TC + LENGTH, exclusive (§10.9, 198 frames).
-//  - `/` IS AVID'S ESCAPE inside string values: `//` is a slash (the date `12//01//2026`), `/13` a carriage return (a
-//    comment closed with Return; the TXT shows it as a trailing space). Only a TRAILING return has been seen (J1b).
+//  - `/` IS AVID'S ESCAPE inside string values: `//` is a slash (the date `12//01//2026`; a typed `/` in J1b), `/13` a
+//    carriage return, at the end of a comment (Return; the TXT shows a trailing space) or in the middle (J1b:
+//    `\/13///13` is a backslash, a return, a slash, a return). A backslash is literal. J1b's comment also holds runs of
+//    `?` whose typed text is UNKNOWN (emoji Media Composer could not keep, or typed `?`).
 //
-//  ── PENDING (§10.8: J1b, J2) ─────────────────────────────────────────────────────────────────────────────
+//  ── PENDING (§10.8) ──────────────────────────────────────────────────────────────────────────────────────
 //
-//  - Marker Name's attribute key (AV4): `markerNameKey` below, nil until a named marker is exported. While nil, the name
-//    goes into the comment as `name — notes`.
-//  - Line breaks (AV5): flattened to one space, so no `/13` is written, until J2 shows `/13` imports as a break.
-//  - Non-ASCII: written as numeric character references (`&#233;`), as Frame.io writes `&#183;`. What Media Composer
-//    writes, and whether it reads them, is UNKNOWN (J1b, J2). The em dash of AV4 is one of them.
-//  - Gold's spelling and legacy fallback (Lemon's row): `Gold`/`Yellow`, UNKNOWN (no Gold marker in J1).
-//  - Empty comment, a sequence with no V1, length > 1 on import: J2.
+//  - Line breaks (AV5): flattened to one space, so no `/13` is written, until an import shows `/13` comes back as a
+//    break (J2's file had none). The reader already turns a mid-comment `/13` into a line break.
+//  - Non-ASCII: written as numeric character references (`&#233;`), as Frame.io writes `&#183;`. J2's file held 14
+//    `&#8212;` and imported; whether Media Composer showed them as em dashes is UNKNOWN.
+//  - A sequence with no V1, length > 1 on import: UNKNOWN.
 //
 //  ⚠️ PRIVACY: the file holds marker names, notes and (opt-in) keywords, by necessity; the user is always "Manifold",
 //  never the macOS user (AV3). Nothing here logs; reports are counts only (`MarkerLog.exported(avid:)`).
@@ -56,10 +59,10 @@ import SMPTETimecode
 
 public enum AvidMarkerXML {
 
-    /// AV4's ONE-LINE SWITCH. Nil: the name goes into the comment as `name — notes`. Set it to Media Composer's Marker
-    /// Name key once a named marker has been exported (J1b, §10.8): the writer then writes the name as its own string
-    /// attribute, right after `_ATN_CRM_USER` (its place in the order is UNKNOWN until then), and the reader reads it.
-    public static let markerNameKey: String? = nil
+    /// AV4's ONE-LINE SWITCH: Media Composer's Marker Name key (J1b, §10.10). The writer writes a non-empty name as its
+    /// own string attribute after `_ATN_CRM_TIME`, where Media Composer puts it, and the reader reads it. Nil puts the
+    /// name into the comment as `name — notes` (kept for a Media Composer that turns out not to read the key, J4).
+    public static let markerNameKey: String? = "_ATN_CRM_MARKNAME"
 
     /// `_ATN_CRM_USER` (AV3).
     public static let user = "Manifold"
@@ -71,7 +74,7 @@ public enum AvidMarkerXML {
     // MARK: - Colors (§10.7)
 
     /// Media Composer's colors for a Manifold color: the 16-color name (2024.6+) and the legacy 8-color name older
-    /// versions fall back to. Legacy names are Media Composer's own fallbacks (AV7, §10.9), except Lemon's (Gold, UNKNOWN).
+    /// versions fall back to. Legacy names are Media Composer's own fallbacks (AV7, §10.9; Gold → Yellow, §10.10).
     public struct Colors: Equatable, Sendable {
         public var extended: String
         public var legacy: String
@@ -94,7 +97,7 @@ public enum AvidMarkerXML {
         case .rose: return Colors(extended: "Pink", legacy: "Magenta", sameName: false)
         case .sky: return Colors(extended: "Denim", legacy: "Cyan", sameName: false)
         case .mint: return Colors(extended: "Forest", legacy: "Green", sameName: false)
-        case .lemon: return Colors(extended: "Gold", legacy: "Yellow", sameName: false)
+        case .lemon: return Colors(extended: "Gold", legacy: "Yellow", sameName: false)  // J1b: Media Composer's own pair
         case .sand: return Colors(extended: "Orange", legacy: "Red", sameName: false)
         case .cocoa: return Colors(extended: "Orange", legacy: "Red", sameName: false)
         case .cream: return Colors(extended: "White", legacy: "White", sameName: false)
@@ -197,17 +200,20 @@ public enum AvidMarkerXML {
             let length = max(m.duration, 1)
             if length > 1 { report.ranged += 1 }
 
+            // Media Composer writes MARKNAME and COM only when they hold text (J1b).
             var attrs: [(String, Value)] = [
                 ("_ATN_CRM_LONG_CREATE_DATE", .int(unixSeconds(m.created))),
                 ("_ATN_CRM_USER", .string(user)),
-            ]
-            if let key = markerNameKey { attrs.append((key, .string(name))) }
-            attrs += [
                 ("_ATN_CRM_DATE", .string(dateString(m.created, calendar))),
                 ("_ATN_CRM_TIME", .string(timeString(m.created, calendar))),
+            ]
+            if let key = markerNameKey, !name.isEmpty { attrs.append((key, .string(name))) }
+            attrs += [
                 ("_ATN_CRM_COLOR_EXTENDED", .string(colors.extended)),
                 ("_ATN_CRM_COLOR", .string(colors.legacy)),
-                ("_ATN_CRM_COM", .string(comment)),
+            ]
+            if !comment.isEmpty { attrs.append(("_ATN_CRM_COM", .string(comment))) }
+            attrs += [
                 ("_ATN_CRM_LONG_MOD_DATE", .int(unixSeconds(m.modified))),
                 ("_ATN_CRM_TC", .string(timecode(m.frame, basis))),
                 ("_ATN_CRM_TRK", .string(track)),
@@ -383,7 +389,7 @@ public enum AvidMarkerXML {
         return head.contains("Avid:StreamItems")
     }
 
-    /// Parse marker XML from Media Composer (12 attributes, TC labels) or Frame.io (7, TC frame counts). Every
+    /// Parse marker XML from Media Composer (11–13 attributes, TC labels) or Frame.io (7, TC frame counts). Every
     /// `AvClass id="ATTR"` holding `_ATN_CRM_*` attributes is a marker. Strings are XML-decoded, then Avid-unescaped; a
     /// comment's trailing line breaks (Media Composer's Return, `/13`) are trimmed. Never resolves the DTD.
     public static func parse(_ data: Data) throws -> Parsed {

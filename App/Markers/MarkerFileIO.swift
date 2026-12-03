@@ -302,7 +302,7 @@ private final class ExportAccessory: NSObject {
         "The file contains the media’s full path. Markers arrive in Premiere as Comment markers.")
     private let avidCheckbox = NSButton(checkboxWithTitle: "Add keywords to comments", target: nil, action: nil)
     private let avidNote = NSTextField(labelWithString:
-        "Import onto a sequence that starts at this file’s start timecode. Names go at the start of the comment.")
+        "Import onto a sequence that starts at this file’s start timecode.")
     var onChange: (() -> Void)?
 
     var format: MarkerFileIO.Format { MarkerFileIO.Format(rawValue: popup.indexOfSelectedItem) ?? .resolveEDL }
