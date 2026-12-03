@@ -12,6 +12,9 @@ Read-only audit, 2026-11-17. No code was changed, nothing was built or launched.
 **Updated 2026-11-25:** Joey's Media Composer samples and Abba's Final Cut document are read in §10–§15 (read-only; nothing
 built or launched). Where §10–§15 disagree with §2–§3, §10–§15 are newer. New label **S:** seen in those samples.
 
+**Updated 2026-12-02:** Joey's second Media Composer export (J1, J5) is read in §10.9 and folded into §10.2–§10.8 and
+§12–§15 (read-only; nothing built or launched). New label **S2:** seen in that export.
+
 **Sources.**
 
 - **This repo:** the files cited inline.
@@ -843,11 +846,12 @@ not quoted here beyond what a field needs.
 | 4 | Colour | `Green`, `Yellow`, `Red` | matches the swatch |
 | 5 | Comment | the track name; **two of the four end in a space** | matches Comment |
 | 6 | Length | `1` | End − TC |
-| 7 | *(empty)* | — | **Inferred: Marker Name**, empty in the window. UNKNOWN until a named marker |
-| 8 | Colour again | same as column 4 | **Inferred: the 16-colour name**, column 4 the legacy 8. UNKNOWN until a new colour (Pink, Denim…) |
+| 7 | *(empty)* | — | **Inferred: Marker Name**, empty in the window. Still UNKNOWN: J1 had no named marker (§10.9) |
+| 8 | Colour again | same as column 4 | **The 16-colour name; column 4 is the legacy 8** (S2: `Magenta`⇥…⇥`Pink`, §10.9) |
 
-- The trailing spaces match the `/13` in the XML (§10.3): **inferred** that the comment had a carriage return and the
-  TXT writes it as a space. UNKNOWN until J1.
+- The trailing spaces match the `/13` in the XML (§10.3): the comment had a carriage return and the TXT writes it as a
+  space. **S2: 4 of 4 more** (every `/13` in J1's XML is a trailing space in its TXT, and no other comment has one).
+  Only trailing returns have been seen; a return mid-comment is UNKNOWN (§10.9).
 - A tab or line break inside a comment cannot survive this format.
 - **Duration** is column 6, in frames.
 
@@ -881,9 +885,10 @@ not quoted here beyond what a field needs.
 | `_ATN_CRM_LENGTH` (`:68`) | int | `1` | duration in frames |
 
 - **`/` is an escape character (inferred):** `//` is a literal slash (the date), and `/13` is character 13, a carriage
-  return. The TXT's trailing spaces sit on the same two markers. Neither is confirmed: **J1**.
+  return. The TXT's trailing spaces sit on the same two markers. **S2 supports it** (4 more `/13`s, each a TXT trailing
+  space, always at the end of the comment). A `/` typed in a comment was not in J1, so `//` is seen only in the date.
 - **No Marker Name attribute** appears, because every name was empty. Its key (likely `_ATN_CRM_NAME`, a guess) and
-  where it goes in the order: **UNKNOWN until J1**.
+  where it goes in the order: **still UNKNOWN** (J1 had no named marker; its AAF has no `_ATN_CRM_NAME` either).
 - **Differences from Frame.io's Avid XML (REF, MARKERS_PLAN §0.3):** Frame.io writes 7 attributes (no ID, DATE, TIME,
   COLOR_EXTENDED, LONG_MOD_DATE), `NumItems` 7, and **`_ATN_CRM_TC` as a frame count** (`286`). Media Composer 25.12
   writes a timecode string. Whether Media Composer imports Frame.io's frame-count form: **UNKNOWN** (J3).
@@ -895,6 +900,8 @@ not quoted here beyond what a field needs.
 - A Structured Storage file. Its strings name `CommentMarker` (10), `DescriptiveMarker` (1), `EventMobSlot` (1), and
   the same `_ATN_CRM_*` keys four times each (`_ATN_CRM_TIME` three times). So **AAF markers are CommentMarkers in an
   event slot carrying the same tagged values as the XML**. The XML loses nothing the AAF has for markers.
+  - **Correction (S2):** J1's AAF, with 17 markers, has the same 10 / 1 / 1 counts, so those are class names in the
+    file's dictionary, not one per marker. The per-marker evidence is the `_ATN_CRM_*` tags: 17 of each in J1 (§10.9).
 - It also holds 13 `file://` URLs with a network host (media locations), the clip and sequence names, and the user
   (§13).
 - **AAF stays out.** A writer needs a Structured Storage and AAF object model (no library here, nothing may be
@@ -920,15 +927,15 @@ not quoted here beyond what a field needs.
 
 | Manifold | Avid | Rule |
 |---|---|---|
-| `frame` | `_ATN_CRM_TC` | `basis.label(frame)`: the file's start TC (or the override) + frame, `HH:MM:SS:FF`. DF separator (`;` or `:`) **UNKNOWN** (J1 with a DF sequence) |
-| `duration` | `_ATN_CRM_LENGTH` | frames, as is (End = TC + LENGTH, §10.1). Whether import keeps length > 1: **UNKNOWN** (J2) |
-| `name` | Marker Name | Key UNKNOWN (J1). **Until then, name goes into the comment** (AV4) |
+| `frame` | `_ATN_CRM_TC` | `basis.label(frame)`: the file's start TC (or the override) + frame, `HH:MM:SS:FF`. **DF: `;` in all three places, `HH;MM;SS;FF`** (S2, XML, TXT and window). `basis.label` puts `;` before the frames only (`StartTimecode.swift:105`), so the writer swaps every `:` as `PremiereXML.swift:282` does |
+| `duration` | `_ATN_CRM_LENGTH` | frames, as is. **Export of length > 1 confirmed** (S2: 198, End exclusive, §10.9). Whether import keeps it: **UNKNOWN** (J2) |
+| `name` | Marker Name | Key still UNKNOWN (J1 had no named marker). **Until then, name goes into the comment** (AV4) |
 | `notes` | `_ATN_CRM_COM` | Line breaks flattened to one space (as Premiere) until J2 shows `/13` imports as a break. `/` → `//` |
 | `keywords` | — | Lost, or appended as `[a, b]` with the existing checkbox (E2's rule) |
 | `color` | `_ATN_CRM_COLOR_EXTENDED` + `_ATN_CRM_COLOR` | §10.7 |
 | — | `_ATN_CRM_USER` | **`Manifold`** (AV3). Never the macOS user |
 | — | `_ATN_CRM_TRK` | **`V1`** (AV2) |
-| `created`, `modified` | `LONG_CREATE_DATE`, `LONG_MOD_DATE`, `DATE`, `TIME` | Unix seconds; `MM//DD//YYYY` and `HH:MM` local, as in the sample. Locale dependence **UNKNOWN** |
+| `created`, `modified` | `LONG_CREATE_DATE`, `LONG_MOD_DATE`, `DATE`, `TIME` | Unix seconds; `MM//DD//YYYY` **zero-padded** (S2: `12//01//2026` while the window shows `12/1/2026`) and `HH:MM` local 24 h (S2: Unix seconds read as US Eastern give the window's 5:56 PM). Locale dependence **UNKNOWN** |
 
 **Edge cases.**
 
@@ -945,33 +952,40 @@ not quoted here beyond what a field needs.
 ### 10.7 Colours: Manifold's 16 → Avid's 16
 
 Avid's 16 (§3, DOC excerpt): legacy White, Red, Yellow, Green, Cyan, Blue, Magenta, Black; 2024.6 adds Purple, Violet,
-Pink, Denim, Forest, Orange, Gold, Grey. **The sample confirms only `Green`, `Yellow`, `Red` and their capitalisation**;
-the other spellings and every swatch value are UNKNOWN until J1.
+Pink, Denim, Forest, Orange, Gold, Grey. **S2 confirms 15 spellings** (all but Gold) **and Media Composer's own legacy
+fallback for 7 of the 8 new colours** (§10.9). Gold: J1's "gold" marker was set to Red in every file and in the window,
+so Gold's spelling and fallback are still UNKNOWN; the 2024.6 list's other seven names all matched exactly, so `Gold` is
+likely right.
 
 | Manifold | `COLOR_EXTENDED` | `COLOR` (legacy) | Note |
 |---|---|---|---|
-| Blue | Blue | Blue | same name |
-| Cyan | Cyan | Cyan | same name |
+| Blue | Blue | Blue | same name (S2) |
+| Cyan | Cyan | Cyan | same name (S2) |
 | Green | Green | Green | same name (S) |
 | Yellow | Yellow | Yellow | same name (S) |
 | Red | Red | Red | same name (S) |
-| Pink | Pink | Magenta | same name |
-| Purple | Purple | Magenta | same name |
-| Fuchsia | Magenta | Magenta | nearest |
-| Rose | Pink | Magenta | **shares Pink** |
-| Lavender | Violet | Magenta | nearest |
-| Sky | Denim | Cyan | nearest light blue |
-| Mint | Forest | Green | nearest second green |
-| Lemon | Gold | Yellow | nearest second yellow |
-| Sand | Orange | Yellow | nearest |
-| Cocoa | Orange | Red | **shares Orange**; Avid has no brown |
-| Cream | White | White | nearest |
+| Pink | Pink | Magenta | same name; legacy S2 |
+| Purple | Purple | **Blue** | same name; legacy S2 (was guessed Magenta) |
+| Fuchsia | Magenta | Magenta | nearest (S2) |
+| Rose | Pink | Magenta | **shares Pink**; legacy S2 |
+| Lavender | Violet | **Blue** | nearest; legacy S2 (was guessed Magenta) |
+| Sky | Denim | Cyan | nearest light blue; legacy S2 |
+| Mint | Forest | Green | second green; legacy S2. Avid's Forest is dark (≈ #215238 on screen), Mint is light: poor fit, no better free colour |
+| Lemon | Gold | Yellow | second yellow. **Spelling and legacy UNKNOWN** (no Gold in J1); Yellow is a guess |
+| Sand | Orange | **Red** | nearest; legacy S2 (was guessed Yellow) |
+| Cocoa | Orange | Red | **shares Orange**; Avid has no brown; legacy S2 |
+| Cream | White | White | nearest (S2) |
 
 - 14 Avid colours are used; Black and Grey never. Two pairs collapse (Rose/Pink, Cocoa/Sand), counted in the notice.
-- **The legacy column is a guess.** J1 shows what Media Composer itself writes in `_ATN_CRM_COLOR` for each new colour;
-  that replaces this column.
-- Import (§12) uses the reverse: Avid's 13 chromatic names to their row's Manifold colour; Black, Grey → Cream (nearest
-  neutral, UNKNOWN fit), White → Cream.
+- **The legacy column is now Media Composer's own fallback** (S2), except Lemon's, which needs a Gold marker.
+- **Swatches (S2, approximate):** sampled from the screenshot (a screen capture, colour management unknown):
+  Red #AD2B00, Green #00BB00, Blue #0000DD, Cyan #33CCCC, Magenta #CC33CC, Yellow #FFFF00, Black #000000,
+  White #FFFFFF, Pink #EF86D1, Forest #215238, Denim #5A97E2, Violet #873ED6, Purple #5C3FF5, Orange #F48131,
+  Grey #8D8D8D. By hue, Manifold's Purple (#9B0FFE) is nearer Avid's **Violet** than Avid's Purple, which is
+  blue-violet (its legacy fallback is Blue). The table keeps name-for-name (AV6, §14).
+- Import (§12) reads `COLOR_EXTENDED` first and `COLOR` only when it is absent (Frame.io, pre-2024.6). Reverse map: each
+  of Avid's 13 chromatic names to its row's Manifold colour (Pink → Pink, Orange → Sand, Magenta → Fuchsia); Black,
+  Grey, White → Cream (nearest neutral, UNKNOWN fit).
 
 ### 10.8 Size and tests
 
@@ -985,12 +999,106 @@ the other spellings and every swatch value are UNKNOWN until J1.
     one marker per colour (16), one **named** marker, one ranged marker (30 frames), one comment with a line break,
     one with `/`, one with an accent, and one with nothing typed. Export XML and TXT. Settles the Marker Name key, the
     16 spellings and legacy fallbacks, DF separators, `/13`, non-ASCII, TXT columns 7–8.
+    **Received 2026-12-01 (§10.9):** settled DF separators, 15 spellings and 7 fallbacks, length > 1, TXT column 8,
+    date padding. **Still open (J1b):** a named marker, a Gold marker, a return mid-comment, a `/`, an accent, and an
+    empty comment.
   - **J2, import Manifold's XML** onto a sequence cut from `mk-2997df-tc.mov` (we send the fixture; Joey's own media
     not needed). Count, frames against the burn-in, colours, length, a `/13` comment, an empty comment, a file with no
     `_ATN_CRM_ID`. Record any error message word for word.
   - **J3, import Frame.io's XML** (frame-count TC) onto any sequence: does Media Composer accept it? This says whether
     Frame.io's form is a usable fallback.
   - **J4, an older Media Composer** (pre-2024.6) if Joey has one: import J2's file; colours should fall back to legacy.
+  - **J5, delivered media from the marker sequence** (an OP1a MXF and a MOV): **received 2026-12-01; neither carries the
+    markers** (§10.9.3).
+  - **J1b, the rest of J1** (one export, XML and TXT, same 29.97 DF sequence is fine): one marker with a **Marker Name**
+    (and a comment), one **Gold**, one comment with a **return in the middle** (`line one`⏎`line two`), one with a
+    **`/`**, one with an **accent** (`é`) and one with an **emoji**, and one with **nothing typed**.
+
+### 10.9 Joey's second export (J1, J5; 2026-12-02)
+
+**Files** in `~/Code/_scratch/manifold-joeyavidnew/` (outside the repo; read-only). The marker text is Joey's own typing
+(colour names, typos kept); the login and the sequence's media names are not quoted.
+
+| File | What it is | Size |
+|---|---|---|
+| `marker test.txt` | Markers ▸ Export, text. 17 lines | 761 B |
+| `marker test.xml` | The same 17 markers as marker XML | 64 364 B |
+| `marker test.aaf` | The sequence as AAF. Writer "Avid Media Composer 25.12.2" | 532 480 B |
+| `marker test.mov` | Delivered QuickTime (J5): ProRes 422 HQ 1920×1080 29.97, 2 mono PCM, `tmcd` 01:00:00;00, 10.01 s | 71 450 288 B |
+| `marker test.mxf` | Delivered OP1a MXF (J5): DNxHD 1080 29.97, 2 mono PCM, TC 01:00:00;00, 10.01 s. Writer "Avid MediaProcessor Plug-In", "MXF::SDK (4.8.7) on Win64" | 278 778 928 B |
+| `Screenshot 2026-12-01 175917.png` | Markers window | 1098×543 |
+
+Media Composer ran on **Windows** this time (the MXF's Identification set). The XML and TXT are still LF with no BOM,
+so line endings do not follow the platform (in these two samples).
+
+#### 10.9.1 What the files agree on (S2)
+
+- **17 markers**: one ranged on **TC1**, 16 one-frame on **V3**, one per colour, each comment the colour's name as typed.
+  XML, TXT, AAF tags and the window agree row for row, including the gold-commented marker being **Red** everywhere.
+- **Window:** same columns as §10.1. Marker Name empty on all 17. **Part** is `1 of 1` on the ranged marker only; it is
+  in neither the TXT nor the XML. The ranged marker's swatch is drawn as a bracket pair.
+- **XML structure identical to §10.3:** the same envelope, `DomainKey`, 12 attributes in the same order, `NumItems` 12,
+  one trailing `<ListElem/>` per marker, ASCII, LF, no CR. A second export with more markers changed nothing in the
+  shape, so §10.8's structure test holds.
+- **DF:** every TC is `HH;MM;SS;FF` with `;` in all three places (`01;00;00;10`), in XML, TXT and window. The media
+  agree: 29.97, 01:00:00;00.
+- **Ranged marker:** `_ATN_CRM_LENGTH` 198, TXT column 6 `198`, window TC `01;00;00;10`, End `01;00;06;28`.
+  6 s 28 f − 0 s 10 f = 198 frames (no dropped numbers inside the first minute): **End is exclusive and LENGTH is the
+  frame count**, confirming §10.1 for length > 1. Every other LENGTH is 1.
+- **Colours:** both columns for each marker, which give the legacy fallbacks in §10.7:
+
+| Typed | `COLOR_EXTENDED` (TXT col 8) | `COLOR` (TXT col 4) |
+|---|---|---|
+| red, green, blue, cyan, magenta, yello, blasck, white | Red, Green, Blue, Cyan, Magenta, Yellow, Black, White | same |
+| pink | Pink | Magenta |
+| forest | Forest | Green |
+| denim | Denim | Cyan |
+| violet | Violet | Blue |
+| purple | Purple | Blue |
+| orange | Orange | Red |
+| grey | Grey | Black |
+| gold | **Red** | **Red** (swatch red, same as row 2: Red was picked) |
+
+- **TXT carries the extended colour** in column 8 (`Magenta`⇥…⇥`Pink`). Avid's note that TXT collapses the extended
+  colours (§3, DOC) is about import, or about another version: whether TXT import honours column 8 is UNKNOWN.
+- **`/13`:** 4 comments end in `/13` (the ranged one, blue, yello, forest), none has one mid-string; exactly those 4 TXT
+  comments end in a space. A return typed mid-comment, `/` in a comment, accents, emoji, an empty comment and
+  Marker Name were **not in this export** (J1b).
+- **Dates:** `_ATN_CRM_DATE` `12//01//2026` (zero-padded), `_ATN_CRM_TIME` `17:56` = `LONG_CREATE_DATE` read as US
+  Eastern. `LONG_MOD_DATE` − `LONG_CREATE_DATE` is 3–8 s on every marker.
+- **`_ATN_CRM_ID`:** same shape as §10.3. Its last two groups equal the trailing 12 hex digits of the MXF's
+  Identification UIDs: a network adapter address (in a VM vendor's range). **A machine identifier, confirmed** (§13).
+
+#### 10.9.2 The AAF (string scan, counts only)
+
+- `_ATN_CRM_ID`, `USER`, `DATE`, `TIME`, `COLOR_EXTENDED`, `COM`, `LONG_CREATE_DATE`, `LONG_MOD_DATE`: **17 each**;
+  `_ATN_CRM_COLOR` 34 (it is also a prefix of `COLOR_EXTENDED`, so 17). **`_ATN_CRM_LENGTH` once**, the ranged marker.
+  **No `_ATN_CRM_TC` or `_ATN_CRM_TRK`.**
+- So in AAF, position and track are the marker's own properties, and LENGTH is tagged only when it isn't 1; the XML
+  writer fills TC, TRK and LENGTH for every marker. No `Gold` and no `_ATN_CRM_NAME` string.
+- 3 `file://` URLs (media locations) and the user: same privacy class as §13's AAF. AAF stays out (§10.4).
+
+#### 10.9.3 J5: markers in the delivered MOV and MXF? **No.**
+
+Checked read-only with `/opt/homebrew/bin/ffmpeg -i`, a byte search and a structure walk (`python3 -I`); no file was
+written.
+
+- **ffmpeg** lists no chapters in either file. MOV metadata is brand, creation time and timecode only; MXF metadata is
+  the Identification set (company, product, platform, UIDs), the package UMIDs and timecode.
+- **No marker text anywhere:** none of the 17 comments (ASCII or UTF-16), no `_ATN_`, no user name, no `XMP`/`xmpDM`,
+  in either file.
+- **MOV boxes:** `ftyp`, `moov` (`mvhd` + 4 `trak`: video, audio, audio, `tmcd`), `free`, `wide`, `mdat`. **No `udta`,
+  no `meta`, no root `uuid`, no chapter track (`tref`/`chap`), no text track.**
+- **MXF KLV walk** (whole file parsed, header and footer metadata): Preface, Identification, ContentStorage,
+  EssenceContainerData, MaterialPackage, SourcePackage, 8 TimelineTracks per partition, Sequences, SourceClips,
+  TimecodeComponents, CDCI/Wave/Multiple descriptors, index segments, essence. **No EventTrack (`…0d01010101013900`),
+  no DMSegment (`…0d01010101014100`), no descriptive-metadata framework set.**
+- **Could Manifold's file-markers layer read them?** There is nothing to read. The layer looks for libav chapters
+  (`ChapterReader.swift:58`, `nb_chapters`) and an XMP packet in a root `uuid` box or `moov/udta/XMP_`
+  (`XMPMarkers.swift:229-264`). The MOV has none of these; the MXF is not ISO-BMFF (`XMPMarkers.swift:316`) and libav's
+  MXF demuxer reports no chapters. Opening either file would correctly show no file markers.
+- **Scope:** this is one export path on 25.12.2. Whether another Media Composer export setting embeds markers is
+  UNKNOWN; nothing in Avid's documentation fetched for §3 says one does. **§12's MXF KLV parser is not needed.**
 
 ## 11. Final Cut Pro: Abba's document (2026-11-25)
 
@@ -1068,7 +1176,7 @@ in seconds (§4.2; E4's override still deferred).
 | **FCP chapter markers in a delivered `.mov`/`.mp4`** | Yes (ABBA): a QuickTime chapter text track | Already read by the chapter layer (CHAPTER_MARKERS_PLAN §11.6, §14) | **None** beyond a fixture from B0 and one test that its chapters appear |
 | FCP standard/to-do markers in delivered media | **No** (ABBA) | — | — |
 | **FCPXML import** (an editor sends their export) | Yes | No | **Large: ~350 lines + ~300 tests.** Walk nested clips, apply `offset`/`start` per level, map the project timeline onto the opened file via `tcStart`; refuse `timeMap`/`conform-rate` with a notice. Types map to Manifold colours (to-do → Red, completed → Green, chapter → "chapter" keyword). MarkersExtractor (open source) is a reference to read, not copy (its license UNKNOWN) |
-| **Avid markers embedded in delivered MXF/MOV** | **UNKNOWN.** AAF holds them as CommentMarkers (§10.4); whether Media Composer writes them into an exported OP1a MXF or a QuickTime is not documented and not in any sample. libav's MXF demuxer exposes no markers | No | Ask Joey for an OP1a MXF and a MOV export of the marker sequence (J5). If present: an own MXF KLV parse, **large (~500+ lines)**; if absent, nothing |
+| **Avid markers embedded in delivered MXF/MOV** | **No** (S2, J5, §10.9.3): an OP1a MXF and a ProRes MOV exported from the 17-marker sequence carry no marker, chapter, event track or DM set | Nothing to read; the chapter/XMP layer finds nothing, correctly | **None.** The MXF KLV parser is dropped |
 | **Avid marker XML / TXT import** | Yes (§10) | No | **Small: ~150 lines + ~150 tests** for XML, ~60 for TXT. TC strings → frames through the opened file's basis (`StartTimecode`), which must share the sequence's start; neither file carries a rate, so the file's rate is assumed and stated in the notice |
 | AAF import | Yes | No | Out: same reasons as §10.4 |
 
@@ -1097,6 +1205,19 @@ copying them into `docs/markers/`.
   paths replaced with `file:///fixtures/…`.
 - Made by a sed script recorded in that folder's README, run on a copy; originals never touched.
 
+**J1/J5 (2026-12-02).** The same rules, applied:
+
+| File | Holds | Commit? |
+|---|---|---|
+| `marker test.txt` | the login (17×); comments are colour names | **Reduced copy:** `avid-mc25.12-2997df.txt` (login → `editor`, 761 B, unchanged) |
+| `marker test.xml` | the login (17×); 17 `_ATN_CRM_ID`s carrying the machine's network address (§10.9.1); timestamps | **Reduced copy:** `avid-mc25.12-2997df.xml` (login → `editor`, ids → counter; 64 364 B, unchanged; 34 lines differ) |
+| `marker test.aaf` | 3 `file://` media URLs, media and sequence names, the login | **Never** |
+| `marker test.mov`, `.mxf` | Joey's picture and sound; the MXF's Identification UIDs and UMIDs carry the same network address | **Never.** §10.9 records their structure |
+| Screenshot | the login | **Never.** §10.9.1 records what it shows |
+
+The originals sit in `~/Code/_scratch/`, which is deleted when a task finishes (global CLAUDE.md). If they should
+outlive this task, move them to `~/Code/Manifold/fixtures/markers/avid-j1/` beside the first set.
+
 ## 14. Decisions (Robbie, 2026-11-25)
 
 **All accepted as recommended.** P1 is done: `docs/markers/avid-reference/avid-mc25.12.txt` and `avid-mc25.12.xml`,
@@ -1116,6 +1237,47 @@ made as its README records (login → `editor`, ids → counter; sizes unchanged
 | R1 | Import of Avid XML / FCPXML | **Avid XML import with the Avid writer** (small, shares the parser); FCPXML import later, only if colourists receive them |
 | R2 | Ask Joey for a delivered MXF/MOV (J5) | **Yes**, one export, to close §12's embedded-marker question |
 | P1 | Commit reduced Avid TXT/XML per §13; never the AAF or PNG | **Yes** |
+
+**Added 2026-12-02 (J1/J5). Applied as recommended in phase 2 (Robbie, 2026-12-02: "apply your recommendations",
+vetoable); AV4 as stated (don't wait for J1b):**
+
+| # | Question | Recommendation |
+|---|---|---|
+| AV4 | (still open) Marker Name | **Unchanged: wait for J1b.** J1 had no named marker. If the writer can't wait, `name — notes` in the comment |
+| AV6 | Manifold Purple/Lavender → Avid Purple/Violet: by name or by swatch? | **By name** (§10.7 as written). By swatch, Manifold Purple is nearer Avid Violet; the swap is a two-row table change if Joey's view of the colours says so |
+| AV7 | Legacy `COLOR` column | **Use Media Composer's own fallbacks** (§10.7, S2). Lemon → Gold/Yellow until a Gold marker is seen |
+| AV8 | DF timecode | **`;` in all three places** (S2). Import accepts either; `SMPTETimecode.frameCount` already splits on both (`SMPTETimecode.swift:91`) |
+| J1b | Ask Joey for the rest of J1 | **Yes**, before the writer is finalised (§10.8): name, Gold, mid-comment return, `/`, accent, emoji, empty |
+| R3 | Embedded Avid markers (J5) | **Closed: none.** Drop the MXF KLV parser from §12 |
+| P2 | Commit the reduced J1 TXT/XML (done in this pass, uncommitted) | **Yes**; never the AAF, MOV, MXF or PNG |
+
+### 14.1 Phase 2 as built (2026-12-02)
+
+| File | Change |
+|---|---|
+| `Packages/ManifoldCore/Sources/Markers/AvidMarkerXML.swift` | **New.** Writer (`export`, `notice`, `timecode`, `escape`/`unescape`, `flatten`), color table both ways (`colors(for:)`, `markerColor(avidName:)`), reader (`parse`, `looksLikeAvid`, `asEDL`). **AV4's switch is `markerNameKey`** (nil: name in the comment; set it to the key J1b shows) |
+| `Packages/ManifoldCore/Sources/Markers/MarkerLog.swift` | `exported(avid:)`; `imported(_ format:…)` and `importFailed(_:)` take `.avid` (counts only) |
+| `Packages/ManifoldCore/Tests/MarkersTests/AvidMarkerXMLTests.swift` + `Fixtures/avid-*.xml` | **New**, 17 tests; 4 golden files (the writer's own output) and the two reduced Media Composer references copied from `docs/markers/avid-reference/` |
+| `App/Markers/MarkerFileIO.swift` | Export format **Avid Media Composer (XML)** (raw value 6, appended), its own "Add keywords to comments" checkbox (`manifold.markers.avidKeywordsInComments`) and note; Import Markers… (renamed `importMarkers`) enables `.edl` and `.xml` and reads Avid XML by content, through `ResolveEDL.place` and the merge |
+| `App/Markers/MarkersWindow.swift`, `App/SettingsView.swift`, `App/ContentView.swift`, `App/Markers/MarkerModel.swift` | Help strings and the rename |
+| `docs/manual/07-markers.md`, `docs/release-notes/next.md` | Export and import with Media Composer |
+
+**What the writer does:** Media Composer 25.12's shape (§10.3) with 11 attributes (no `_ATN_CRM_ID`); `_ATN_CRM_TC` from
+the file's start or override, `;` throughout for DF (AV8); LENGTH in frames; user `Manifold`, track `V1`; comment =
+`name — notes` (AV4), line breaks and tabs flattened (AV5), `/` → `//`, XML `& < > "` escaped, non-ASCII as `&#N;`;
+`_ATN_CRM_COLOR_EXTENDED` + legacy `_ATN_CRM_COLOR` by §10.7 (AV6 by name, AV7 Media Composer's fallbacks); DATE and
+TIME in local time. Any rate is written: the file states none.
+
+**What the reader does:** any `AvClass` with `_ATN_CRM_*` attributes is a marker; TC a label (DF when it holds `;`) or
+Frame.io's frame count (counted from the file's first frame); `COLOR_EXTENDED` first, then `COLOR`, unknown → Blue and
+counted; `//` → `/`, `/13` and `/10` → line break, trailing breaks trimmed (Return); LENGTH → duration; track ignored
+(every track lands on the file). Name stays empty while `markerNameKey` is nil, so a Manifold export comes back with
+`name — notes` as its notes. The whole-hour shift and drop-frame mismatch notes are the EDL's.
+
+**Results:** `swift test` 1461 tests in 40 bundles, 0 failures, 3 skipped (the three opt-in ChapterReader probes). Profile
+build into `.build-cc`: BUILD SUCCEEDED, no warning in a changed file. `check-us-spelling.py` and `--logs` clean. Not
+launched. **Pending attended:** J2 (import into Media Composer), J1b, and Manifold-side import of both references (§6.3
+style checklist in the phase 2 report).
 
 ## 15. Summary (2026-11-25)
 
@@ -1138,3 +1300,16 @@ made as its README records (login → `editor`, ids → counter; sizes unchanged
    only as reduced copies with the login and ids replaced.
 10. **Decisions:** AV1–AV5, FC1–FC4, R1–R2, P1 in §14, all accepted as recommended (2026-11-25); the reduced Avid
     fixtures are in `docs/markers/avid-reference/`.
+
+**Update (2026-12-02, Joey's J1/J5 export, §10.9):**
+
+11. **17 markers, 29.97 DF, Media Composer 25.12.2 on Windows:** XML shape identical to the first export (12 attributes,
+    same order, `NumItems` 12, trailing `<ListElem/>`, LF, no BOM). TXT is still 8 columns, LF.
+12. **Closed:** DF timecode is `HH;MM;SS;FF` everywhere; LENGTH > 1 exports (198, End exclusive); TXT column 8 is the
+    extended colour, column 4 the legacy; 15 colour spellings and 7 legacy fallbacks (Purple, Violet → Blue; Orange →
+    Red; Grey → Black; Pink → Magenta; Forest → Green; Denim → Cyan); the date is zero-padded.
+13. **Still open (J1b):** Marker Name key (none was named), Gold (the "gold" marker was Red), a mid-comment return, `/`,
+    accents, emoji, empty comment. `/13` = trailing return is now 6 of 6 across both exports.
+14. **J5: no markers in the delivered MOV or OP1a MXF** (no chapter track, `udta`, XMP, event track or DM set). Manifold's
+    file-markers layer correctly finds nothing; §12's MXF parser is dropped. Reading Avid markers means importing the XML.
+15. Reduced fixtures `avid-mc25.12-2997df.txt`/`.xml` added; proposals AV6–AV8, J1b, R3, P2 in §14.

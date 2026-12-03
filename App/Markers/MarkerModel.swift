@@ -641,7 +641,7 @@ final class MarkerModel: ObservableObject {
         NSLog("%@", MarkerLog.regenerate(thumbnails: n))
     }
 
-    func presentImport() { MarkerFileIO.importEDL(into: self, window: deck?.window) }
+    func presentImport() { MarkerFileIO.importMarkers(into: self, window: deck?.window) }
     func presentExport() { MarkerFileIO.export(from: self, window: deck?.window) }
 
     /// Settings ▸ Delete All Stored Markers…: every stored document and every cached thumbnail, and the markers on screen

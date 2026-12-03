@@ -457,7 +457,7 @@ private struct FilesSettingsPane: View {
                         Button("Delete All Stored Markers", role: .destructive) { MarkerModel.deleteAllStored() }
                     } message: {
                         Text("Every file's saved markers and their thumbnails are deleted, and the markers in open windows are cleared. "
-                             + "This cannot be undone. Exported EDL, CSV and text files are not touched.")
+                             + "This cannot be undone. Exported marker files are not touched.")
                     }
             }
         }

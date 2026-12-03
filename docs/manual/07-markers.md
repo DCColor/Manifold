@@ -1,7 +1,8 @@
 ## Markers
 
 Markers note a frame or a span in a video file: a name, notes, keywords and a color. You can send them to DaVinci
-Resolve or Premiere Pro, or export them as a chapter list, a spreadsheet or plain text.
+Resolve, Premiere Pro or Avid Media Composer, bring them back from Resolve or Media Composer, or export them as a
+chapter list, a spreadsheet or plain text.
 
 Markers work on video files. Live streams, still images and audio-only files don't have markers.
 
@@ -125,6 +126,7 @@ scope's gear and, as **Export…**, in the Markers window.
 | CSV (.csv) | A spreadsheet. Keeps keywords. |
 | Plain Text (.txt) | Notes you can read or paste anywhere. Keeps keywords. |
 | Premiere Pro (XML) | A Premiere sequence with your clip and its markers. |
+| Avid Media Composer (XML) | Markers to import onto a Media Composer sequence. |
 | Chapter List — ffmpeg (.ffmeta) | Chapters that ffmpeg can add to a file. |
 | Chapter List — YouTube (.txt) | Chapters for a YouTube description. |
 
@@ -149,25 +151,48 @@ Names, notes and durations carry over. Every marker arrives as a Comment marker,
 spaces. Manifold's 16 colors become the nearest of Premiere's 8. The XML file contains the full path to your media.
 To keep keywords, turn on **Add keywords to comments**.
 
+**To export markers for Avid Media Composer:**
+
+1. Choose **File ▸ Export Markers…** and set **Format** to **Avid Media Composer (XML)**.
+2. Click **Export**. Manifold tells you the start timecode the sequence needs.
+3. In Media Composer, load a sequence that starts at that timecode, open the **Markers** window and choose **Import
+   Markers** from its menu.
+
+The file holds only markers, not your media, so import it onto a sequence cut from the same clip. Each marker lands at
+its timecode on the sequence's V1 track, with its duration. Media Composer's marker files have no frame rate, so the
+sequence must have the same rate as the clip.
+
+Media Composer's own Marker Name field isn't filled in: a marker's name goes at the start of its comment, followed by
+" — " and the notes. A note's line breaks become spaces. Manifold's 16 colors become Media Composer's 16, by name where
+they share one (Blue, Cyan, Green, Yellow, Red, Pink, Purple) and otherwise the nearest, so two pairs share a color:
+Rose and Pink are both Pink, and Sand and Cocoa are both Orange. Versions of Media Composer before 2024.6 show their
+own 8 colors instead. To keep keywords, turn on **Add keywords to comments**.
+
 **To make chapters for YouTube:** export as **Chapter List — YouTube (.txt)** and paste the result into the video's
 description. If the list breaks one of YouTube's chapter rules (the first chapter at 00:00, at least three chapters,
 each at least 10 seconds long), Manifold tells you after the export.
 
 Chapter lists count time from the file's first frame, not from its timecode, as YouTube and ffmpeg expect.
 
-### Import markers from DaVinci Resolve
+### Import markers from DaVinci Resolve or Avid Media Composer
 
-1. In Resolve, choose **Timeline ▸ Export ▸ Timeline Markers to EDL**.
-2. In Manifold, open the same file and choose **File ▸ Import Markers…**.
-3. Choose the EDL and click **Import**.
+1. Export the markers:
+   - In Resolve, choose **Timeline ▸ Export ▸ Timeline Markers to EDL**.
+   - In Media Composer, open the **Markers** window and choose **Export Markers** from its menu, as XML.
+2. In Manifold, open the same clip and choose **File ▸ Import Markers…**.
+3. Choose the EDL or XML file and click **Import**.
 
-Manifold reports how many markers it imported and anything it skipped. Importing the same EDL twice adds nothing
+Manifold reports how many markers it imported and anything it skipped. Importing the same file twice adds nothing
 new, and an import can be undone in one step with **Edit ▸ Undo**.
 
 If the markers are an hour off from the file, for example because the timeline started at 01:00:00:00, Manifold
 offers to shift them: click **Shift by** the amount shown, **Import As Is**, or **Cancel**.
 
-Manifold imports marker EDLs from Resolve. It doesn't read Premiere, Final Cut Pro or Avid marker files.
+Media Composer's markers arrive with their comment as the notes, their duration and the nearest of Manifold's colors.
+Markers from every track come in, and the file's timecodes are read at the clip's own frame rate, since Media
+Composer's marker files don't state one.
+
+Manifold doesn't read Premiere Pro or Final Cut Pro marker files, or Media Composer's text (.txt) marker exports.
 
 ### When a file has no timecode
 

@@ -1821,7 +1821,7 @@ struct ContentView: View {
             .markOut: DeckShortcut(enabled: { deck.markers.isActive }) { deck.markers.markOut() },
             .clearInOut: DeckShortcut(enabled: { deck.markers.isActive }) { deck.markers.clearInOut() },
             .importMarkers: DeckShortcut(enabled: { deck.markers.isActive }) {
-                MarkerFileIO.importEDL(into: deck.markers, window: deck.window)
+                MarkerFileIO.importMarkers(into: deck.markers, window: deck.window)
             },
             .exportMarkers: DeckShortcut(enabled: { deck.markers.isActive && !deck.markers.markers.isEmpty }) {
                 MarkerFileIO.export(from: deck.markers, window: deck.window)

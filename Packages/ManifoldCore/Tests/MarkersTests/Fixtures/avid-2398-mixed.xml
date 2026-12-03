@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<!DOCTYPE Avid:StreamItems SYSTEM "AvidSettingsFile.dtd">
+<Avid:StreamItems xmlns:Avid="http://www.avid.com">
+
+  <Avid:XMLFileData>
+    <AvProp name="DomainMagic" type="string">Domain</AvProp>
+    <AvProp name="DomainKey" type="char4">1480739396x</AvProp>
+    <AvClass id="ATTR">
+      <AvProp id="ATTR" name="__OMFI:ATTR:NumItems" type="int32">11</AvProp>
+      <List id="OMFI:ATTR:AttrRefs">
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LONG_CREATE_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1700000000</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_USER</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Manifold</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">11//14//2023</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TIME</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">22:13</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR_EXTENDED</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Green</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Green</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COM</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Head</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LONG_MOD_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1700000005</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TC</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">10:00:01:00</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TRK</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">V1</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LENGTH</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1</AvProp>
+        </ListElem>
+        <ListElem/>
+      </List>
+    </AvClass>
+    <AvClass id="ATTR">
+      <AvProp id="ATTR" name="__OMFI:ATTR:NumItems" type="int32">11</AvProp>
+      <List id="OMFI:ATTR:AttrRefs">
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LONG_CREATE_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1700000000</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_USER</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Manifold</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">11//14//2023</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TIME</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">22:13</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR_EXTENDED</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Red</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Red</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COM</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Ranged shot &#8212; Hold for the whole move</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LONG_MOD_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1700000005</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TC</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">10:00:10:00</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TRK</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">V1</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LENGTH</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">48</AvProp>
+        </ListElem>
+        <ListElem/>
+      </List>
+    </AvClass>
+    <AvClass id="ATTR">
+      <AvProp id="ATTR" name="__OMFI:ATTR:NumItems" type="int32">11</AvProp>
+      <List id="OMFI:ATTR:AttrRefs">
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LONG_CREATE_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1700000000</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_USER</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Manifold</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">11//14//2023</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TIME</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">22:13</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR_EXTENDED</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Yellow</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Yellow</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COM</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">First line Second line</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LONG_MOD_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1700000005</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TC</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">10:00:20:00</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TRK</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">V1</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LENGTH</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1</AvProp>
+        </ListElem>
+        <ListElem/>
+      </List>
+    </AvClass>
+    <AvClass id="ATTR">
+      <AvProp id="ATTR" name="__OMFI:ATTR:NumItems" type="int32">11</AvProp>
+      <List id="OMFI:ATTR:AttrRefs">
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LONG_CREATE_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1700000000</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_USER</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Manifold</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">11//14//2023</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TIME</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">22:13</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR_EXTENDED</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Cyan</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COLOR</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Cyan</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_COM</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">Last frame</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LONG_MOD_DATE</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1700000005</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TC</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">10:00:59:23</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">2</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_TRK</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:StringAttribute" type="string">V1</AvProp>
+        </ListElem>
+        <ListElem>
+          <AvProp id="ATTR" name="OMFI:ATTB:Kind" type="int32">1</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:Name" type="string">_ATN_CRM_LENGTH</AvProp>
+          <AvProp id="ATTR" name="OMFI:ATTB:IntAttribute" type="int32">1</AvProp>
+        </ListElem>
+        <ListElem/>
+      </List>
+    </AvClass>
+  </Avid:XMLFileData>
+
+</Avid:StreamItems>

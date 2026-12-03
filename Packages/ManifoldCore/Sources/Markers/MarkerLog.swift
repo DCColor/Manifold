@@ -9,7 +9,7 @@
 import Foundation
 
 public enum MarkerLog {
-    public enum Format: String, Sendable { case edl = "edl", csv = "csv", text = "text", xmeml = "xmeml", ffmeta = "ffmeta", youtube = "youtube" }
+    public enum Format: String, Sendable { case edl = "edl", csv = "csv", text = "text", xmeml = "xmeml", ffmeta = "ffmeta", youtube = "youtube", avid = "avid" }
 
     public static func loaded(count: Int, fingerprintMs: Int) -> String {
         "[MARKERS] loaded n=\(count) fingerprint=\(fingerprintMs)ms"
@@ -41,6 +41,14 @@ public enum MarkerLog {
             + "audio-channels=\(audioChannels) unconverted-file-markers=\(unconvertedFileMarkers)"
     }
 
+    /// Avid Media Composer marker XML (docs/MARKER_EXPORT_PLAN.md §10): counts only, never a comment or name.
+    public static func exported(avid r: AvidMarkerXML.ExportReport, unconvertedFileMarkers: Int) -> String {
+        "[MARKERS] export \(Format.avid.rawValue) n=\(r.markers) ranged=\(r.ranged) nearest-colors=\(r.nearestColors) "
+            + "names-in-comments=\(r.namesInComments) flattened-notes=\(r.flattenedNotes) non-ascii=\(r.nonASCII) "
+            + "dropped-keywords=\(r.droppedKeywords) keywords-in-comments=\(r.appendedKeywords) "
+            + "unconverted-file-markers=\(unconvertedFileMarkers)"
+    }
+
     /// Chapter list, ffmpeg metadata (docs/CHAPTER_MARKERS_PLAN.md §15): counts only, never a title.
     public static func exported(ffmeta r: MarkerFFMetadata.ExportReport, unconvertedFileMarkers: Int) -> String {
         "[MARKERS] export \(Format.ffmeta.rawValue) n=\(r.markers) empty-titles=\(r.emptyTitles) escaped=\(r.escapedTitles) capped-ends=\(r.cappedEnds) "
@@ -60,13 +68,18 @@ public enum MarkerLog {
     /// Premiere Pro XML refused: the file's rate is not one xmeml can state.
     public static func exportRefusedRate() -> String { "[MARKERS] export xmeml refused: rate not expressible" }
 
-    public static func imported(added: Int, duplicates: Int, occupied: Int = 0, outside: Int, unknownColors: Int,
-                                shiftHours: Int, dropFrameMismatch: Bool) -> String {
-        "[MARKERS] import edl added=\(added) duplicates=\(duplicates) occupied=\(occupied) outside=\(outside) unknown-colors=\(unknownColors) "
+    public static func imported(_ format: Format = .edl, added: Int, duplicates: Int, occupied: Int = 0, outside: Int,
+                                unknownColors: Int, shiftHours: Int, dropFrameMismatch: Bool) -> String {
+        "[MARKERS] import \(format.rawValue) added=\(added) duplicates=\(duplicates) occupied=\(occupied) outside=\(outside) unknown-colors=\(unknownColors) "
             + "shift=\(shiftHours)h df-mismatch=\(dropFrameMismatch ? "yes" : "no")"
     }
 
     public static func importFailed() -> String { "[MARKERS] import edl: not a marker EDL" }
+
+    /// Import Markers… read an Avid file that held no markers, or a file that was neither format.
+    public static func importFailed(_ format: Format) -> String {
+        format == .avid ? "[MARKERS] import avid: not Avid marker XML" : importFailed()
+    }
 
     public static func regenerate(thumbnails: Int) -> String { "[MARKERS] regenerate thumbnails n=\(thumbnails)" }
 
