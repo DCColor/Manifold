@@ -1,0 +1,17 @@
+editor	01;00;00;10	TC1	Red	duration marker spanning othjer markers 	198		Red
+editor	01;00;00;11	V3	Red	red	1		Red
+editor	01;00;00;18	V3	Green	green	1		Green
+editor	01;00;00;26	V3	Blue	blue 	1		Blue
+editor	01;00;01;04	V3	Cyan	cyan	1		Cyan
+editor	01;00;01;26	V3	Magenta	magenta	1		Magenta
+editor	01;00;02;12	V3	Yellow	yello 	1		Yellow
+editor	01;00;02;26	V3	Black	blasck	1		Black
+editor	01;00;03;17	V3	White	white	1		White
+editor	01;00;04;00	V3	Magenta	pink	1		Pink
+editor	01;00;04;09	V3	Green	forest 	1		Forest
+editor	01;00;04;18	V3	Cyan	denim	1		Denim
+editor	01;00;04;24	V3	Blue	violet	1		Violet
+editor	01;00;05;03	V3	Blue	purple	1		Purple
+editor	01;00;05;22	V3	Red	orange	1		Orange
+editor	01;00;06;08	V3	Black	grey	1		Grey
+editor	01;00;06;17	V3	Red	gold	1		Red
