@@ -1140,6 +1140,13 @@ for why, and do not "simplify" it back.
 production paths"*. It is now only reachable from the gated ⌃⌥S, but nothing in the type system
 says so.
 
+**Added 2026-12-03 (`docs/CODEC_INVENTORY.md` §3): the live audio WAV capture.** `App/Live/LiveAudioWAVCapture.swift` is
+behind `#if DEBUG` (`:51`), so it is in every Profile build, including shipped ones. It is armed before launch by
+`manifold.captureLiveAudioWAV` or `MANIFOLD_CAPTURE_LIVE_AUDIO_WAV=1` (`LiveAudioWAVCaptureGate`, `:72`), and then writes
+the SRT audio tap to a `.wav` on the Desktop (`:196`; built at `App/SRT/SRTFrameRouter.swift:1597-1598`). Its state is
+shown in Settings ▸ Advanced only when the Debug menu is on (`App/SettingsView.swift:856-858`). It is separate from the
+Debug menu's NDI recorder above. Decide with the rest: keep, move to `MANIFOLD_CONFIG_DEBUG`, or remove.
+
 ### ✅ VERIFIED 2026-09-21 — what moved, and what did not
 
 **The six ungated triggers are all still ungated**, inside `#if DEBUG` only — which, as this entry
@@ -1770,6 +1777,69 @@ causes to tell apart: the CPU copy at P010/P216, the HEVC encoder, or the scene 
   timestamps the flash is **+46.3 ms after its beep**; Manifold's heard − clock −0.5 ms. So OBS's H.264 path sends about 46 ms, against
   77–78 ms on HEVC, and Manifold adds about 0 on both. No earlier local OBS figure was found to compare with, and HEVC SRT on a
   SYNC-only collection was not run, so the item stays open.
+
+---
+
+## ☐ PRE-SHIP: libdatachannel is patched — publish the modified file per MPL-2.0, and correct the README that says we modify none
+
+**Added 2026-12-03, from `docs/CODEC_INVENTORY.md` §5, open question 5.**
+
+- **What is wrong:** the shipped `libdatachannel.a` is built with `scripts/patches/libdatachannel-recvonly-rtcp.patch`,
+  which modifies `src/impl/track.cpp` (patch lines 12–13; added in `0f6acb7`). libdatachannel is MPL-2.0, which requires
+  the source of a modified covered file to be made available to recipients of the binary. Nothing does that today. And
+  `ThirdParty/libdatachannel/README.md:133-134` says *"the obligation to make any modified MPL source files available. We
+  modify none."*, which the same README's *Local patches* section (`:22-30`) contradicts.
+- **Done means:**
+  1. The modified `src/impl/track.cpp` (or the patch plus the pinned upstream tag, if counsel says that is enough) is
+     published at a stable URL, the way the FFmpeg source tarball is (`THIRD_PARTY_NOTICES.md` § *The corresponding
+     source*).
+  2. The About panel's libdatachannel entry (`App/AboutWindow.swift`) says the library is modified and where the source is.
+  3. `ThirdParty/libdatachannel/README.md:134` and `docs/THIRD_PARTY_NOTICES.md` state the patch and the obligation.
+- **Related:** the same README says the archives have no provenance chain (`:67-71`), so what was actually built into the
+  shipped archive is not established by the repo either. Publishing "the modified file" assumes the patch is the only change.
+
+---
+
+## ☐ PRE-SHIP: plog's license is listed as MIT in one place and MPL-2.0 in another — confirm and fix the notices
+
+**Added 2026-12-03, from `docs/CODEC_INVENTORY.md` §4.**
+
+- **What is wrong:** `docs/THIRD_PARTY_NOTICES.md:23` and the About panel (`App/AboutWindow.swift:436-442`) say **MIT**, and
+  the bundled `App/Licenses/plog-LICENSE.txt` is an MIT text. `ThirdParty/libdatachannel/README.md:127` says **MPL-2.0**.
+  The repo points to MIT, but which is right has not been checked against the upstream file.
+- **Done means:** the license is read from the `deps/plog/LICENSE` at the libdatachannel pin (0.24.5), and every place that
+  names it agrees: the README table, `THIRD_PARTY_NOTICES.md`, the About panel and `App/Licenses/`.
+
+---
+
+## ☐ PRE-SHIP: the WHEP offer advertises VP8 and VP9, which Manifold cannot decode — offer only what it plays
+
+**Added 2026-12-03, from `docs/CODEC_INVENTORY.md` §5, open question 4.**
+
+- **What is wrong:** `kManifoldWHEPVideoMSection` (`App/WebRTC/DataChannelBridge.m:326-342`) offers H.264 (PT 96), VP8
+  (PT 97) and VP9 (PT 98). Only H.264 is depacketized (`H264Depacketizer.c`) and decoded (`LiveVideoDecoder`). A server
+  that answers with VP8 or VP9 gets a connection with no picture, and the only sign is a log line
+  (`DataChannelBridge.m:1252-1254`, *"Answer may have selected VP8/VP9, in which case nothing here will depacketize"*).
+  It also puts codecs Manifold does not implement in its offer, which counsel may want gone for its own sake.
+- **Done means:** the offer carries only the codecs Manifold can play (today H.264; Opus on the audio line is unchanged). A
+  server that cannot send H.264 then refuses the offer, and that refusal reaches the user as a stated error, not a blank
+  window. Verified, per the server-agnostic rule in `CLAUDE.md`, against at least one non-Cloudflare WHEP server
+  (MediaMTX) as well as Cloudflare.
+
+---
+
+## ☐ PRE-SHIP: verify the FFmpeg component list from the shipped dylibs with `build_ffmpeg.sh --verify-only`
+
+**Added 2026-12-03, from `docs/CODEC_INVENTORY.md` §4.**
+
+- **Why:** the inventory's decoder, parser, demuxer and protocol lists come from the configure line (read back from the
+  shipped `libavcodec.62.dylib`) and the script's expected sets (`scripts/build_ffmpeg.sh:284-290`). The runtime enumeration
+  (LAYER 3), which loads the staged dylibs and lists what they actually contain, was not run for the inventory. It compiles a
+  probe in `~/Code/Manifold/manifold-ffmpeg-build/probe` (`build_ffmpeg.sh:134, 1241-1313`).
+- **Done means:** `./scripts/build_ffmpeg.sh --verify-only` passes against `ThirdParty/ffmpeg/`, its LAYER 3 output (DEMUXER,
+  DECODER, PROTOCOL_IN/OUT, and no encoders, muxers or BSFs) is quoted in `docs/CODEC_INVENTORY.md` §4, and the
+  "I did not re-run" sentence there is removed. If the lists differ from the inventory, the inventory is corrected before it
+  goes to counsel.
 
 ---
 
