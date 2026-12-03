@@ -527,7 +527,7 @@ held back until after release, and the numbered defect entries follow.
      `Manifold-frame-<yyyy-MM-dd-HHmmss>.png` (never the source's name), the panel's note "Includes the current
      frame's picture. Share only with people allowed to see this footage." The frame is captured at the click. Not
      `#if DEBUG` and not behind `ShortcutDebugGate`; a `.help` registry action with no default key. Never part of
-     Export Diagnostics. Unattended runs use `MANIFOLD_FRAME_EXPORT_DIR` (pre-ship list). The local drivers
+     Export Diagnostics. Unattended runs use `MANIFOLD_FRAME_EXPORT_DIR` (env-only under one build since 2026-12-03). The local drivers
      `build/interlaced-i1/drv.py` and `build/sdi-paused-fix/drv.py` click it first, then the two older shapes.
    - **User guide:** three entries for Robbie's flagged priority in `USER_GUIDE_SYNC.md`, *Notes for the editor ▸
      Sections still to write*.
@@ -619,6 +619,8 @@ held back until after release, and the numbered defect entries follow.
      build, switch that one predicate to a flag only a developer build carries. It is the one place to change: the
      hooks are registry actions behind it, not hidden buttons. The build configuration was deliberately not
      changed when the registry was built (2026-10-23).
+     ✅ **Done 2026-12-03 (test-hook batch A):** both tiers return `DebugMenuGate.isEnabled`, so no ⌃⌥ key answers
+     without the developer opt-in. ⌃⌥W and ⌃⌥A are removed. See *Decided 2026-12-03* at the head of the pre-ship checklist.
 
 ---
 
@@ -667,6 +669,31 @@ remains open. The promotion is recorded rather than deleted because raising an i
 the right call at the time and the mechanism is worth reading before touching any `#if DEBUG`
 declaration. **2026-11-16: Release does not compile again** (*Release configuration does not compile: DeckLinkBridge.mm uses
 os_unfair_lock*, below). Whether that makes it a blocker again is Robbie's call; it is not promoted here.
+
+**Decided 2026-12-03: one build, so env-only verification tools stay** (test-hook batch A, `docs/TEST_HOOK_AUDIT.md`).
+1.0 ships Profile, and Profile defines `DEBUG`, so `#if DEBUG` hides nothing from a user. The "remove before ship" entries
+below were written for a separate public build. A tool that is reached **only** by a launch environment variable, does
+nothing unless that variable is set, and is used by a harness or an unattended verification run is now **env-only under
+one build**: it stays in the shipped binary, and no Finder or Dock launch sets it. That status replaces "remove before ship"
+for:
+
+- automation: `MANIFOLD_DEBUG_TRANSPORT`, `MANIFOLD_DEBUG_STEPS`, `MANIFOLD_DEBUG_DIAL_URL`;
+- unattended exports: `MANIFOLD_FRAME_EXPORT_DIR`, `MANIFOLD_DISPLAY_READBACK`, `MANIFOLD_DIAG_EXPORT_PATH`,
+  `MANIFOLD_DECKLINK_DUMP_DIR` and `MANIFOLD_DECKLINK_DUMP_ON_PLACEMENT`;
+- the soak's output fault: `MANIFOLD_DECKLINK_LATE_SWAP_AT`;
+- env-gated measurement lines: `MANIFOLD_DECKLINK_CADENCE_LOG`, `MANIFOLD_PLAYBACK_STATS`, `MANIFOLD_PRESENT_TIMING`,
+  `MANIFOLD_CARDCLOCK_LOG`, `MANIFOLD_AUDIO_CORR_LOG`, `MANIFOLD_AVLAG_FILE`, `MANIFOLD_SCRUB_STATS`.
+
+**Unchanged, still to remove:** fault injectors no harness uses, `MANIFOLD_SRT_DEBUG_URL`, `MANIFOLD_STREAM_DEBUG_URL` and
+`_BOOKMARK`, the streams sandbox, the PLI trigger, `MANIFOLD_FORCE_CHROMA_420`, `MANIFOLD_FORCE_SOFTWARE_DECODE`,
+`MANIFOLD_PRORES_VT_REFUSE` (audit §5.1, §5.3). **Not decided here:** logging that runs with no variable set (`[AV-LAG]`,
+`[AV-CONTENT]`, `[LIVECLOCK]`, the DataChannelBridge 1 Hz lines). That is batch B, 0.9.7 (audit §7). The `MANIFOLD_CARDCLOCK`
+build's hooks are compiled out of every normal build and need nothing.
+
+**Interactive hooks, done in batch A:** every ⌃⌥ debug key now needs the developer opt-in (`DebugMenuGate`:
+`manifold.debugMenu`, `MANIFOLD_DEBUG_MENU=1`, or the launch argument `-manifold.debugMenu YES`). ⌃⌥W, the Debug menu's NDI
+tone test (⌃⌥A), renderer-input A/B, audio lead ladder and NDI WAV recorder, and the SRT WAV capture
+(`manifold.captureLiveAudioWAV`) are removed.
 
 ---
 
@@ -1147,6 +1174,10 @@ the SRT audio tap to a `.wav` on the Desktop (`:196`; built at `App/SRT/SRTFrame
 shown in Settings ▸ Advanced only when the Debug menu is on (`App/SettingsView.swift:856-858`). It is separate from the
 Debug menu's NDI recorder above. Decide with the rest: keep, move to `MANIFOLD_CONFIG_DEBUG`, or remove.
 
+**Decided and done 2026-12-03 (test-hook batch A):** the remaining triggers answer only with the developer opt-in
+(`ShortcutDebugGate`, `App/Shortcuts/ShortcutCenter.swift`). ⌃⌥W is removed. Both WAV captures (this one and the NDI
+recorder) are removed, with the tone test, the renderer-input A/B and the lead ladder. The tables below are history.
+
 ### ✅ VERIFIED 2026-09-21 — what moved, and what did not
 
 **The six ungated triggers are all still ungated**, inside `#if DEBUG` only — which, as this entry
@@ -1216,6 +1247,7 @@ on. Whether one answers is `ShortcutDebugGate` (`App/Shortcuts/ShortcutCenter.sw
   ⌃⌥[ and ⌃⌥].
 
 The decision this entry asks for is unchanged. It is now one switch, listed under the release gate above.
+**2026-12-03:** made: the switch follows the developer opt-in (test-hook batch A).
 
 ---
 
@@ -1467,7 +1499,8 @@ audio lead (it does: 256 ms median against 250 + one refresh; see the NDI lead e
 ## ☐ PRE-SHIP: remove the `[AV-LAG]` telemetry and the `MANIFOLD_SRT_DEBUG_URL` and `MANIFOLD_STREAM_DEBUG_URL` overrides
 
 **Added 2026-09-29** for the SRT picture-drift repro (the "SRT: the picture drifts from its own
-timestamps" entry; `AUDIO_RESAMPLER_DESIGN.md` §18.11). **Widened 2026-10-11** with
+timestamps" entry; `AUDIO_RESAMPLER_DESIGN.md` §18.11). **2026-12-03:** `scripts/soak/repro/run.sh` now dials through
+`MANIFOLD_DEBUG_DIAL_URL`, so removing `MANIFOLD_SRT_DEBUG_URL` no longer breaks it. `[AV-LAG]` is batch B (0.9.7). **Widened 2026-10-11** with
 `MANIFOLD_STREAM_DEBUG_URL` (`COLOR_MANAGEMENT_FINDINGS.md` §6.10, *8-bit sources mapped exactly ×4*).
 
 - **What it is:**
@@ -1615,6 +1648,10 @@ to send Export Diagnostics for a sync problem.
 
 Added 2026-11-05 for `CARD_CLOCK_FINDINGS.md`. Measurement only; none changes behaviour unless its variable is set.
 
+**2026-12-03, one build:** `MANIFOLD_CARDCLOCK_LOG`, `MANIFOLD_AUDIO_CORR_LOG` and `DebugTransportHook`
+(`MANIFOLD_DEBUG_TRANSPORT`) are **env-only under one build**, not removals (*Decided 2026-12-03*, head of this checklist):
+rc-soak, cardlock and w1c set them. Everything behind `#if MANIFOLD_CARDCLOCK` is compiled out of normal builds already.
+
 - `[CARDCLOCK]` and `[CARDCLOCK-REF]`, `App/DeckLink/DeckLinkBridge.mm` (`#if DEBUG`, `MANIFOLD_CARDCLOCK_LOG=1`): the helpers after the includes,
   the block at the top of `ScheduledFrameCompleted`, and the `cardClockAdopt` and `cardClockLogReference` calls in the file output start.
 - `MANIFOLD_CARDCLOCK_AUDIO_DEVICE_UID`, `FrameEngine.init`. Behind `#if MANIFOLD_CARDCLOCK`, not DEBUG: DEBUG never reaches ManifoldCore in
@@ -1746,6 +1783,10 @@ What stays and what goes at Stage 3: `CARD_CLOCK_FINDINGS.md` §10.6. The comple
 - **Cost when present:** the dump only runs on ⌃⌥E; the switch is one environment read at launch; the
   bench only on its menu item; the stats line one flag test per selected frame when off.
 - **Remove** all eleven and `MANIFOLD_DISPLAY_READBACK` before ship, or keep the dump and the stats line as Profile telemetry by decision.
+- **2026-12-03, one build:** `MANIFOLD_FRAME_EXPORT_DIR`, `MANIFOLD_DISPLAY_READBACK`, `MANIFOLD_PLAYBACK_STATS` and
+  `MANIFOLD_SCRUB_STATS` are **env-only under one build**, not removals (*Decided 2026-12-03*, head of this checklist). Still to
+  remove: `MANIFOLD_FORCE_CHROMA_420`, `MANIFOLD_FORCE_SOFTWARE_DECODE`, and the Chroma Scrub Bench (or keep it behind the
+  developer opt-in while chroma work continues). `ScopePerf` is batch B.
 
 ---
 
@@ -2540,7 +2581,8 @@ stages on 2026-10-19:
     `didBeginTrackingNotification` for the parent only, and SwiftUI's submenu delegate
     (`MenuHoverDelegate`) has no `menuWillOpen`. `NDIMenuOpenWatcher` wraps that delegate in a
     forwarding proxy that adds `menuWillOpen` and notifies the key window.
-- **New debug hook:** `MANIFOLD_DIAG_EXPORT_PATH`, on the pre-ship removal list above.
+- **New debug hook:** `MANIFOLD_DIAG_EXPORT_PATH`, on the pre-ship removal list above. **2026-12-03:** env-only under one
+  build instead (*Decided 2026-12-03*, head of the pre-ship checklist).
 
 **Predictions and results** (unsigned Profile build in `.build-cc`; the license Keychain prompt was
 Denied each time, so the real install only ever ran the read-failed path):
@@ -5046,7 +5088,7 @@ scopes (they read Manifold's own decode, so in that mode they would describe the
 coexist with the Metal renderer for Reference and Bypass. `SampleBufferSurfaceView.swift` is an `AVSampleBufferDisplayLayer`
 surface already in the tree (the reference surface, `ContentView.swift:1162`). Nothing measured yet. Target: 1.0 investigation.
 
-## ☐ OPEN 2026-10-31 — SCRIPTS — WARNED, NOT FIXED — two test scripts break CLAUDE.md's launch, quit and keystroke rules
+## ☐ OPEN 2026-10-31 — SCRIPTS — `run.sh` FIXED 2026-12-03, `sweep.sh` WARNED, NOT FIXED — two test scripts break CLAUDE.md's launch, quit and keystroke rules
 
 **`docs/color-fixtures/sweep.sh`** quits Manifold with `pkill -f "MacOS/Manifold"` (lines 108 and 140), which matches every
 Manifold process by path, the installed `/Applications/Manifold.app` included, and opens the wedge with `open -a "$APP"` (by path).
@@ -5064,6 +5106,11 @@ run as is. Neither script's behaviour is changed.
 DEBUG connect has one; UNKNOWN), and quit by PID with `manifold-proc.sh quit`. `sweep.sh`: launch by binary, hold the PID, quit with
 `kill <pid>` on the Air (or `manifold-proc.sh quit` once it accepts a named build there), and open the wedge with `manifold-proc.sh
 open <pid>`. Found 2026-10-30 (*Quit takes more than 30 s*, above). Pre-existing.
+
+**`run.sh` fixed 2026-12-03 (test-hook batch A):** no keystrokes. It starts the SRT listener, then launches the build with
+`MANIFOLD_DEBUG_DIAL_URL` (the first window dials once, 2 s after it appears); a missing window is opened with an AX click on
+File ▸ New Window of the launched PID; it already quit by PID through `manifold-proc.sh`. Not yet run end to end.
+`sweep.sh` is unchanged.
 
 ## ☐ OPEN 2026-10-30 — 0.9.1, PRE-EXISTING — FIXED 2026-10-31 (EXPLICIT SCENE ID), VERIFIED, NOT COMMITTED; THIS MAC CLEANED — saved window positions grow by one per build (1,627 keys)
 

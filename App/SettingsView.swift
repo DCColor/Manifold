@@ -852,10 +852,6 @@ private struct AdvancedSettingsPane: View {
             Section("Debug (read-only; shown because the Debug menu is on)") {
                 LabeledContent("Debug menu") { Text("On").foregroundStyle(.secondary) }
                 SettingsCaption("Turned on by \(DebugMenuGate.environmentVariable)=1 or the \(DebugMenuGate.defaultsKey) preference; read at launch.")
-                LabeledContent("Live audio WAV capture") {
-                    Text(LiveAudioWAVCaptureGate.isEnabled ? "Armed" : "Off").foregroundStyle(.secondary)
-                }
-                SettingsCaption("\(LiveAudioWAVCaptureGate.environmentVariable)=1 or the \(LiveAudioWAVCaptureGate.defaultsKey) preference; read at launch.")
                 LabeledContent("DeckLink audio trim") {
                     Text(String(format: "%+.3f s", DeckLinkService.audioTrimSeconds))
                         .foregroundStyle(.secondary)

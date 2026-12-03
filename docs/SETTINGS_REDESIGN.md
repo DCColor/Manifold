@@ -47,14 +47,14 @@ The tree's file is `App/SettingsView.swift`; HEAD's view was `App/Preferences.sw
 **New rows.** General ▸ Highlight color (`manifold.highlightColor`, §4) and *Use Default Highlight* (shown only when
 it is not the default); Playback ▸ Playhead color, *Same as highlight* | *Custom* (`manifold.playhead.followsHighlight`),
 with *Custom playhead color* under Custom; General ▸ Keyboard ▸ *Open Keyboard Shortcuts…*; Advanced (debug gate only,
-read-only): Debug menu, Live audio WAV capture, DeckLink audio trim.
+read-only): Debug menu, DeckLink audio trim (the Live audio WAV capture row went with the capture, test-hook batch A, 2026-12-03).
 
 **Settings that live elsewhere, and where they stay.**
 
 | Setting | Where | Key | Decision |
 |---|---|---|---|
 | Debug menu gate | `defaults` / `MANIFOLD_DEBUG_MENU` only | `manifold.debugMenu` | **Shown read-only in Advanced.** A toggle would be a new way to write a launch-latched switch whose log line already tells the user how to turn it off |
-| Live audio WAV capture gate | `defaults` / env only | `manifold.captureLiveAudioWAV` | Read-only in Advanced, same reason |
+| ~~Live audio WAV capture gate~~ | — | `manifold.captureLiveAudioWAV` | **Removed 2026-12-03** with the capture (test-hook batch A). The app no longer reads the key |
 | DeckLink audio trim | `defaults write` only | `manifold.decklink.audioTrimSeconds` | Read-only in Advanced: a calibration value documented as a `defaults write`; no UI had it |
 | Each scope's intensity, trace colour, monochrome, graticule, reference lines, targets | the scope's header in the tray | `waveformIntensity`, `waveformTraceColor`, `paradeMonochrome`, `yrgbIntensity` (0.9.5), `manifold.vectorscope.*`, `manifold.waveform.line*` … | **Stay.** They are set while looking at the trace; a caption under Master scope intensity says where they are |
 | CIE options, meter marker, caption position | the scope or overlay's own menu | `manifold.cie.*`, `manifold.meters.marker.*`, `manifold.caption.positionPreset` | Stay, same reason |

@@ -463,7 +463,7 @@ Each control's explanation is a caption line under it, quoted (shortened) in Not
 App/SettingsView.swift, App/SettingsTransferUI.swift and LicenseManager.swift:816-923.
 
 **DEBUG only (excluded from this inventory):** an eighth pane, "Advanced", exists only in DEBUG builds with the Debug menu gate on. It is read-only:
-Debug menu state, Live audio WAV capture, DeckLink audio trim (App/SettingsView.swift:27-29, 63-71, 834-858).
+Debug menu state, DeckLink audio trim (App/SettingsView.swift:27-29, 63-71, 834-858; the Live audio WAV capture row was removed 2026-12-03).
 Note: Manifold's CLAUDE.md says Profile, the configuration every build so far has used, has DEBUG=1. So testers' builds can
 show this pane when the gate is on. It is shown only when `ShortcutDebugGate.showsDebugSection` is true (App/SettingsView.swift:67).
 

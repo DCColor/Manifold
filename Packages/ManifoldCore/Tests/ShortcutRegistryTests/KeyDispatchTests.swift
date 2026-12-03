@@ -167,7 +167,7 @@ final class KeyDispatchTests: XCTestCase {
     func testDebugHooksWithThePredicateOn() {
         dispatcher = makeDispatcher(debug: { _ in true })
         let cases: [(UInt16, String, NSEvent.ModifierFlags, ShortcutID)] = [
-            (kW, "w", [.control, .option], .debugWebRTCSmoke), (kH, "h", [.control, .option], .debugWHEPConnect),
+            (kH, "h", [.control, .option], .debugWHEPConnect),
             (kH, "H", [.control, .option, .shift], .debugWHEPRetire),
             (kE, "E", [.control, .option, .shift], .debugWHEPExportFrame),
             (kD, "d", [.control, .option], .debugSRTConnect), (kD, "D", [.control, .option, .shift], .debugSRTRetire),
@@ -183,9 +183,11 @@ final class KeyDispatchTests: XCTestCase {
         }
         XCTAssertTrue(host.holds.isEmpty, "⌃⌥D is the SRT hook, never a hold")
         XCTAssertEqual(press(kR, "r", [.control, .option]).1, false, "⌃⌥R is gone (§8 item 4)")
+        XCTAssertEqual(press(kW, "w", [.control, .option]).1, false, "⌃⌥W is gone (test-hook batch A)")
     }
 
-    /// The menu-bar debug items (⌃⌥A, ⌃⌥⇧B) are the menu's; the dispatcher leaves them to AppKit.
+    /// The menu-bar debug item (⌃⌥⇧B) is the menu's; the dispatcher leaves it to AppKit. ⌃⌥A, the tone test's key until
+    /// test-hook batch A, is unbound and consumes nothing.
     func testMenuKeysAreLeftToTheMenus() {
         dispatcher = makeDispatcher(debug: { _ in true })
         for (code, chars, flags) in [(kA, "a", NSEvent.ModifierFlags([.control, .option])),

@@ -91,7 +91,7 @@ public enum MenuKeyAudit {
         .displayOS: "Color", .displayReference: "Color", .displayBypass: "Color", .transformChain: "Color",
         .cycleInterpretation: "Color", .resetInterpretation: "Color",
         .exportFrameForSupport: "Help",
-        .debugToneTest: "Debug", .debugScrubBench: "Debug",
+        .debugScrubBench: "Debug",
     ]
 
     /// Help's support exports, in this order, under one separator and in no other menu (Robbie, 2026-10-28). By title:

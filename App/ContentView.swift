@@ -1928,14 +1928,6 @@ struct ContentView: View {
             .debugNDIConnect: DeckShortcut(enabled: device) {
                 DeckRegistry.shared.connectLive(.ndi, from: deck) { LiveSource.connectNDIFirstSource() }
             },
-            // libdatachannel link smoke test: logs the version and a PeerConnection create/delete. No networking.
-            .debugWebRTCSmoke: DeckShortcut(enabled: device) {
-                var message: NSString?
-                let ok = ManifoldWebRTCLinkSmokeTest(&message)
-                let version = String(cString: ManifoldWebRTCVersion())
-                NSLog("[WEBRTC-SMOKE] header version %@ | %@ | %@",
-                      version, ok ? "PASS" : "FAIL", message ?? "no detail")
-            },
             // WHEP: `MANIFOLD_STREAM_DEBUG_URL`, else `MANIFOLD_STREAM_DEBUG_BOOKMARK` (a saved stream of that name,
             // any type, cycling through a comma list), else the first saved web stream (docs/BUGS.md).
             .debugWHEPConnect: DeckShortcut(enabled: device) {

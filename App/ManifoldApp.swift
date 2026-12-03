@@ -367,28 +367,25 @@ struct ManifoldApp: App {
             //
             // Every dev affordance before this one was a hidden keystroke — undiscoverable without
             // being told the chord, and harmless to someone who was not. A TOP-LEVEL MENU is the
-            // opposite: it is in the menu bar, in front of anyone who looks, and behind it sit a
-            // tone generator that REPLACES PROGRAMME AUDIO and a recorder that WRITES FILES TO THE
-            // DESKTOP. `#if DEBUG` does not cover this — Profile defines DEBUG and every build cut
-            // to date has been Profile, so "DEBUG-gated" means "in front of every tester".
+            // opposite: it is in the menu bar, in front of anyone who looks, and behind it sit
+            // controls that move the live clock and export frames. `#if DEBUG` does not cover this —
+            // Profile defines DEBUG and every build cut to date has been Profile, so "DEBUG-gated"
+            // means "in front of every tester".
             //
-            // So the menu is opt-in at launch. Nothing behind it changed; only whether it exists.
+            // So the menu is opt-in at launch, and the same opt-in decides whether the ⌃⌥ debug
+            // keys answer at all (`ShortcutDebugGate`). The NDI tone test, renderer-input A/B, audio
+            // lead ladder and NDI WAV recorder were removed in test-hook batch A
+            // (docs/TEST_HOOK_AUDIT.md §4).
             if DebugMenuGate.isEnabled {
             //
-            // ⌃⌥A and ⌃⌥⇧B are these menu items' own keys, from the registry (debug actions: not rebindable). A
+            // ⌃⌥⇧B is the scrub bench's own key, from the registry (debug actions: not rebindable). A
             // CommandMenu is bound to the application, not to whatever has focus, so its key cannot be shadowed.
             //
             // `#if DEBUG`, matching the trigger it drives — Profile carries DEBUG, so this is
             // present in the builds testers actually run, and absent from Release.
             CommandMenu("Debug") {
-                NDIAudioToneTestCommand(registry: shortcuts)
-                NDIAudioGroupedCommand()
-                NDIAudioLeadCommand()
-                Divider()
                 ResamplerRatioCommand()
                 ForcedVideoJumpCommand()
-                Divider()
-                NDIAudioWAVCaptureCommand()
                 Divider()
                 ChromaScrubBenchCommand(registry: shortcuts)
             }
@@ -475,11 +472,11 @@ struct ManifoldApp: App {
 ///         defaults write com.graviton.manifold manifold.debugMenu -bool YES
 ///
 ///      Survives relaunch, works with an ordinary double-click launch, and is turned off with
-///      `defaults delete`. This is the one for the case that has to keep working: somebody on
-///      different hardware checking whether the 200 ms desktop-audio lead is enough for THEIR
-///      output device. That person is listening to a normally-launched app over a session, and
-///      requiring them to run from Terminal to have the ladder would be friction on exactly the
-///      workflow this gate is supposed to preserve. Same shape as
+///      `defaults delete`. It was made for a tester checking the desktop-audio lead with the
+///      Debug menu's ladder in an ordinarily launched app (the ladder went in test-hook batch A).
+///      It is now the developer-mode latch: the Debug menu, Settings ▸ Advanced and every ⌃⌥
+///      debug key follow it (`ShortcutDebugGate`). A harness can set it for one run without
+///      writing defaults, as a launch argument: `-manifold.debugMenu YES`. Same shape as
 ///      `DeckLinkService.audioTrimKey`, which is already documented as a `defaults write`.
 ///
 ///   **2. An environment variable — for a single run that leaves nothing behind.**
@@ -505,51 +502,14 @@ enum DebugMenuGate {
         let viaEnvironment = ProcessInfo.processInfo.environment[environmentVariable] == "1"
         let viaPreference = UserDefaults.standard.bool(forKey: defaultsKey)
         guard viaEnvironment || viaPreference else { return false }
-        NSLog("[DEBUG-MENU] enabled via %@ — the Debug menu is in the menu bar. It contains a tone "
-            + "generator that REPLACES program audio and a recorder that writes .wav files to the "
-            + "Desktop. Turn it off with: defaults delete com.graviton.manifold %@",
+        NSLog("[DEBUG-MENU] enabled via %@ — the Debug menu is in the menu bar and the ⌃⌥ debug keys "
+            + "answer. Turn it off with: defaults delete com.graviton.manifold %@",
               viaEnvironment ? "\(environmentVariable)=1" : "the \(defaultsKey) preference",
               defaultsKey)
         return true
     }()
 }
 
-/// Debug ▸ NDI Audio Tone Test — one item that cycles OFF → 1 kHz 0 dBFS → 1 kHz −6 dBFS → OFF and
-/// names the state it is in.
-///
-/// ⚠️ A SEPARATE `View` RATHER THAN A `Button` INLINE IN THE `CommandMenu`, and that is not style.
-/// The title has to track `NDIService.audioToneTestTitle`, so something has to OBSERVE the service;
-/// a `@StateObject`/`@ObservedObject` cannot be declared inside a `commands` builder. Giving the
-/// item its own view is what lets the menu re-title itself when the mode changes, so the menu is the
-/// readout and there is no need to go and find the log line.
-///
-/// WHAT IT DOES: substitutes a continuous synthesised sine for NDI's pulled samples at the single
-/// point where they enter `makeAudioSampleBuffer`, and changes nothing else — same buffer sizes
-/// (the real 480..530 from this tick's pull), same rate and channel count, same PTS ticks, same
-/// construction, same `LiveAudioSink`, same renderer. It bisects "is the desktop crackle in the
-/// SAMPLES or in the PATH".
-///
-/// ⚠️ The tap tees BEFORE the renderer, so the meters show the tone and SDI CARRIES IT if DeckLink
-/// output is on. Do not leave it running into a real output.
-private struct NDIAudioToneTestCommand: View {
-    @ObservedObject private var ndi = NDIService.shared
-    let registry: ShortcutRegistry
-    var body: some View {
-        Button(ndi.audioToneTestTitle) { NDIService.shared.cycleAudioToneTest() }
-            .registryShortcut(.debugToneTest, registry)
-    }
-}
-
-/// Debug ▸ Record NDI Audio to WAV — writes the EXACT bytes handed to `LiveAudioSink`, copied out
-/// of the CMSampleBuffer's own block buffer at the enqueue point, to a .wav on the Desktop.
-///
-/// It captures whatever is in the buffers, so it serves the tone test and real NDI audio equally —
-/// the filename records which was running when the capture started. This is the one instrument that
-/// separates "are the bytes good" from "is the renderer playing them properly", which every
-/// counter-based measurement so far has been unable to do.
-///
-/// Same `@ObservedObject` reasoning as the item above: the title has to track the service so the
-/// menu can show the elapsed time and size while recording.
 /// Debug ▸ Chroma Scrub Bench (⌃⌥⇧B) — Stage 3b S2's P6 and P7, unattended (pre-ship list,
 /// docs/BUGS.md). On the key deck's paused file: export the frame playback put on screen, then 60
 /// scrub positions at 20 Hz across the file (the scrub seam, exactly as a drag feeds it), then a
@@ -593,31 +553,6 @@ private enum ChromaScrubBench {
             engine.exactSeek(to: home)
             print("[SCRUB-BENCH] end")
         }
-    }
-}
-
-/// Debug ▸ Renderer Input — TEST 2. Toggles NDI's renderer input between its native shape
-/// (variable 480..530 samples at ~92 Hz) and WHEP's (fixed 960 at 50 Hz), which is known good
-/// through this exact renderer. A/B it live; the samples are identical either way, only the
-/// packaging changes.
-private struct NDIAudioGroupedCommand: View {
-    @ObservedObject private var ndi = NDIService.shared
-    var body: some View {
-        Button(ndi.audioGroupedTitle) { NDIService.shared.toggleGroupedAudio() }
-    }
-}
-
-/// Debug ▸ Desktop Audio Lead — cycles 40 / 60 / 80 / 100 / 120 / 150 / 200 / 250 / 300 / 400 / 600 ms, re-anchoring the timebase on
-/// the next pull rather than requiring a reconnect.
-///
-/// This is the one that matters: the renderer reports
-/// `hasSufficientMediaDataForReliablePlaybackStart = NO` for entire sessions at 40 ms, while WHEP
-/// (300 ms) and SRT (250 ms) run clean through the same renderer. Watch `sufficientForStart` and
-/// `queue` in the per-second `[NDI-AUDIO] renderer:` line as you step it.
-private struct NDIAudioLeadCommand: View {
-    @ObservedObject private var ndi = NDIService.shared
-    var body: some View {
-        Button(ndi.audioLeadTitle) { NDIService.shared.cycleDesktopAudioLead() }
     }
 }
 
@@ -668,10 +603,4 @@ private struct ForcedVideoJumpCommand: View {
     }
 }
 
-private struct NDIAudioWAVCaptureCommand: View {
-    @ObservedObject private var ndi = NDIService.shared
-    var body: some View {
-        Button(ndi.audioCaptureTitle) { NDIService.shared.toggleAudioWAVCapture() }
-    }
-}
 #endif

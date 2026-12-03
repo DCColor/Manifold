@@ -132,7 +132,7 @@ final class ShortcutImportTests: XCTestCase {
     func testUnknownIdsAndRowsThatCannotBeReboundAreSkippedAndListed() {
         let r = registry()
         let plan = r.importPlan(file: ["future.action": key("y"), "file.open": key("u"),
-                                       "debug.ndiToneTest": key("u")], mode: .merge)
+                                       "debug.chromaScrubBench": key("u")], mode: .merge)
         XCTAssertEqual(plan.skipped.count, 3)
         XCTAssertEqual(plan.changes, [])
     }

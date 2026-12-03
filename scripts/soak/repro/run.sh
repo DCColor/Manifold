@@ -1,14 +1,15 @@
 #!/bin/zsh
-# ⚠️⚠️ DO NOT RUN AS IS: IT SENDS KEYSTROKES, WHICH CLAUDE.md FORBIDS (docs/BUGS.md, "Scripts", 2026-10-31). ⚠️⚠️
-# ⌘N (line 59) and ⌃⌥D (line 85) go out through `System Events … keystroke`, which delivers them to whatever app
-# is in front, not to the Manifold this script launched: a ⌘Q sent the same way quit VS Code (2026-10-19). Drive
-# Manifold by accessibility clicks on named elements, and quit it by PID through scripts/manifold-proc.sh.
 # One unattended SRT repro run (README.md, "Local SRT repro"): serve <file.ts> as a local SRT
-# listener, launch Manifold with the DEBUG-only MANIFOLD_SRT_DEBUG_URL override (no bookmark, so no
-# keychain read), Deny the unsigned build's licence prompt, press ⌃⌥D, and wait for the file to end.
+# listener, then launch Manifold with the DEBUG-only MANIFOLD_DEBUG_DIAL_URL hook (the first window
+# dials the URL 2 s after it appears; no bookmark, so no keychain read), Deny the unsigned build's
+# license prompt, and wait for the file to end. No keystrokes are sent (CLAUDE.md): the build is
+# held by PID, a missing window is opened with an accessibility click on File ▸ New Window of that
+# PID, and the build is quit by PID through scripts/manifold-proc.sh.
 #   zsh scripts/soak/repro/run.sh <label> <file.ts>
 # Environment (optional):
-#   MANIFOLD_APP  the Manifold.app (default .build-cc/soak-Profile/…); must be a DEBUG (Profile) build
+#   MANIFOLD_APP  the Manifold.app, a DEBUG (Profile) build from this tree. Default: the soak build,
+#                 .build-cc/soak-Profile/Build/Products/Profile/Manifold.app, if it exists, else the ordinary
+#                 .build-cc/Build/Products/Profile/Manifold.app. The script says which it ran.
 #   READRATE      ffmpeg -readrate (default 1 = real time; 0.99997 = content arriving 30 ppm slow)
 #   READRATE_CATCHUP  ffmpeg -readrate_catchup after a stall (default: ffmpeg's own, 1.05 × READRATE;
 #                 e.g. 20 = the backlog in a burst)
@@ -24,13 +25,21 @@
 #                 the session runs through lossrelay.py (Manifold → :9000 relay → :9001 listener), which
 #                 drops every packet both ways for <ms>. Logged to <label>.loss.log (§6.10, Stage 4).
 #   SOAK_OUT      where <label>.manifold.log / .ffmpeg.log go (default $CODE_ROOT/_scratch/manifold-soak/repro)
-# Needs UI scripting (Accessibility) for the process running it; osascript fails loudly without it.
+# Needs Accessibility for the process running it (the Deny and New Window clicks); osascript fails loudly without it.
 set -u
 LABEL=$1; FILE=$2
 REPO=${0:A:h:h:h:h}
-APP_BUNDLE="${MANIFOLD_APP:-$REPO/.build-cc/soak-Profile/Build/Products/Profile/Manifold.app}"
+SOAK_BUILD="$REPO/.build-cc/soak-Profile/Build/Products/Profile/Manifold.app"
+CC_BUILD="$REPO/.build-cc/Build/Products/Profile/Manifold.app"
+if [[ -n "${MANIFOLD_APP:-}" ]]; then APP_BUNDLE="$MANIFOLD_APP"; FROM="MANIFOLD_APP"
+elif [[ -d "$SOAK_BUILD" ]]; then APP_BUNDLE="$SOAK_BUILD"; FROM="default (soak build)"
+else APP_BUNDLE="$CC_BUILD"; FROM="default (no soak build; the ordinary .build-cc Profile build)"; fi
+# Absolute, because `ps` reports the executable exactly as it was exec'd, and both the PID match below and
+# manifold-proc.sh's `check` (a build under this repo) compare that path.
+APP_BUNDLE="${APP_BUNDLE:A}"
 APP="$APP_BUNDLE/Contents/MacOS/Manifold"
-[[ -x "$APP" ]] || { echo "build missing: $APP_BUNDLE (set MANIFOLD_APP)"; exit 2; }
+[[ -x "$APP" ]] || { echo "build missing: $APP_BUNDLE ($FROM). Looked for $SOAK_BUILD, then $CC_BUILD; or set MANIFOLD_APP"; exit 2; }
+echo "build: $APP_BUNDLE — $FROM"
 [[ -f "$FILE" ]] || { echo "no such file: $FILE"; exit 2; }
 D="${SOAK_OUT:-${CODE_ROOT:-$HOME/Code}/_scratch/manifold-soak}/repro"; mkdir -p "$D"
 LOG="$D/$LABEL.manifold.log"; FLOG="$D/$LABEL.ffmpeg.log"
@@ -42,23 +51,6 @@ PROC="$REPO/scripts/manifold-proc.sh"   # quit by pid only; never by name, path 
 "$PROC" guard || { say_ "the installed /Applications/Manifold.app is running — stop and report"; exit 2; }
 pgrep -x Manifold >/dev/null && { say_ "Manifold already running — abort"; exit 2; }
 lsof -nP -iUDP:9000 >/dev/null 2>&1 && { say_ "port 9000 busy — abort"; exit 2; }
-
-say_ "launch Manifold → $LOG"
-MANIFOLD_SRT_DEBUG_URL='srt://127.0.0.1:9000' caffeinate -dims "$APP" > "$LOG" 2>&1 &
-MPID=$!   # caffeinate's pid; the build is its child
-APPPID=""; for i in {1..50}; do APPPID=$(pgrep -P $MPID -x Manifold) && break; sleep 0.1; done
-# Deny licence prompts and wait for the app to be up (its first [LICENSE] or any 10 s of life).
-for i in {1..40}; do deny; sleep 1; grep -q "\[LICENSE\]" "$LOG" 2>/dev/null && [[ $i -ge 8 ]] && break; done
-for i in {1..5}; do deny; sleep 1; done
-# A launch after a forced quit can restore with no window; ⌃⌥D needs one.
-for i in {1..3}; do
-  n=$(osascript -e 'tell application "System Events" to tell process "Manifold" to count windows' 2>/dev/null)
-  [[ ${n:-0} -gt 0 ]] && break
-  say_ "no window — ⌘N"
-  osascript -e 'tell application "System Events" to tell process "Manifold" to set frontmost to true' -e 'delay 0.5' \
-            -e 'tell application "System Events" to keystroke "n" using {command down}'
-  sleep 3
-done
 
 PORT=9000
 if [[ -n "${LOSS:-}" ]]; then
@@ -77,16 +69,46 @@ ffmpeg -hide_banner -loglevel warning -readrate "${READRATE:-1}" ${=CATCHUP} -i 
 FPID=$!
 sleep 2
 
-up=0
-for attempt in 1 2 3; do
-  deny
-  osascript -e 'tell application "System Events" to tell process "Manifold" to set frontmost to true' \
-            -e 'delay 0.5' \
-            -e 'tell application "System Events" to keystroke "d" using {control down, option down}'
-  say_ "⌃⌥D sent (attempt $attempt)"
-  for i in {1..20}; do sleep 1; grep -q "\[SRT\] transport up" "$LOG" && { up=1; break; }; done
-  [[ $up == 1 ]] && break
+say_ "launch Manifold → $LOG (dials srt://127.0.0.1:9000 once its first window appears)"
+MANIFOLD_DEBUG_DIAL_URL='srt://127.0.0.1:9000' caffeinate -dims "$APP" > "$LOG" 2>&1 &
+MPID=$!
+# ⚠️ `$!` IS THE BUILD ITSELF, NOT CAFFEINATE'S PARENT. caffeinate runs the utility in its own process and
+# forks a caffeinate child to hold the assertion (measured 2026-12-03: `$!` was the utility, caffeinate its
+# child). The earlier `pgrep -P $MPID -x Manifold` looked for a Manifold UNDER the build, found none, and the
+# run went on with no PID, so the closing quit-by-PID never ran. So: take `$!` once its executable is $APP
+# (before exec it is still caffeinate), fall back to a child of that name in case caffeinate ever forks the
+# other way, and confirm with manifold-proc.sh `check`. Nothing here matches by name across the system.
+APPPID=""
+for i in {1..50}; do
+  if [[ "$(ps -o comm= -p $MPID 2>/dev/null)" == "$APP" ]]; then APPPID=$MPID
+  else
+    for c in $(pgrep -P $MPID 2>/dev/null); do [[ "$(ps -o comm= -p $c 2>/dev/null)" == "$APP" ]] && APPPID=$c; done
+  fi
+  [[ -n "$APPPID" ]] && "$PROC" check "$APPPID" 2>/dev/null && break
+  APPPID=""; sleep 0.1
 done
+if [[ -z "$APPPID" ]]; then
+  say_ "could not identify the build's PID within 5 s (launched as pid $MPID: $(ps -o comm= -p $MPID 2>/dev/null || echo exited)) — abort"
+  say_ "⚠️ if Manifold is running, quit it by hand: this script quits by PID only and has none"
+  kill $FPID 2>/dev/null; exit 1
+fi
+say_ "build is pid $APPPID"
+# Deny license prompts and wait for the app to be up (its first [LICENSE] or any 10 s of life).
+for i in {1..40}; do deny; sleep 1; grep -q "\[LICENSE\]" "$LOG" 2>/dev/null && [[ $i -ge 8 ]] && break; done
+for i in {1..5}; do deny; sleep 1; done
+# A launch after a forced quit can restore with no window, and the dial fires from the first window's
+# appearance. Open one by an accessibility click on this PID's File ▸ New Window: no keystroke.
+for i in {1..3}; do
+  n=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APPPID) to count windows" 2>/dev/null)
+  [[ ${n:-0} -gt 0 ]] && break
+  say_ "no window — File ▸ New Window"
+  osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APPPID) to click menu item \"New Window\" of menu 1 of menu bar item \"File\" of menu bar 1" >/dev/null 2>&1
+  sleep 3
+done
+
+# The hook dials once: no retry. Wait up to 60 s for the transport, denying any re-prompt meanwhile.
+up=0
+for i in {1..60}; do deny; sleep 1; grep -q "\[SRT\] transport up" "$LOG" && { up=1; break; }; done
 [[ $up == 1 ]] || { say_ "no SRT connect — abort"; kill $FPID 2>/dev/null; [[ -n "$APPPID" ]] && "$PROC" quit "$APPPID" --timeout 15; exit 1; }
 say_ "connected"
 
@@ -115,7 +137,7 @@ if [[ -n "${LOSS:-}" ]]; then
     done ) &
 fi
 
-# Keep denying licence re-prompts until the file ends.
+# Keep denying license re-prompts until the file ends.
 while kill -0 $FPID 2>/dev/null; do deny; sleep 5; done
 say_ "ffmpeg ended ($(tail -1 "$FLOG" 2>/dev/null))"
 sleep 20

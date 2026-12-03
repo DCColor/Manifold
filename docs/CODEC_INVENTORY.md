@@ -50,7 +50,7 @@ Primary decoder first; "→" marks a fallback. libav = the bundled FFmpeg n8.1.1
 | Live still export (SRT/WHEP) | PNG | Apple ImageIO | `LiveVideoDecoder.swift:894-895` |
 | Share Frame | 8-bit sRGB JPEG, q 0.9 | Apple ImageIO | `ShareJPEG.swift:51`, `MetalVideoRenderer.swift:6484-6486`, `FrameShare.swift:9-12` |
 | Marker thumbnails | JPEG, q 0.8 | Apple Core Image | `MarkerThumbnailer.swift:242-243` |
-| Live audio capture (debug) | WAV, uncompressed PCM | Manifold writes the bytes | `LiveAudioWAVCapture.swift:5-7, 51`. Behind `#if DEBUG`, which the shipping Profile configuration sets (`project.yml:82`), so it is in shipped builds |
+| Live audio capture (debug) | WAV, uncompressed PCM | — | **Removed 2026-12-03** (test-hook batch A, `docs/TEST_HOOK_AUDIT.md` §3.4), with the NDI Debug-menu recorder. Manifold writes no WAV |
 | Marker/chapter exports | Text (EDL, XML, ffmetadata, YouTube text) | Manifold | `Markers/MarkerChapterExport.swift:2-3` |
 
 No audio or video encoder exists anywhere: no `AVAssetWriter`, `VTCompressionSession` or `AVAssetExportSession` in `App/` or

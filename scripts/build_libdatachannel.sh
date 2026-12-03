@@ -284,7 +284,7 @@ fi
 echo
 if [ "$fail" -eq 0 ]; then
   echo "DONE — artifacts staged and verified in ${DEST}"
-  echo "NEXT: xcodegen generate, then build Manifold and press ⌃⌥W."
+  echo "NEXT: xcodegen generate, build Manifold, and connect a WHEP source (MediaMTX) to check the link."
 else
   echo "FAILED — see ✗ above."; exit 1
 fi

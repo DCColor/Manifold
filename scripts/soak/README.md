@@ -190,10 +190,14 @@ zsh scripts/soak/repro/restamp.sh <in.ts> <out.ts>                     # video o
 python3 scripts/soak/analysis/avlag.py "${CODE_ROOT:-$HOME/Code}/_scratch/manifold-soak/repro/<label>.manifold.log"
 ```
 
-- **Needs a DEBUG (Profile) build:** the `MANIFOLD_SRT_DEBUG_URL` override and `[AV-LAG]` are
+- **Needs a DEBUG (Profile) build:** the `MANIFOLD_DEBUG_DIAL_URL` hook and `[AV-LAG]` are
   `#if DEBUG`. `MANIFOLD_APP` selects it.
-- **Needs UI scripting (Accessibility) for the process running it.** It denies the unsigned
-  build's licence prompt, opens a window if the launch restored none, and presses ⌃⌥D.
+- **Starts the listener first, then launches Manifold with `MANIFOLD_DEBUG_DIAL_URL`:** the first
+  window dials it once, 2 s after it appears. There is no retry; a run with no `[SRT] transport up`
+  within 60 s aborts.
+- **Needs Accessibility for the process running it.** It denies the unsigned build's license
+  prompt and, if the launch restored no window, clicks File ▸ New Window on the launched PID. It
+  sends no keystrokes.
 - **Serves with `-pes_payload_size 0` by default:** one AAC frame per PES, but only for frames over
   170 bytes. ffmpeg groups smaller ones (digital silence) regardless, so a replayed file whose audio
   has digital silence needs a noise floor (§18.13, §18.15). Builds before the multi-frame fix

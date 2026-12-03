@@ -91,10 +91,8 @@ public enum ShortcutID: String, CaseIterable, Sendable {
     // Help
     case exportFrameForSupport = "help.exportFrameForSupport"
     // Debug — the Profile tier
-    case debugToneTest = "debug.ndiToneTest"
     case debugScrubBench = "debug.chromaScrubBench"
     case debugNDIConnect = "debug.ndiConnectFirst"
-    case debugWebRTCSmoke = "debug.webrtcSmoke"
     case debugWHEPConnect = "debug.whepConnect"
     case debugWHEPRetire = "debug.whepRetire"
     case debugWHEPExportFrame = "debug.whepExportFrame"
@@ -168,9 +166,10 @@ public enum ShortcutDispatch: Sendable {
 }
 
 public enum DebugTier: String, Sendable {
-    /// In every `#if DEBUG` build, which includes Profile, the configuration every build so far has shipped.
+    /// In a `#if DEBUG` build (Profile included, the shipping configuration) with the app's developer opt-in on
+    /// (`ShortcutDebugGate`). The registry takes the answer as `debugTierEnabled`; it does not decide it.
     case profile
-    /// Only in the Debug configuration (`MANIFOLD_CONFIG_DEBUG`).
+    /// Only in the Debug configuration (`MANIFOLD_CONFIG_DEBUG`), and with the same opt-in.
     case configDebug
 }
 
@@ -379,11 +378,8 @@ public enum ShortcutCatalog {
         .init(.exportFrameForSupport, "Export Frame for Support…", .help, .window, .menu, nil),
 
         // ── Debug: ⌃⌥ is the debug namespace (audit §4.1 rule 3). Not rebindable. ────────────────
-        .init(.debugToneTest, "NDI Audio Tone Test", .debug, .app, .menu, .char("a", ctlOpt), debug: .profile),
         .init(.debugScrubBench, "Chroma Scrub Bench", .debug, .app, .menu, .char("b", ctlOptShift), debug: .profile),
         .init(.debugNDIConnect, "Connect to First NDI Source", .debug, .window, .key, .char("n", ctlOpt),
-              debug: .profile),
-        .init(.debugWebRTCSmoke, "libdatachannel Link Smoke Test", .debug, .window, .key, .char("w", ctlOpt),
               debug: .profile),
         .init(.debugWHEPConnect, "Connect WHEP (debug URL or first saved)", .debug, .window, .key,
               .char("h", ctlOpt), debug: .profile),

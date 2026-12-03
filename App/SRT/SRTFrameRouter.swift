@@ -1590,13 +1590,6 @@ final class SRTFrameRouter {
     /// its own — the one it had turned out to be aimed at the wrong stage.
     private var audioDecoder: SRTAudioDecoder?
 
-    #if DEBUG
-    /// DEBUG-only .wav capture of the exact bytes handed to the tap. Nil unless armed by
-    /// preference before launch — see `LiveAudioWAVCaptureGate`. Built ONCE and outlives a
-    /// reconnect deliberately: the capture is one 10 s window per launch, not per connection.
-    private let audioWAVCapture: LiveAudioWAVCapture? =
-        LiveAudioWAVCaptureGate.isEnabled ? LiveAudioWAVCapture(tag: "SRT") : nil
-    #endif
     private var audioPacketsReceived = 0
     private var audioFramesIngested = 0
     /// Packets discarded because the video anchor had not landed. Reported, never silent.
@@ -2052,15 +2045,6 @@ final class SRTFrameRouter {
                 + "— they belong to the content span the anchor discarded, and playing them would "
                 + "put audio against picture that was skipped.", audioPacketsBeforeAnchor)
         }
-
-        #if DEBUG
-        // ⚠️ BEFORE THE HANDOFF, NOT AFTER, AND NOT INSIDE THE SINK. This is the last point at
-        // which the buffer is provably untouched by anything downstream — `LiveAudioSink.enqueue`
-        // tees to the tap AND the renderer, and a capture taken past this line could not tell a
-        // bad decode from something either consumer did to it. No-op (one nil check) unless the
-        // capture was armed by preference before launch.
-        audioWAVCapture?.capture(sb, sampleRate: decoder.sampleRate, channels: decoder.channelCount)
-        #endif
 
         // Tee: tap FIRST, then the renderer — the sink does both, so metering, SDI and mute are
         // unchanged from stage 1 and the speaker is the only new consumer. Falls back to the tap

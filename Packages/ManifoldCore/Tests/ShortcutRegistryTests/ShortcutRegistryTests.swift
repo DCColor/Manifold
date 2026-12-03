@@ -123,7 +123,8 @@ final class ShortcutRegistryTests: XCTestCase {
             .cycleInterpretation: nil, .resetInterpretation: nil, .cieSpace: nil, .vectorscopeGraticule: nil,
             .vectorscopeBoxes: nil, .yrgbParade: nil, .cie709: nil, .cieP3: nil, .cie2020: nil, .exportFrameForSupport: nil,
             // Debug. ⌃⌥R is gone (§8 item 4); Connect to First NDI Source is back on ⌃⌥N, as a debug hook (item 6).
-            .debugToneTest: "⌃⌥A", .debugScrubBench: "⌃⌥⇧B", .debugNDIConnect: "⌃⌥N", .debugWebRTCSmoke: "⌃⌥W",
+            // ⌃⌥A (tone test) and ⌃⌥W (link smoke test) are gone (test-hook batch A).
+            .debugScrubBench: "⌃⌥⇧B", .debugNDIConnect: "⌃⌥N",
             .debugWHEPConnect: "⌃⌥H", .debugWHEPRetire: "⌃⌥⇧H", .debugWHEPExportFrame: "⌃⌥⇧E",
             .debugSRTConnect: "⌃⌥D", .debugSRTRetire: "⌃⌥⇧D", .debugSyntheticStart: "⌃⌥L",
             .debugSyntheticStop: "⌃⌥⇧L", .debugSyntheticPreset: "⌃⌥P", .debugForceUnityRate: "⌃⌥U",

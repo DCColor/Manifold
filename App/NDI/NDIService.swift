@@ -989,8 +989,9 @@ final class NDIService: ObservableObject {
     /// For scale: WHEP runs a 300 ms lead (LiveClock's `targetDepth`) and SRT 250 ms, both clean
     /// through this same renderer.
     ///
-    /// RUNTIME-ADJUSTABLE so the threshold can be found in ONE session instead of one value per
-    /// build — see `cycleDesktopAudioLead`. Read on the pump thread under `toneLock`.
+    /// Fixed for the session since the Debug menu's lead ladder was removed (test-hook batch A,
+    /// docs/TEST_HOOK_AUDIT.md §4); only `MANIFOLD_NDI_AUDIO_LEAD` changes it, at launch. Read on the
+    /// pump thread under `toneLock`.
     private var desktopAudioLead = NDIService.desktopAudioLeadInitial
 
     /// The lead a session starts at. TRIAL L2 (docs/COLOR_MANAGEMENT_FINDINGS.md §6.10): DEBUG builds read
@@ -1011,14 +1012,15 @@ final class NDIService: ObservableObject {
         #endif
         return desktopAudioLeadDefault
     }()
-    /// Set on main when the lead changes; consumed by the pump, which re-anchors immediately.
+    /// Set on main when the lead changes; consumed by the pump, which re-anchors immediately. Nothing
+    /// sets it since the lead ladder was removed (batch A); the pump's branch is left for batch B.
     private var desktopAudioLeadChanged = false
 
     /// The lock guarding the desktop-audio state above (`desktopAudioLead`,
     /// `desktopAudioLeadChanged`) and `rendererForceReport` — main writes, the pump thread reads.
     /// `UnfairLock` for the same reason `LiveDisplaySize` uses one: the reader is latency-sensitive
-    /// and must never block behind an unboosted holder. Also guards `toneMode`, which is
-    /// DEBUG-only; the lock is not, and must not be.
+    /// and must never block behind an unboosted holder. (It also guarded the tone test's mode,
+    /// removed in batch A; the name stays.)
     ///
     /// ⚠️ **UNCONDITIONAL, AND THAT IS THE POINT — IT WAS DECLARED INSIDE `#if DEBUG`.** It moved
     /// here because the state it protects has always been ungated and the lock was not, so Release
@@ -1031,15 +1033,6 @@ final class NDIService: ObservableObject {
     ///
     /// **Do not move this back inside a `#if`, and do not gate a caller to quieten a build.**
     private let toneLock = UnfairLock()
-
-    /// The ladder the Debug menu steps through. Spans the two known-good live leads (SRT's 250 ms,
-    /// WHEP's 300 ms since trial L1, 400 before) and brackets the measured 291 ms render-ahead, with 40 ms (the first value,
-    /// crackly) at the bottom.
-    ///
-    /// Trial L2 added 60–120 ms and 200 ms: the crackle threshold lies between 40 (crackly) and 150 (clean),
-    /// and 200 is the trial's target.
-    private static let desktopAudioLeadLadder = [0.040, 0.060, 0.080, 0.100, 0.120, 0.150, 0.200, 0.250,
-                                                 0.300, 0.400, 0.600]
 
     /// The routing hook: DeckLink output enabled AND the destination SDI. Called by WindowDeck
     /// beside `FrameEngine.setDeckLinkOwnsAudio`, with the same value. Main thread.
@@ -1156,41 +1149,6 @@ final class NDIService: ObservableObject {
     }
     /// So the first connect always states its delay, even when it equals the previous session's.
     private var loggedPictureDelay = false
-
-    /// Debug ▸ Desktop Audio Lead — cycle the ladder. Main thread.
-    ///
-    /// ⚠️ RE-ANCHORS RATHER THAN REQUIRING A RECONNECT. The lead is only ever expressed as the
-    /// offset between the timebase and the PTS axis, so moving it is one `setRate(...atHostTime:)`
-    /// away — `desktopAudioLeadChanged` makes the pump take its first-anchor branch on the very next
-    /// pull. Nothing about the sample axis, the cumulative counter or the sink is disturbed.
-    ///
-    /// Expect a brief discontinuity ON the change: enlarging the lead pushes already-enqueued
-    /// buffers later (the renderer simply holds them), shrinking it makes some of them instantly
-    /// past-due (the renderer drops those). That is inherent to moving a timebase under a running
-    /// queue and is not what is being measured — judge each step after it settles.
-    func cycleDesktopAudioLead() {
-        toneLock.lock()
-        let ladder = Self.desktopAudioLeadLadder
-        let previous = desktopAudioLead
-        let idx = ladder.firstIndex(where: { abs($0 - previous) < 1e-9 }) ?? 0
-        let next = ladder[(idx + 1) % ladder.count]
-        desktopAudioLead = next
-        desktopAudioLeadChanged = true
-        rendererForceReport = true
-        toneLock.unlock()
-        audioLeadTitle = String(format: "Desktop Audio Lead: %.0f ms", next * 1000)
-        // The picture follows the lead at every rung, or the rung is an A/V offset again.
-        applyPictureDelay()
-        NSLog("%@", String(format: "[NDI-AUDIO] desktop audio lead → %.0f ms (was %.0f ms) — "
-                           + "re-anchoring the timebase on the next pull, no reconnect. For "
-                           + "reference: SRT runs 250 ms and WHEP 300 ms through this same renderer, "
-                           + "and this machine's audio device measured a +291 ms render-ahead. Watch "
-                           + "sufficientForStart and queue in the next [NDI-AUDIO] renderer: line.",
-                           next * 1000, previous * 1000))
-    }
-
-    @Published private(set) var audioLeadTitle =
-        String(format: "Desktop Audio Lead: %.0f ms", NDIService.desktopAudioLeadInitial * 1000)
 
     /// How far the timebase may sit from where it should be before an absolute re-anchor is worth
     /// the discontinuity it costs.
@@ -1368,459 +1326,6 @@ final class NDIService: ObservableObject {
               channels, sampleRate, frames,
               channels * 4, frames * channels * 4)
     }
-
-    // MARK: - ⌃⌥A — TONE TEST: bisect the path by replacing the CONTENT and nothing else
-
-#if DEBUG
-    /// ── WHAT THIS ISOLATES, AND WHY IT IS BUILT THIS WAY ─────────────────────────────────────
-    ///
-    /// Timing is exhausted as an explanation: grid rounding 0.0000 samples on every dumped buffer,
-    /// PTS continuity 0.000 ms in BOTH columns, `dev` +0.00 ms, zero re-anchors, `dataLength ==
-    /// numSamples × mBytesPerFrame`, one timing entry. The buffers are, by every measurement
-    /// available, correctly constructed — and the desktop still crackles while the SAME
-    /// CMSampleBuffer plays cleanly to SDI.
-    ///
-    /// So substitute the CONTENT and change NOTHING ELSE. The tone rides the real pull: it is
-    /// written into the buffer sizes `captureAudioFrameForInterval:` actually returned this tick
-    /// (480..530, from the same elapsed calculation), at the source's real rate and channel count,
-    /// on the same PTS ticks, through the same `makeAudioSampleBuffer`, the same `LiveAudioSink`,
-    /// the same renderer. The ONLY difference from a live run is which bytes are in the block.
-    ///
-    ///   * TONE CLEAN   → construction, cadence and renderer are all fine and the fault is in the
-    ///                    NDI samples themselves. That contradicts SDI playing the same buffer
-    ///                    cleanly, and the contradiction is then the finding.
-    ///   * TONE CRACKLY → the path is broken independently of content; the NDI samples are
-    ///                    irrelevant and the next step is the 960-sample restructure.
-    ///
-    /// ⚠️ PHASE IS CONTINUOUS ACROSS BUFFERS AND THAT IS LOAD-BEARING. The phase accumulator is
-    /// per-sample and survives from one buffer to the next, so the tone is a single unbroken sine
-    /// across the whole session. A per-buffer phase reset would put a discontinuity at every buffer
-    /// boundary — manufacturing exactly the artefact being hunted, and guaranteeing a false
-    /// positive. If this is ever rewritten, that property is the test.
-    ///
-    /// ⚠️ THE TAP GETS THE TONE TOO. `LiveAudioSink.enqueue` tees before the renderer, so the
-    /// meters will show the tone and, if DeckLink output is on, SDI WILL CARRY IT. That is useful
-    /// — a tone that is clean on SDI and crackly on the desktop reproduces the whole problem in one
-    /// keystroke with a known-perfect source — but do not leave it running into a real output.
-    ///
-    /// ⚠️ TWO AMPLITUDES, CYCLED, BECAUSE 0 dBFS ALONE CANNOT ANSWER THE QUESTION. A full-scale
-    /// sine is the requested test, but if anything downstream applies gain > 1 it clips, and
-    /// clipping sounds like exactly the crackle being diagnosed. −6 dBFS has 6 dB of headroom, so
-    /// the pair separates "the path is broken" from "something downstream has gain": crackly at
-    /// 0 dBFS and clean at −6 is a level problem, crackly at both is the path.
-    private enum ToneTest: Int {
-        case off = 0, fullScale = 1, minus6dB = 2
-        var next: ToneTest { ToneTest(rawValue: (rawValue + 1) % 3) ?? .off }
-        var amplitude: Double {
-            switch self {
-            case .off:       return 0
-            case .fullScale: return 1.0
-            case .minus6dB:  return 0.5
-            }
-        }
-        var label: String {
-            switch self {
-            case .off:       return "OFF — real NDI samples"
-            case .fullScale: return "ON — 1 kHz sine at 0 dBFS (full scale)"
-            case .minus6dB:  return "ON — 1 kHz sine at −6 dBFS (6 dB of headroom)"
-            }
-        }
-        /// Short form for the menu item, which states where the NEXT press goes as well as where
-        /// it is now — a cycling item that only names its current state leaves you pressing it to
-        /// find out what comes next.
-        var menuTitle: String {
-            switch self {
-            case .off:       return "Off (next: 1 kHz 0 dBFS)"
-            case .fullScale: return "1 kHz 0 dBFS (next: 1 kHz −6 dBFS)"
-            case .minus6dB:  return "1 kHz −6 dBFS (next: Off)"
-            }
-        }
-    }
-
-    private static let toneFrequency = 1000.0
-    /// Toggled on MAIN by the keystroke, read on the PUMP THREAD once per pull — under `toneLock`,
-    /// which is declared beside the desktop-audio state it also guards (see there for why it is
-    /// unconditional while this is not).
-    private var toneMode: ToneTest = .off
-    /// Pump-thread only. Radians, wrapped to [0, 2π) so it cannot lose precision over a long run —
-    /// at 48 kHz an unwrapped accumulator reaches 3e8 radians in an hour and the per-sample
-    /// increment starts rounding away, which would itself become a slow distortion.
-    private var tonePhase = 0.0
-    /// Pump-thread only. Grown to fit, never shrunk — no allocation in the steady state.
-    ///
-    /// ⚠️ A MANUAL ALLOCATION, NOT AN `[Int32]`, AND THAT IS NOT A MICRO-OPTIMISATION. The pointer
-    /// handed to `makeAudioSampleBuffer` has to outlive the call that produces it, and a Swift
-    /// Array's `baseAddress` is valid ONLY inside `withUnsafeMutableBufferPointer` — returning it is
-    /// undefined behaviour that happens to work until the optimiser or a reallocation says
-    /// otherwise. Exactly the class of latent fault this whole investigation has been chasing, so
-    /// it is not worth introducing one to save a `deallocate`.
-    private var toneScratch: UnsafeMutablePointer<Int32>?
-    private var toneScratchCapacity = 0
-
-    /// The Debug menu item's title, carrying the CURRENT state so the menu itself is the readout —
-    /// no need to find the log line to know whether the tone is on. Published, main-thread only.
-    /// ⚠️ BUILT FROM `ToneTest.off.menuTitle`, NOT A LITERAL. A hand-written initial string drifted
-    /// from what `cycleAudioToneTest` writes: the menu opened reading "Off" but, once cycled back to
-    /// off, read "Off (next: 1 kHz 0 dBFS)". A tester meeting the first form cannot tell what
-    /// pressing it will do, which is the whole job of this title.
-    @Published private(set) var audioToneTestTitle = "NDI Audio Tone Test: " + ToneTest.off.menuTitle
-
-    /// Debug ▸ NDI Audio Tone Test, and ⌃⌥A — cycle OFF → 0 dBFS → −6 dBFS → OFF. Main thread.
-    func cycleAudioToneTest() {
-        toneLock.lock()
-        toneMode = toneMode.next
-        let mode = toneMode
-        toneLock.unlock()
-        audioToneTestTitle = "NDI Audio Tone Test: " + mode.menuTitle
-        NSLog("[NDI-AUDIO] ⌃⌥A TONE TEST %@ · %.0f Hz · same buffer sizes, same PTS ticks, same "
-            + "makeAudioSampleBuffer → LiveAudioSink → renderer as the real samples. Only the BYTES "
-            + "differ. The tap and (if output is on) SDI carry it too.",
-              mode.label, Self.toneFrequency)
-    }
-
-    /// Fill `toneScratch` with a continuous sine and hand back a pointer to it, or nil when the
-    /// test is off. Pump thread.
-    private func toneSamples(frames: Int, channels: Int, sampleRate: Double) -> UnsafePointer<Int32>? {
-        toneLock.lock(); let mode = toneMode; toneLock.unlock()
-        guard mode != .off, frames > 0, channels > 0, sampleRate > 0 else { return nil }
-
-        let count = frames * channels
-        if toneScratchCapacity < count {
-            toneScratch?.deallocate()
-            toneScratch = UnsafeMutablePointer<Int32>.allocate(capacity: count)
-            toneScratchCapacity = count
-        }
-        guard let scratch = toneScratch else { return nil }
-
-        let step = 2.0 * Double.pi * Self.toneFrequency / sampleRate
-        // 2^31 − 1, so a +1.0 peak is Int32.max exactly and cannot wrap. The same full-scale
-        // convention the bridge uses for the real float→Int32 conversion.
-        let peak = mode.amplitude * 2147483647.0
-        var phase = tonePhase
-        for f in 0..<frames {
-            let v = Int32(sin(phase) * peak)
-            // Same value to every channel — this is a path test, not a routing test.
-            for c in 0..<channels { scratch[f * channels + c] = v }
-            phase += step
-            if phase >= 2.0 * Double.pi { phase -= 2.0 * Double.pi }
-        }
-        tonePhase = phase
-        return UnsafePointer(scratch)
-    }
-#endif
-
-    /// THE SUBSTITUTION POINT, and deliberately the only one. Everything downstream — sizes, rate,
-    /// channels, PTS ticks, format description, block buffer, sink, renderer — is identical either
-    /// way; the tone changes which bytes are copied and nothing else.
-    ///
-    /// Defined in ALL configurations even though the tone is DEBUG-only, because the pump's call
-    /// site is unconditional. In Release it is `audio.samples` and the optimiser erases it.
-    private func toneOrRealSamples(_ audio: NDIAudioFrame) -> UnsafePointer<Int32> {
-        #if DEBUG
-        return toneSamples(frames: Int(audio.frameCount), channels: Int(audio.channelCount),
-                           sampleRate: Double(audio.sampleRate)) ?? audio.samples
-        #else
-        return audio.samples
-        #endif
-    }
-
-    // MARK: - TEST 2 — regroup into WHEP's shape: fixed 960-sample buffers at 50 Hz
-
-#if DEBUG
-    /// ── WHAT THIS CHANGES, AND WHAT IT DELIBERATELY DOES NOT ─────────────────────────────────
-    ///
-    /// The WAV of the exact enqueued bytes plays CLEAN, so the samples, the float→Int32 conversion
-    /// and the plane-stride handling are all correct and SDI has been carrying good audio the whole
-    /// time. The fault is in `AVSampleBufferAudioRenderer`'s CONSUMPTION — which is also why the
-    /// synthesised tone was distorted: the content never mattered.
-    ///
-    /// That leaves the SHAPE of what NDI hands the renderer as the thing to test, and there is a
-    /// known-good reference for it in this very app: WHEP goes through the SAME `LiveAudioSink`, the
-    /// SAME renderer, and is audibly fine. Its input differs from NDI's in exactly two ways —
-    ///
-    ///     WHEP:  fixed 960 samples, pushed every 20 ms  (50 Hz)
-    ///     NDI:   variable 480..530,  pushed every ~10.9 ms (~92 Hz)
-    ///
-    /// — so this accumulates pulls into fixed 960-sample buffers and pushes at WHEP's cadence.
-    /// A pull straddling a boundary is split, never padded and never dropped: the carry becomes the
-    /// head of the next group, so the sample stream is bit-identical to the un-grouped one and only
-    /// the packaging changes. That is what makes this a controlled A/B rather than a second variable.
-    ///
-    /// ⚠️ THE PTS AXIS IS UNCHANGED AND STAYS SAMPLE-COUNTED. `audioPTSTicks` is still the source of
-    /// the stamp; a group's PTS is simply the tick of its FIRST sample. 960 is a multiple of 8, so a
-    /// group boundary is additionally exact on a 90 kHz grid — which removes the timescale as a
-    /// variable even for anyone who later moves this back to 90 kHz.
-    ///
-    /// ⚠️ IT ADDS LATENCY, AND THAT IS INHERENT TO THE TEST, NOT A DEFECT. A group cannot be pushed
-    /// until it is full, so desktop audio sits up to 20 ms further behind the picture. Say so rather
-    /// than let it read as a regression if the grouping turns out to help.
-    private static let groupedFrameCount = 960
-
-    /// Pump-thread only. Accumulates interleaved Int32 until `groupedFrameCount` frames are held.
-    private var groupBuffer: UnsafeMutablePointer<Int32>?
-    private var groupCapacityFrames = 0
-    private var groupHeldFrames = 0
-    private var groupChannels = 0
-    private var groupFirstTicks: Int64 = 0
-
-    /// Toggled on MAIN, read on the PUMP THREAD once per pull.
-    private var groupedMode = false
-    @Published private(set) var audioGroupedTitle = "Renderer Input: NDI-native (480..530 @ ~92 Hz)"
-
-    /// Pump-thread copy of `groupedMode`, so a mode change is noticed ON the pump and the partial
-    /// group is dropped THERE. `groupHeldFrames` is pump-thread-owned and must not be written from
-    /// main — that was the first shape of this and it was a data race on the accumulator.
-    private var groupedModeOnPump = false
-
-    /// Debug ▸ Renderer Input — A/B the cadence live, without a rebuild. Main thread.
-    func toggleGroupedAudio() {
-        toneLock.lock()
-        groupedMode.toggle()
-        let on = groupedMode
-        toneLock.unlock()
-        audioGroupedTitle = on
-            ? "Renderer Input: WHEP-shaped (fixed 960 @ 50 Hz)"
-            : "Renderer Input: NDI-native (480..530 @ ~92 Hz)"
-        NSLog("[NDI-AUDIO] renderer input shape → %@. %@",
-              on ? "WHEP-SHAPED: fixed 960-sample buffers at 50 Hz"
-                 : "NDI-NATIVE: variable 480..530 at ~92 Hz",
-              on ? "Adds up to 20 ms of latency by construction — a group is pushed only once full."
-                 : "The cadence the pull produces, pushed straight through.")
-    }
-
-    /// Accumulate into fixed-size groups. Returns the groups ready to push this tick, each with the
-    /// sample tick of its first frame. Pump thread.
-    ///
-    /// A pull is SPLIT across groups rather than padded or dropped, so the sample stream is
-    /// unchanged — `[Int32]` copies only, no resampling, no silence insertion.
-    /// ⚠️ EMITS THROUGH A CALLBACK RATHER THAN RETURNING AN ARRAY, AND THAT IS CORRECTNESS, NOT
-    /// STYLE. Every group is written into the SAME accumulator, so a returned array of pointers
-    /// would alias — the second group would overwrite the first before the caller had enqueued it.
-    /// Emitting inline guarantees each group is consumed before the buffer is refilled, whatever
-    /// the pull size. (Today a 530-frame pull cannot fill two 960-frame groups, so it could never
-    /// bite; this does not depend on that remaining true.)
-    private func regroup(_ samples: UnsafePointer<Int32>, frames: Int, channels: Int,
-                         startTicks: Int64,
-                         emit: (_ ticks: Int64, _ frames: Int, _ data: UnsafePointer<Int32>) -> Void) {
-        let target = Self.groupedFrameCount
-        if groupCapacityFrames < target || groupChannels != channels {
-            groupBuffer?.deallocate()
-            groupBuffer = UnsafeMutablePointer<Int32>.allocate(capacity: target * channels)
-            groupCapacityFrames = target
-            groupChannels = channels
-            groupHeldFrames = 0
-        }
-        guard let group = groupBuffer else { return }
-
-        var consumed = 0
-        while consumed < frames {
-            if groupHeldFrames == 0 {
-                // The group's PTS is the tick of its first sample — the axis is untouched.
-                groupFirstTicks = startTicks + Int64(consumed)
-            }
-            let take = min(target - groupHeldFrames, frames - consumed)
-            memcpy(group + groupHeldFrames * channels,
-                   samples + consumed * channels,
-                   take * channels * MemoryLayout<Int32>.size)
-            groupHeldFrames += take
-            consumed += take
-            if groupHeldFrames == target {
-                emit(groupFirstTicks, target, UnsafePointer(group))
-                groupHeldFrames = 0
-            }
-        }
-    }
-#endif
-
-    // MARK: - WAV capture: the exact bytes handed to the renderer, written to disk
-
-#if DEBUG
-    /// ── WHY THIS EXISTS: NOTHING SO FAR HAS SEPARATED "THE BYTES" FROM "THE PLAYBACK" ─────────
-    ///
-    /// Every measurement to date has been of METADATA — sample counts, PTS grids, strides, ring
-    /// counters, meter levels — and all of them are now clean while the audio is still audibly
-    /// wrong. `real=Nf` and `underruns=0` prove the ring was READ, not what was in it; the meters
-    /// metered 82% synthesised audio without complaint. The one question never asked is whether the
-    /// bytes themselves are good, and it is answerable only by listening to them somewhere other
-    /// than through the renderer under suspicion.
-    ///
-    /// So: take the CMSampleBuffer's OWN block buffer contents at the enqueue point and write them
-    /// to a .wav. Not regenerated, not re-derived from `audio.samples` — copied out of the exact
-    /// object that goes to `LiveAudioSink`, after `makeAudioSampleBuffer` has built it.
-    ///
-    ///   * tone WAV clean       → the bytes are perfect and the renderer's CONSUMPTION is the fault
-    ///   * tone WAV crackly     → the tone GENERATOR is the bug and this branch was a false positive
-    ///   * real NDI WAV clean   → the samples were always fine, and SDI has been carrying good audio
-    ///   * real crackly, tone clean → the conversion is wrong in a way the stride check misses
-    ///
-    /// ⚠️ `CMBlockBufferCopyDataBytes`, NOT `CMBlockBufferGetDataPointer`. A CMBlockBuffer may be
-    /// non-contiguous; the pointer form hands back only the run at that offset and `lengthAtOffset`
-    /// can be less than `totalLength`. Copying is the form that cannot silently truncate — and a
-    /// diagnostic that truncates would manufacture exactly the discontinuities being hunted.
-    ///
-    /// ⚠️ BUFFERED IN MEMORY, WRITTEN AT STOP, AND THAT IS DELIBERATE. File I/O on the pump thread
-    /// at 100 Hz would add its own jitter to the cadence under investigation — the measurement would
-    /// perturb the thing it measures. The capacity is reserved up front so even the array growth
-    /// cannot stall a pull. 48 kHz × 2ch × 4 bytes ≈ 384 KB/s, so the cap below is ~46 MB.
-    private static let wavMaxSeconds = 120.0
-    private let wavLock = UnfairLock()
-    private var wavCapturing = false
-    private var wavBytes = [UInt8]()
-    private var wavRate = 0.0
-    private var wavChannels = 0
-    private var wavStartHost = 0.0
-    private var wavLastTitleUpdate = 0.0
-    private var wavToneModeAtStart = "real"
-
-    /// Menu title, carrying the state and the size so the menu is the readout.
-    @Published private(set) var audioCaptureTitle = "Record NDI Audio to WAV"
-
-    /// Debug ▸ Record NDI Audio to WAV — start, or stop and write. Main thread.
-    func toggleAudioWAVCapture() {
-        wavLock.lock()
-        let wasCapturing = wavCapturing
-        wavLock.unlock()
-        if wasCapturing { finishAudioWAVCapture() } else { beginAudioWAVCapture() }
-    }
-
-    private func beginAudioWAVCapture() {
-        toneLock.lock(); let mode = toneMode; toneLock.unlock()
-        let tag: String
-        switch mode {
-        case .off:       tag = "real"
-        case .fullScale: tag = "tone-0dBFS"
-        case .minus6dB:  tag = "tone-minus6dBFS"
-        }
-        wavLock.lock()
-        wavBytes.removeAll(keepingCapacity: false)
-        // Reserve for the cap at the commonest format so no append can trigger a realloc mid-pull.
-        wavBytes.reserveCapacity(Int(Self.wavMaxSeconds * 48000 * 2 * 4))
-        wavRate = 0; wavChannels = 0
-        wavStartHost = Self.monotonicNow()
-        wavLastTitleUpdate = 0
-        wavToneModeAtStart = tag
-        wavCapturing = true
-        wavLock.unlock()
-        audioCaptureTitle = "Stop Recording & Write WAV (0 s)"
-        NSLog("[NDI-AUDIO] WAV capture STARTED (source: %@) — recording the exact block-buffer bytes "
-            + "handed to LiveAudioSink. Stops automatically after %.0f s.", tag, Self.wavMaxSeconds)
-    }
-
-    /// PUMP THREAD, at the enqueue point. Copies the buffer's own bytes verbatim.
-    private func captureEnqueuedAudio(_ sb: CMSampleBuffer, sampleRate: Double, channels: Int) {
-        wavLock.lock()
-        guard wavCapturing else { wavLock.unlock(); return }
-        if wavRate == 0 { wavRate = sampleRate; wavChannels = channels }
-        // A format change mid-capture would make one WAV header describe two formats. Stop rather
-        // than write a file that silently misrepresents half its own contents.
-        guard wavRate == sampleRate, wavChannels == channels else {
-            wavCapturing = false
-            wavLock.unlock()
-            NSLog("[NDI-AUDIO] WAV capture STOPPED — the audio format changed mid-capture "
-                + "(%.0fHz·%dch → %.0fHz·%dch). Writing what was captured before the change.",
-                  wavRate, wavChannels, sampleRate, channels)
-            DispatchQueue.main.async { [weak self] in self?.finishAudioWAVCapture() }
-            return
-        }
-        let elapsed = Self.monotonicNow() - wavStartHost
-        guard elapsed < Self.wavMaxSeconds else {
-            wavCapturing = false
-            wavLock.unlock()
-            DispatchQueue.main.async { [weak self] in self?.finishAudioWAVCapture() }
-            return
-        }
-
-        if let bb = CMSampleBufferGetDataBuffer(sb) {
-            let len = CMBlockBufferGetDataLength(bb)
-            if len > 0 {
-                let start = wavBytes.count
-                wavBytes.append(contentsOf: repeatElement(UInt8(0), count: len))
-                wavBytes.withUnsafeMutableBytes { raw in
-                    _ = CMBlockBufferCopyDataBytes(bb, atOffset: 0, dataLength: len,
-                                                   destination: raw.baseAddress!.advanced(by: start))
-                }
-            }
-        }
-        let bytes = wavBytes.count
-        let due = elapsed - wavLastTitleUpdate >= 1.0
-        if due { wavLastTitleUpdate = elapsed }
-        wavLock.unlock()
-
-        if due {
-            DispatchQueue.main.async { [weak self] in
-                self?.audioCaptureTitle = String(format: "Stop Recording & Write WAV (%.0f s, %.1f MB)",
-                                                 elapsed, Double(bytes) / 1_048_576)
-            }
-        }
-    }
-
-    /// Stop and write. Main thread.
-    private func finishAudioWAVCapture() {
-        wavLock.lock()
-        wavCapturing = false
-        let bytes = wavBytes
-        let rate = wavRate
-        let channels = wavChannels
-        let tag = wavToneModeAtStart
-        wavBytes.removeAll(keepingCapacity: false)
-        wavLock.unlock()
-
-        audioCaptureTitle = "Record NDI Audio to WAV"
-        guard !bytes.isEmpty, rate > 0, channels > 0 else {
-            NSLog("[NDI-AUDIO] WAV capture stopped with nothing recorded — is a source connected "
-                + "and carrying audio?")
-            return
-        }
-
-        let stamp = ISO8601DateFormatter()
-        stamp.formatOptions = [.withYear, .withMonth, .withDay, .withTime]
-        // Colons are legal in HFS+ filenames but display as "/" in Finder — swap them out so the
-        // name reads as a timestamp rather than as a path.
-        let when = stamp.string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let name = "Manifold-NDI-\(tag)-\(when).wav"
-        let url = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Desktop").appendingPathComponent(name)
-
-        var file = Self.wavHeader(dataBytes: bytes.count, sampleRate: rate, channels: channels)
-        file.append(contentsOf: bytes)
-        do {
-            try Data(file).write(to: url)
-            let frames = bytes.count / (channels * 4)
-            NSLog("[NDI-AUDIO] WAV WRITTEN → %@\n"
-                + "            %d frames · %.3f s · %.0f Hz · %dch · 32-bit signed int · %.1f MB\n"
-                + "            These are the EXACT bytes handed to LiveAudioSink, copied from the "
-                + "CMSampleBuffer's own block buffer at the enqueue point.",
-                  url.path, frames, Double(frames) / rate, rate, channels,
-                  Double(file.count) / 1_048_576)
-        } catch {
-            NSLog("[NDI-AUDIO] WAV write FAILED at %@ — %@", url.path, error.localizedDescription)
-        }
-    }
-
-    /// A 44-byte canonical PCM WAV header. Little-endian throughout, format tag 1 (PCM integer),
-    /// 32 bits per sample — matching the ASBD the buffers actually carry
-    /// (`kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked`, `mBitsPerChannel = 32`), so
-    /// the file is a faithful container for the bytes rather than a conversion of them.
-    private static func wavHeader(dataBytes: Int, sampleRate: Double, channels: Int) -> [UInt8] {
-        var h = [UInt8]()
-        func u32(_ v: UInt32) { h.append(contentsOf: [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF),
-                                                      UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)]) }
-        func u16(_ v: UInt16) { h.append(contentsOf: [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)]) }
-        func ascii(_ s: String) { h.append(contentsOf: Array(s.utf8)) }
-
-        let blockAlign = UInt16(channels * 4)
-        ascii("RIFF"); u32(UInt32(36 + dataBytes)); ascii("WAVE")
-        ascii("fmt "); u32(16)
-        u16(1)                                  // PCM integer
-        u16(UInt16(channels))
-        u32(UInt32(sampleRate))
-        u32(UInt32(sampleRate) * UInt32(blockAlign))   // byte rate
-        u16(blockAlign)
-        u16(32)                                 // bits per sample
-        ascii("data"); u32(UInt32(dataBytes))
-        return h
-    }
-#endif
 
     // MARK: - The audio PTS axis: SAMPLE-COUNTED, not read off the wall clock per buffer
 
@@ -2152,9 +1657,8 @@ final class NDIService: ObservableObject {
     /// Latched by `noteRendererPush` so the 1 Hz line has a value even on a pull that produced no
     /// buffer — stale is informative, absent is not.
     private var rendererLastNewestPTS = Double.nan
-    /// Set by `cycleDesktopAudioLead` so every rung gets a reading IMMEDIATELY rather than up to a
-    /// second later — the ladder is stepped by hand and a missing first line is what made the last
-    /// run unreadable.
+    /// Forces the next renderer line out at once. It was set by the Debug menu's lead ladder, removed
+    /// in batch A; nothing sets it now. Left for batch B, which owns this line.
     private var rendererForceReport = false
 
     /// Per-push bookkeeping. CHEAP and unconditional — one property read and two increments.
@@ -2419,19 +1923,11 @@ final class NDIService: ObservableObject {
 
                         let rate = Double(audio.sampleRate)
                         let ch = Int(audio.channelCount)
-                        let src = toneOrRealSamples(audio)
-                        // One closure, used by both shapes, so the ONLY difference between them is
-                        // how the samples are packaged — same construction, same capture, same dump,
-                        // same sink.
+                        let src = audio.samples
                         let push: (Int64, Int, UnsafePointer<Int32>) -> Void = { ticks, n, data in
                             guard let sb = self.makeAudioSampleBuffer(data, frames: n, channels: ch,
                                                                       sampleRate: rate,
                                                                       ptsTicks: ticks) else { return }
-                            #if DEBUG
-                            // AT THE ENQUEUE POINT, on the finished buffer — the same object, the
-                            // same bytes, the same instant as the renderer receives them.
-                            self.captureEnqueuedAudio(sb, sampleRate: rate, channels: ch)
-                            #endif
                             self.dumpSampleBuffer(sb, expectedFrames: n, channels: ch,
                                                   sampleRate: rate,
                                                   cumulativeFrames: ticks - (self.audioAnchorTicks ?? 0))
@@ -2439,23 +1935,7 @@ final class NDIService: ObservableObject {
                             sink.enqueue(sb)
                         }
 
-                        #if DEBUG
-                        toneLock.lock(); let grouped = groupedMode; toneLock.unlock()
-                        if grouped != groupedModeOnPump {
-                            // Mode changed: the partial group describes the OTHER shape. Dropped HERE,
-                            // on the thread that owns the accumulator, never from main.
-                            groupedModeOnPump = grouped
-                            groupHeldFrames = 0
-                        }
-                        if grouped {
-                            regroup(src, frames: Int(audio.frameCount), channels: ch,
-                                    startTicks: ptsTicks, emit: push)
-                        } else {
-                            push(ptsTicks, Int(audio.frameCount), src)
-                        }
-                        #else
                         push(ptsTicks, Int(audio.frameCount), src)
-                        #endif
                     } else if let tap = audioTap {
                         tap.pushInterleavedInt32(audio.samples,
                                                  frameCount: Int(audio.frameCount),

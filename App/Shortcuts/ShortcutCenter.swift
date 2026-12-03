@@ -27,24 +27,25 @@ struct DeckShortcut {
 
 /// ── THE ONE PLACE THE DEBUG HOOKS ARE SWITCHED ON ────────────────────────────────────────────────
 ///
-/// ⚠️ PROFILE DEFINES `DEBUG`, AND EVERY BUILD CUT TO DATE HAS BEEN PROFILE (CLAUDE.md). So the `.profile` tier below
-/// is ON IN EVERY TESTER BUILD, exactly as the hidden ⌃⌥ buttons it replaces were. Before a public release this
-/// predicate must be switched to a flag that only a developer build carries — that is a release-gate item in
-/// docs/BUGS.md, not a change made here. The `.configDebug` tier is the real Debug-only gate
-/// (`MANIFOLD_CONFIG_DEBUG`, carried by the Debug configuration alone): the LiveClock setpoint mutators. Do not
-/// "simplify" it to `#if DEBUG`; that would put them in front of testers (docs/BUGS.md).
+/// Profile defines `DEBUG` and is the configuration that ships (the one-build model, docs/TEST_HOOK_AUDIT.md), so
+/// `#if DEBUG` alone hides nothing from a user. Every ⌃⌥ debug key therefore also needs the developer opt-in,
+/// `DebugMenuGate.isEnabled` (`manifold.debugMenu`, or `MANIFOLD_DEBUG_MENU=1`, or the launch argument
+/// `-manifold.debugMenu YES`), latched once per launch like the Debug menu it shares. Without it no debug chord
+/// answers and none is listed in Keyboard Shortcuts. The `.configDebug` tier (`MANIFOLD_CONFIG_DEBUG`, carried by the
+/// Debug configuration alone: the LiveClock setpoint mutators) needs both. Do not "simplify" it to `#if DEBUG`; that
+/// would put them in front of testers (docs/BUGS.md).
 enum ShortcutDebugGate {
     static func isEnabled(_ tier: DebugTier) -> Bool {
         switch tier {
         case .profile:
             #if DEBUG
-            return true
+            return DebugMenuGate.isEnabled
             #else
             return false
             #endif
         case .configDebug:
             #if MANIFOLD_CONFIG_DEBUG
-            return true
+            return DebugMenuGate.isEnabled
             #else
             return false
             #endif
