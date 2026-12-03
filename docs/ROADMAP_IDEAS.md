@@ -547,3 +547,22 @@ What: today the comment is one line, truncated, with the full text in the hover 
 Version: 0.9.6
 
 What: give the controls the release soak drives stable accessibility identifiers (`.accessibilityIdentifier`, never shown, never translated), and have `scripts/decklink-loopback/rc-soak-ax.swift` find them by identifier, not by tooltip or title. Today the helper finds the Markers scope gear by its exact tooltip (`gearHelps`) and Regenerate Thumbnails by its title. 82e39bc added "text size" to the gear's tooltip, so the 0.9.5 final soak (2026-11-21) never found the gear: all 30 Regenerates went unpressed and the night failed on markers only (`Manifold-BUILD.md`, final-soak markers follow-up). This is the second break from tooltip text after the colours → colors change (4067abb). In scope: the Markers gear, Regenerate Thumbnails, and the other gear items the helper may press (Open Markers Editor, text size). Worth considering: the menu items `rc-soak.py` clicks by title (File ▸ Start/Stop DeckLink Output, File ▸ Close All, Mark ▸ Add Marker), and the window `linkpace-ax place` finds by title. Keep the tooltip match as a fallback for older binaries. A unit or UI test should pin the identifiers so a copy edit cannot break the soak again.
+
+## Route B: H.264 and HEVC in MXF, decoded by VideoToolbox
+Version: next after 0.9.6 (Robbie, 2026-12-03)
+
+What: play H.264 and HEVC essence in MXF (XAVC, AVC-Intra, AS-11). libav already demuxes these files; its build has no H.264 or HEVC decoder (`scripts/build_ffmpeg.sh`, `--disable-everything`), so today they reach `LibavError.noDecoder` and show the 0.9.6 banner "This file uses H.264 in MXF, which Manifold doesn't play yet." (or H.265). Route B hands their packets to a `VTDecompressionSession`, the way the MXF route already does for ProRes (`ProResVideoToolboxDecoder`) and DNxHR 4:4:4 (`DNxHRVideoToolboxDecoder`). No FFmpeg rebuild and no new libav decoder, so the LGPL posture and the dylib set are unchanged.
+
+Probe findings (`vt422probe`, one built-in IDR per format, kept outside the repo in `~/Code/_scratch/manifold-vt422probe`; M4 Max, macOS 26.7.1, 2026-12-02):
+- H.264 High 4:2:2 10-bit: hardware decode yes (`p422`). **Software decode none**: forced to software, the session creates, `UsingHardwareAcceleratedVideoDecoder` answers −12900 (software), and the frame fails with −8969 in the decode callback while the decode call itself returns 0. So H.264 4:2:2 is hardware only.
+- HEVC Main 4:2:2 10-bit: hardware decode yes (`p422`), and also in software (`x422`).
+- Matches the 2026-10-10 audit (`COLOR_MANAGEMENT_FINDINGS.md` §6.10). Other chips are not measured and must not be inferred from the M4 Max: run the probe on each Mac in question and add its row to the probe's README.
+
+Must:
+- Decode at the source's own chroma, requesting `x420` / `x422` / `x444` (native chroma rule, `CLAUDE.md`; native hardware output is packed `p422`, which Metal cannot sample).
+- An H.264 4:2:2 MXF on a Mac without the hardware refuses with a banner, using the live decoder's rule for −8969 (`LiveDecodeFailure`: a data error, so it is not refused on the code alone).
+- Scrub and playback take the format from the same resolver, so their frames stay byte-identical.
+
+The banner wording rule (0.9.6, `CodecSupport/UnsupportedCodec.swift`): name the codec as a person knows it ("H.264", "H.265", "JPEG 2000"); name the container too when Manifold plays that codec in another one ("H.264 in MXF": AVFoundation plays it in .mov and MP4); say "yet" only for what the roadmap plans (JPEG 2000; H.264/H.265 in MXF until this ships). When Route B ships, H.264 and HEVC MXFs stop reaching this banner. A file this Mac can't decode (H.264 4:2:2 without the hardware) gets a banner that says this Mac can't decode it, not "yet".
+
+Size guess: Medium

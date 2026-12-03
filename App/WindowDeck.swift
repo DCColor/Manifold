@@ -1256,6 +1256,9 @@ final class DeckRegistry {
             .store(in: &cancellables)
         // A paused window's display link has stopped, and the one-shot wipe runs on its next tick.
         engine.onClearPicture = { [weak renderer] in renderer?.clearToBlack(); renderer?.wakeDisplayLink() }
+        // A failed open only (2026-12-03): a running SDI/HDMI output sends black, not the previous file under the error. This
+        // window's renderer only; another window feeding the output is untouched.
+        engine.onDropOutputFrames = { [weak renderer] in renderer?.dropDeckLinkFrames() }
         engine.onStillScopeFrame = { [weak renderer] in renderer?.setStillScopeFrame($0) }
         // The renderer's queue paces this engine's file decode (0.9.1, docs/BUGS.md, the 120 fps freeze): a full queue parks
         // the pump, and each frame the queue gives up resumes it. Weak to the renderer for the same reason as above.

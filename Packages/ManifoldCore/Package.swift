@@ -36,6 +36,8 @@ let package = Package(
         // ManifoldCore uses it (the file chroma resolver, §6.10 Stage 3b S2); a product so the tests
         // and anything else can name it.
         .library(name: "FileChroma", targets: ["FileChroma"]),
+        // ManifoldCore uses it (the no-decoder banner, docs/J2K_IMF_DCP_AUDIT.md Stage 0); a product so the tests can name it.
+        .library(name: "CodecSupport", targets: ["CodecSupport"]),
         // ManifoldCore uses it (a file's scan and field order, interlaced I1); a product so the tests can name it.
         .library(name: "FileScan", targets: ["FileScan"]),
         // Linked by the APP target directly (project.yml), for App/SRT's audio decoder.
@@ -305,6 +307,23 @@ let package = Package(
             name: "FileChromaTests",
             dependencies: ["FileChroma", "ColorimetryModel", "SPSColor"],
             path: "Tests/FileChromaTests",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
+        // The no-decoder banner's wording (docs/J2K_IMF_DCP_AUDIT.md Stage 0). A leaf target for the same linking reason
+        // as FileChroma: ManifoldCore does the libav read and calls in here.
+        .target(
+            name: "CodecSupport",
+            path: "Sources/CodecSupport",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
+        .testTarget(
+            name: "CodecSupportTests",
+            dependencies: ["CodecSupport"],
+            path: "Tests/CodecSupportTests",
             swiftSettings: [
                 .swiftLanguageMode(.v5)
             ]
@@ -891,7 +910,7 @@ let package = Package(
         .target(
             name: "ManifoldCore",
             dependencies: ["CFFmpeg", "ScopeCompute", "AudioResample", "LiveAudioResample", "CardClock", "SyncCalibration",
-                           "FileAudioLookahead", "StartupRealign", "FileChroma", "ColorimetryModel",
+                           "FileAudioLookahead", "StartupRealign", "FileChroma", "ColorimetryModel", "CodecSupport",
                            "ContainerRepair", "FrameGrid", "AudioOutputLayout", "FileScan", "PictureGeometry",
                            "AudioFileInfo", "StillImageInfo", "SMPTETimecode", "FrameGrab",
                            // The start-timecode precedence and its user-data / XMP readers (CHAPTER_MARKERS_PLAN §13).

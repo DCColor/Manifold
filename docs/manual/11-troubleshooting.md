@@ -27,6 +27,10 @@ screen. It includes the picture, so share it only with people allowed to see the
 |---|---|
 | A professional format won't open (AVC-Intra, XAVC, IMX, DVCPRO HD, ProRes RAW) | Install Apple's Pro Video Formats: **Settings ▸ Sources ▸ Download Pro Video Formats…**, then open Manifold again. |
 | A DPX image won't open | DPX isn't supported. |
+| "This file uses JPEG 2000, which Manifold doesn't play yet." | JPEG 2000 isn't supported yet, including DCPs and IMF packages. Use a ProRes or DNxHR version of the file. |
+| "This file uses H.264 in MXF, which Manifold doesn't play yet." (or H.265) | H.264 and H.265 in an MXF file, such as XAVC, AVC-Intra or AS-11, aren't supported yet. Use a .mov or MP4 version of the file. |
+| "Manifold couldn't open this file." | The message says why and what to try when Manifold can tell, for example a drive that isn't connected or a file that's still being copied. If it can't tell, choose **Help ▸ Export Diagnostics…** and send that file to support. |
+| "This file uses (a format), which Manifold doesn't play." | The file's video is in a format Manifold can't decode. In an MXF file, Manifold plays ProRes, DNxHD and DNxHR. Use a version in one of those, or in a .mov or MP4. |
 | An orange line in the Inspector, or an orange message about color resolution or 8-bit color | This Mac can't show that file perfectly. The message says what's affected. |
 | "This file's audio track couldn't be read — playing video only." | The picture plays without sound. Send a diagnostics report with the file name included. |
 | A Dolby Vision message | Some Dolby Vision files have no picture Manifold can show correctly. |

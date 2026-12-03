@@ -33,7 +33,11 @@ import ColorimetryModel   // ContainerColorPolicy — the container drives the p
 /// consumers), the entry shape is just richer.
 public final class LibavFrameSource: @unchecked Sendable {
 
-    public enum LibavError: Error { case open, noVideoStream, noDecoder, decoderOpen }
+    /// `noDecoder` names the codec (libav's short name and its descriptor's long name, which exist for every codec even
+    /// when this build has no decoder for it), for the window's error (`UnsupportedCodec`, J2K audit Stage 0). `open`
+    /// carries libav's return code (`avformat_open_input` / `avformat_find_stream_info`), which the window's other error
+    /// turns into plain words (`OpenFailure`).
+    public enum LibavError: Error { case open(code: Int32), noVideoStream, noDecoder(name: String, longName: String?), decoderOpen }
 
     /// Color/format facts read from the stream — the engine uses `declaredRange` to
     /// set its range flag. `hasAudio` reports whether an audio decode path would be
@@ -257,7 +261,8 @@ public final class LibavFrameSource: @unchecked Sendable {
     /// engine so it can set its range flag before playback. Throws on failure.
     public func open() throws -> StreamInfo {
         var ctx: UnsafeMutablePointer<AVFormatContext>? = nil
-        guard avformat_open_input(&ctx, url.path, nil, nil) == 0, ctx != nil else { throw LibavError.open }
+        let openCode = avformat_open_input(&ctx, url.path, nil, nil)
+        guard openCode == 0, ctx != nil else { throw LibavError.open(code: openCode) }
         // What the CONTAINER states, read before the stream-info probe lets a decoder fill it in.
         let containerRange: AVColorRange = {
             for i in 0..<Int(ctx!.pointee.nb_streams) {
@@ -267,7 +272,8 @@ public final class LibavFrameSource: @unchecked Sendable {
             }
             return AVCOL_RANGE_UNSPECIFIED
         }()
-        guard avformat_find_stream_info(ctx, nil) >= 0 else { avformat_close_input(&ctx); throw LibavError.open }
+        let infoCode = avformat_find_stream_info(ctx, nil)
+        guard infoCode >= 0 else { avformat_close_input(&ctx); throw LibavError.open(code: infoCode) }
 
         var vIdx: Int32 = -1
         var hasAudio = false
@@ -286,8 +292,12 @@ public final class LibavFrameSource: @unchecked Sendable {
 
         containerColor = LibavPixelConversion.ContainerColor(par)
         let cid = par.pointee.codec_id
-        guard let codec = avcodec_find_decoder(cid) else { avformat_close_input(&ctx); throw LibavError.noDecoder }
-        guard let cctx = avcodec_alloc_context3(codec) else { avformat_close_input(&ctx); throw LibavError.noDecoder }
+        guard let codec = avcodec_find_decoder(cid) else {
+            avformat_close_input(&ctx)
+            throw LibavError.noDecoder(name: String(cString: avcodec_get_name(cid)),
+                                       longName: avcodec_descriptor_get(cid)?.pointee.long_name.map { String(cString: $0) })
+        }
+        guard let cctx = avcodec_alloc_context3(codec) else { avformat_close_input(&ctx); throw LibavError.decoderOpen }
         avcodec_parameters_to_context(cctx, par)
         // Multithreaded decode: HQX frame/slice-threads give ~11×, so the 4K 10-bit decode
         // cost stops contending with the render pipeline (locks 23.976fps). BUT thread_count=0

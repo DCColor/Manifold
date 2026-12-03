@@ -6201,6 +6201,19 @@ The original report:
 
 ---
 
+## ☐ CHECK 2026-12-03 — UNCHECKED — does a failure in the AVFoundation (.mov) path after the load starts leave the previous file on screen?
+
+A file read through libav that commits and then fails to open (MXF, or a `.mov` on the container route) is handled since
+0.9.6: `FrameEngine.showFailedOpen` blanks the picture, timeline, colour tags, geometry, scopes and Inspector, sends a
+running SDI/HDMI output to black (`dropDeckLinkFrames`), and the window shows a standing error (`UnsupportedCodec` or
+`OpenFailure`). The AVFoundation path has no equivalent, and nobody has checked whether it needs one: phase 1 vets the
+asset and its video track, but whether a failure after the commit (the `AVAssetReader` not starting in `beginReading`, a
+track that loads in phase 1 and fails to read) leaves the previous file's picture, duration, tags or Inspector rows on
+screen, or shows nothing at all, is UNKNOWN. A refusal in phase 1 is not this case: it keeps the previous file on screen by
+design (`rejectLoad`), because that file is still the loaded one.
+
+**Status:** UNCHECKED. To check: a `.mov` that passes phase 1 and fails to read (a truncated copy whose `moov` is intact).
+
 ## ☐ CHECK 2026-10-11 — UNEXPLAINED, ≤ 1 CODE — a DNxHR 444 `.mov`'s export differs from the plug-in's own decode by up to 1.07 codes of chroma
 
 **Status:** OPEN check. Found measuring the fix above (§6.10, *DNxHR 444 `.mov` … results*, 1e/1f).

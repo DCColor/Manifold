@@ -33,6 +33,12 @@ Formats**. To check whether you have them, choose **Manifold ▸ Settings…** a
 installed, click **Download Pro Video Formats…**, install them and open Manifold again. MXF and DNxHR files don't
 need them.
 
+In an MXF file, Manifold plays ProRes, DNxHD and DNxHR video. JPEG 2000 isn't supported yet, so DCPs and IMF packages
+don't play. H.264 and H.265 in an MXF file (XAVC, AVC-Intra or AS-11 files, for example) aren't supported yet either;
+the same video in a .mov or MP4 file plays. If a file's video uses a format Manifold can't play, the window says so and
+names the format, for example "This file uses JPEG 2000, which Manifold doesn't play yet." The message stays until you
+close it or open another file.
+
 ### Still images and audio files
 
 **A still image** shows without a scrubber: the controls read "Still image" with its size and whether it's SDR or

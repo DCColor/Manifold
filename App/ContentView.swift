@@ -835,6 +835,10 @@ struct ContentView: View {
             fileWatch.rebaseline()
             // A newly read file earns its own Dolby Vision banner, even after the last one was closed.
             dolbyVisionBannerClosed = false
+            // A video file that committed and then failed to open publishes nil (`FrameEngine.showFailedOpen`): blank the
+            // previous file's traces, as an audio-only load does. Nothing else sets nil on a video file (a still clears at
+            // its own commit), and the renderer has already invalidated the offscreen, so nothing resamples the old frame.
+            if meta == nil, engine.mediaKind == .video { clearScopes() }
             // Derive the Metal layer colorspace once per source from the
             // inspector's authoritative color tags (not per-frame from buffers).
             if let meta {
@@ -2897,7 +2901,8 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var connectErrorBanner: some View {
-        let transportError = whep.lastError ?? srt.lastError ?? hls.lastError ?? ndi.lastError
+        // Errors stand (D7): a transport's, or a file that can't be opened (`engine.playbackError`, J2K audit Stage 0).
+        let transportError = whep.lastError ?? srt.lastError ?? hls.lastError ?? ndi.lastError ?? engine.playbackError
         if let message = transportError ?? engine.playbackNotice {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -2949,6 +2954,7 @@ struct ContentView: View {
         srt.clearError()
         hls.clearError()
         ndi.clearError()
+        engine.playbackError = nil
         engine.playbackNotice = nil
     }
 

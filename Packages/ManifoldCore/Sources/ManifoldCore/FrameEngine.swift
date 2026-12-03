@@ -11,6 +11,7 @@ import SyncCalibration
 import FileAudioLookahead
 import ColorimetryModel   // SourceChroma — the chain readout's Chroma line (Stage 3b S2)
 import FileChroma
+import CodecSupport    // UnsupportedCodec, OpenFailure — a failed open's error (J2K audit Stage 0)
 import FrameGrid
 import FileScan        // InterlacedChroma — per-field 4:2:0 (I3)
 import PictureGeometry // the file's orientation (docs/BUGS.md, iPhone clips, 2026-10-29)
@@ -152,6 +153,17 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// the UI and not merely logged. Cleared by the UI when dismissed, and on the next load.
     @Published public var playbackNotice: String?
 
+    /// Why THIS file could not be opened at all, or nil — an ERROR, so it STANDS until the user closes it or another file
+    /// is opened (naming decision D7), unlike `playbackNotice`, which hides after 9 s. Today's one producer: a video codec
+    /// with no decoder in this build, JPEG 2000 above all (docs/J2K_IMF_DCP_AUDIT.md Stage 0). Until 0.9.6 that file
+    /// opened to nothing, with only a log line. Cleared by the UI when closed, and on the next load.
+    @Published public var playbackError: String?
+
+    /// This file's libav open failed, for any reason. A seek then returns without retrying it: every retry set
+    /// `playbackError` again, so a closed banner came back on each scrub (2026-12-03), and a file that failed to open is
+    /// not opened by a seek. Cleared at the commit of the next load, so reopening the file tries again and says so again.
+    private var libavOpenFailed = false
+
     /// Why THIS file's picture cannot be trusted, or nil when it can — a STANDING condition, true
     /// for as long as the file is open, shown as a row in the inspector.
     ///
@@ -286,6 +298,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// Wipe this window's picture to black: a commit that leaves the renderer nothing to draw (an audio-only file). Wired
     /// beside `onFlush`.
     public var onClearPicture: (() -> Void)?
+    /// A committed file failed to open (`showFailedOpen`), and ONLY then: the window's renderer drops its staged output
+    /// frames (`MetalVideoRenderer.dropDeckLinkFrames`), so a running SDI/HDMI output sends black instead of the previous
+    /// file under this file's error. An emptied window and a live disconnect do not call it; they keep holding.
+    public var onDropOutputFrames: (() -> Void)?
 
     /// THE SOURCE'S CICP COLOUR CODES, PUBLISHED BEFORE THE FIRST FRAME CAN BE ENQUEUED.
     ///
@@ -2988,6 +3004,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // 1: a refused load must leave the current file's notice alone, since that file is still
         // the one on screen.
         playbackNotice = nil
+        playbackError = nil
+        libavOpenFailed = false
         pictureCaveat = nil
         audioCaveat = nil
         audioFallbackAnnounced = false
@@ -3222,6 +3240,44 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         installTimeObserverIfNeeded()
         print("FrameEngine: loaded audio-only — duration \(self.duration)s, audio tracks: \(self.audioTracks.count)")
         await beginReading(from: 0, resumePlaying: autoplay)
+    }
+
+    /// A file that committed but could not be opened (the libav open failed, for any reason) looks like a first open of
+    /// it in a fresh window: a black picture, no duration or playhead, and none of the previous file's colour tags,
+    /// geometry, scan, range, audio state or Inspector rows (`metadata` nil, so the Inspector shows nothing, and the window
+    /// blanks the scopes on that edge). What the commit already stated about THIS file stays: its name, chroma, timecode.
+    ///
+    /// The picture goes black through `onClearPicture`, i.e. `MetalVideoRenderer.clearToBlack()`, the call a live
+    /// disconnect makes. Nothing on the render, present or pull path changes. `clearToBlack` alone does not touch the
+    /// output's staging ring, which is why an emptied window's running output holds its last frame.
+    ///
+    /// A RUNNING SDI/HDMI OUTPUT GOES TO BLACK here, unlike an emptied window's: `onDropOutputFrames` drops the renderer's staged
+    /// frames (`dropDeckLinkFrames`), and with the offscreen invalidated nothing converts a new one, so the card's fill
+    /// finds no frame and sends black. A convert already in flight when the drop lands would still publish one slot of the
+    /// previous file, which the card would then hold; so the drop runs again 100 ms later, while this failed load is
+    /// still the current one. Nothing else on the output path changes.
+    private func showFailedOpen() {
+        onClearPicture?()
+        onDropOutputFrames?()
+        let generation = loadGeneration
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard let self, self.loadGeneration == generation, self.libavOpenFailed, self.libavSource == nil else { return }
+            self.onDropOutputFrames?()
+        }
+        metadata = nil
+        duration = 0
+        currentTime = 0
+        parkTransport(at: .zero)        // the playhead reads the synchronizer, not only `currentTime`
+        sampleGrid = nil
+        displaySize = nil
+        onSourceColorTags?(nil, nil, nil, nil)
+        onSourceColorNote?(nil)
+        onSourceGeometry?(0, 0, .undeclared, .undeclared, .identity)
+        onSourceScan?(.notRead)
+        sourceRange = .untagged
+        updateEffectiveRange()
+        audioPresence = .unknown
     }
 
     /// Everything a file with nothing for the renderer has to end and state as "none", so the previous file's colour,
@@ -3750,6 +3806,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// all work through the existing transport.
     private func beginLibavReading(from time: Double, resumePlaying: Bool) async {
         guard let url = currentURL, let videoRenderer else { return }
+        // This file failed to open: nothing to read, and no retry (`libavOpenFailed`). The failed open already
+        // tore down the previous source, so there is nothing to stop here either.
+        if libavSource == nil, libavOpenFailed { return }
 
         let token = sessionToken.next()
         setTransportRate(0)
@@ -3894,6 +3953,25 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                     + "matrix \(info.matrixName), audio=\(info.hasAudio)")
             } catch {
                 print("FrameEngine: libav open failed for \(url.lastPathComponent): \(error)")
+                // Say why, ONCE for this load, never a silent black window: a missing decoder names the codec (J2K audit
+                // Stage 0); anything else is "Manifold couldn't open this file." with libav's reason in plain words and a
+                // next step (`OpenFailure`). `libavOpenFailed` stops seeks from retrying, so a closed banner stays closed.
+                libavOpenFailed = true
+                switch error {
+                case LibavFrameSource.LibavError.noDecoder(let name, let longName):
+                    playbackError = UnsupportedCodec.message(
+                        name: name, longName: longName, container: url.pathExtension.lowercased() == "mxf" ? "MXF" : nil)
+                case LibavFrameSource.LibavError.open(let code):
+                    playbackError = OpenFailure.message(OpenFailure.reason(libavCode: code))
+                case LibavFrameSource.LibavError.noVideoStream:
+                    playbackError = OpenFailure.message(.noVideo)
+                case LibavFrameSource.LibavError.decoderOpen:
+                    playbackError = OpenFailure.message(.videoNotPrepared)
+                default:
+                    playbackError = OpenFailure.message(.unknown)
+                }
+                // The previous file must not stay on screen, or on the output, under it.
+                showFailedOpen()
                 return
             }
             // Same consumer wiring as the AVFoundation source: reference renderer +
