@@ -68,7 +68,7 @@ def main(fixture, label, mode="stall", gate=False):
         deny_licence_prompt()
         sh(PROC, "open", str(pid), fixture); time.sleep(3.5)
         sh(AXT, str(pid), "place", title, "ASUS"); time.sleep(1.5)
-        menu(pid, "File", "Start/Stop DeckLink Output"); time.sleep(2.5)
+        menu(pid, "File", "Start DeckLink Output"); time.sleep(2.5)
         if "CARDCLOCK-REF] start" not in open(log, errors="replace").read(): say("output did not start"); return
         t0 = time.monotonic()
         while "[TRANSPORT] play" not in open(log, errors="replace").read():
@@ -99,7 +99,7 @@ def main(fixture, label, mode="stall", gate=False):
             if p.poll() is not None or time.monotonic() - P > 800: break
             time.sleep(0.5)
         time.sleep(2)
-        menu(pid, "File", "Start/Stop DeckLink Output"); time.sleep(2.5)
+        menu(pid, "File", "Stop DeckLink Output"); time.sleep(2.5)
         menu(pid, "File", "Close All"); time.sleep(1.5)
     finally:
         now = default_output()

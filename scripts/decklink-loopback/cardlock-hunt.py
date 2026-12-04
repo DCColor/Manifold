@@ -125,7 +125,7 @@ def launch_once(label, n, gate, steps, deadline, state):
     sh(PROC, "open", str(pid), FIXTURE); time.sleep(3.5)
     sh(AXT, str(pid), "place", TITLE, "ASUS"); time.sleep(1.5)
     if not NO_OUTPUT:
-        menu(pid, "File", "Start/Stop DeckLink Output"); time.sleep(3)
+        menu(pid, "File", "Start DeckLink Output"); time.sleep(3)
         if "CARDCLOCK-REF] start" not in open(log, errors="replace").read():
             say("output did not start"); quit_build(); return "no-output"
     d = Detector(); f = open(log, errors="replace"); buf = ""; grew = time.monotonic(); checked = time.monotonic(); seen = None
@@ -145,7 +145,7 @@ def launch_once(label, n, gate, steps, deadline, state):
             say(f"captured {label}-{state['fz']}: window_frozen {rec['window_frozen']}, last new picture {rec['seconds_since_play']} s after Play")
             state["plays"] += d.plays; state["ran"] += d.ran; quit_build(); return "detected-audio" if kind == "audio" else "detected"
         if d.done or time.time() >= deadline or os.path.exists(f"{OUT}/STOP"):
-            if not NO_OUTPUT: menu(pid, "File", "Start/Stop DeckLink Output"); time.sleep(3)
+            if not NO_OUTPUT: menu(pid, "File", "Stop DeckLink Output"); time.sleep(3)
             menu(pid, "File", "Close All"); time.sleep(1.5)
             state["plays"] += d.plays; state["ran"] += d.ran; quit_build(); say(f"{label} launch {n} ended: Plays {d.plays}, ran {d.ran:.0f} s"); return "ended"
         if time.monotonic() - checked > 15: checked = time.monotonic(); deny_licence_prompt()

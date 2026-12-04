@@ -54,7 +54,7 @@ menu View "Always Show Controls"; nap 1.2
 i=0
 for SECS in "$@"; do
   i=$(( i + 1 )); S=$LABEL-s$i; before=$(grep -c 'CARDCLOCK-REF\] start' $LOG)
-  menu File "Start/Stop DeckLink Output"; nap 3
+  menu File "Start DeckLink Output"; nap 3
   (( $(grep -c 'CARDCLOCK-REF\] start' $LOG) == before + 1 )) || fail "output did not start for $S"
   echo "[DRV] BEGIN $S" >> $LOG
   press Play; nap 1
@@ -73,7 +73,7 @@ for SECS in "$@"; do
   $PROC check $PID || fail "the build exited during $S"
   $AXT $PID press "$T" Pause >/dev/null || echo "[DRV] no Pause button: the file had already ended" >> $LOG   # capture can overrun --seconds
   nap 1.5
-  menu File "Start/Stop DeckLink Output"; nap 2.5
+  menu File "Stop DeckLink Output"; nap 2.5
 done
 menu File "Close All"; nap 1.5
 $PROC quit $PID; wait $PID 2>/dev/null; PID=

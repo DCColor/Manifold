@@ -102,7 +102,7 @@ run)
   place ${WHERE:/move/asus}; nap 1.5
   grep -q 'CGDisplayCopyColorSpace' $LOG && grep 'obtained via' $LOG | tail -1
   menu View "Always Show Controls"; nap 1.2
-  menu File "Start/Stop DeckLink Output"; nap 3
+  menu File "Start DeckLink Output"; nap 3
   echo "[DRV] BEGIN $LABEL" >> $LOG
   press Play; nap 1
   $CAP --device 0 --seconds $SECS --label $LABEL --marks $MARKS > $OUT/$LABEL.cap 2>&1 &
@@ -111,7 +111,7 @@ run)
   wait $CP
   echo "[DRV] END $LABEL" >> $LOG
   press Pause; nap 1.5
-  menu File "Start/Stop DeckLink Output"; nap 2.5
+  menu File "Stop DeckLink Output"; nap 2.5
   menu File "Close All"; nap 1.5
   $PROC quit $PID; wait $PID 2>/dev/null
   $PROC guard || echo "GUARD tripped after the run"

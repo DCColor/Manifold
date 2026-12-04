@@ -49,7 +49,10 @@ def guard():
     r = sh(PROC, "guard")
     if r.returncode: say(f"GUARD TRIPPED, stopping: {r.stderr.strip()}"); sys.exit(2)
 def menu(pid, bar, item):
-    sh("osascript", "-e", f'tell application "System Events" to tell (first process whose unix id is {pid}) to click menu item "{item}" of menu 1 of menu bar item "{bar}" of menu bar 1')
+    """Clicks bar ▸ item by AX. A failed click (no such item, e.g. a renamed title: 0.9.6 split Start/Stop DeckLink Output into
+    Start … and Stop … DeckLink Output) is said here, so a check after it is not left to explain it."""
+    r = sh("osascript", "-e", f'tell application "System Events" to tell (first process whose unix id is {pid}) to click menu item "{item}" of menu 1 of menu bar item "{bar}" of menu bar 1')
+    if r.returncode: say(f"menu click failed: {bar} ▸ {item} ({r.stderr.strip()})")
 DENIED = 0   # licence prompts denied by this process (a click on Deny that osascript reported done); saved per block
 def deny_licence_prompt():
     """An unsigned build's licence prompt, and only that: Deny writes nothing. Anything else on SecurityAgent is left alone."""
@@ -151,7 +154,7 @@ def block(app, fixture, length, mode, dest, label, minutes, markers=0, extra_env
         if want_hz and not (hz and abs(float(hz) - float(want_hz)) <= 0.5):
             say(f"window display is at {hz} Hz, not {want_hz}: block skipped"); quit_build("wrong-refresh"); sys.exit(8)
     # `nooutput` (option C's identity block): DeckLink output is never started, so the window's display link ticks, not the pacer.
-    if output: menu(pid, "File", "Start/Stop DeckLink Output"); time.sleep(2.5)
+    if output: menu(pid, "File", "Start DeckLink Output"); time.sleep(2.5)
     txt = open(log, errors="replace").read()
     if not output:
         if "DeckLink: output start —" in txt: say("output started in a nooutput block"); quit_build("output-on"); sys.exit(4)
@@ -230,7 +233,7 @@ def block(app, fixture, length, mode, dest, label, minutes, markers=0, extra_env
     if regen is not None:   # ended while tracking: keep what was seen
         meta["regens"].append({k2: v for k2, v in regen.items() if k2 not in ("mono", "w0", "offset")} | dict(note="block ended while tracking"))
     time.sleep(3)
-    if output: menu(pid, "File", "Start/Stop DeckLink Output"); time.sleep(2.5)
+    if output: menu(pid, "File", "Stop DeckLink Output"); time.sleep(2.5)
     menu(pid, "File", "Close All"); time.sleep(1.5)
     quit_build("STOP" if os.path.exists(f"{OUT}/STOP") else "done" if d.done else "budget"); say(f"{label}: done")
 

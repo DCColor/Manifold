@@ -94,7 +94,7 @@ def run(fixture, gate, label, steps, budget):
     deny_licence_prompt()
     sh(PROC, "open", str(pid), fixture); t0 = time.monotonic(); time.sleep(3.5)
     sh(AXT, str(pid), "place", title, "ASUS"); time.sleep(1.5)
-    menu(pid, "File", "Start/Stop DeckLink Output"); time.sleep(2.5)
+    menu(pid, "File", "Start DeckLink Output"); time.sleep(2.5)
     if "CARDCLOCK-REF] start" not in open(log, errors="replace").read(): say("output did not start"); quit_build(); sys.exit(4)
     if os.environ.get("W1C_MODE") and f"restored manual output mode {os.environ['W1C_MODE']}" not in open(log, errors="replace").read():
         say(f"the output mode {os.environ['W1C_MODE']} was not applied"); quit_build(); sys.exit(4)
@@ -149,7 +149,7 @@ def run(fixture, gate, label, steps, budget):
     if MID and mid["cap"]: mid_close("end")
     time.sleep(3)
     if cap: cap.send_signal(signal.SIGINT); cap.wait()
-    menu(pid, "File", "Start/Stop DeckLink Output"); time.sleep(2.5)
+    menu(pid, "File", "Stop DeckLink Output"); time.sleep(2.5)
     menu(pid, "File", "Close All"); time.sleep(1.5)
     quit_build(); say(f"{label}: done")
 

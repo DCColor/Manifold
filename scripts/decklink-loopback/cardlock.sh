@@ -40,7 +40,7 @@ PID=$!; nap 7
 $PROC check $PID || fail "the build did not come up"
 menu() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $PID) to click menu item \"$2\" of menu 1 of menu bar item \"$1\" of menu bar 1" >/dev/null; }
 press() { $AXT $PID press "$T" "$1" >/dev/null || fail "no $1 button in $T"; }
-toggle() { echo "[DRV] OUTPUT $1 host $(perl -MTime::HiRes -e 'printf "%.3f", Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC())')" >> $LOG; menu File "Start/Stop DeckLink Output"; }
+toggle() { echo "[DRV] OUTPUT $1 host $(perl -MTime::HiRes -e 'printf "%.3f", Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC())')" >> $LOG; if [[ $1 == on ]]; then menu File "Start DeckLink Output"; else menu File "Stop DeckLink Output"; fi; }
 if [[ $MODE == live ]]; then nap 5
 else
   $PROC open $PID $F; nap 3.5
