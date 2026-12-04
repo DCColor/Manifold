@@ -176,6 +176,12 @@ About 70 other keys hold UI preferences only. AppKit adds `NSWindow Frame …` k
   v<version>/<fingerprint>/<frame>.jpg`: a small JPEG (108 px high) of each marker's frame, i.e. pictures from the
   user's media. A cache: removed with its marker, the folder with a file's last marker; older versions' folders are
   purged at launch; macOS may purge it. Not written while "Remember markers between sessions" is off. Never logged.
+- **Audio stats (2026-12-04, docs/AUDIO_STATS_PLAN.md §7):** `~/Library/Caches/com.graviton.manifold/AudioStats/
+  v<version>/<fingerprint>.json`, keyed by the same `FileFingerprint` as markers. Holds numbers only: each channel's peak,
+  mean square and sample count, the codec identifier, the reader used and the scan's date. No file name, path or
+  bookmark. Written only for a scan the user started and that finished; older versions' folders are purged at launch;
+  macOS may purge it. Independent of the marker settings (decided 2026-12-04). The scan's log line carries counts,
+  route, seconds and outcome, never a name, path or fingerprint.
 - **`~/Library/Caches/com.graviton.manifold/Cache.db` (+ `-wal`, `-shm`, `fsCachedData`)** was the
   `URLSession.shared` disk cache.
   - At the audit it held:

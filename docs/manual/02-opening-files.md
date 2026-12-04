@@ -70,6 +70,35 @@ Click **Inspector** in the controls, or press **⌘I** (**View ▸ Show/Hide Ins
 Values the file doesn't actually state are shown in gray italics. An orange line means the file can't be shown
 perfectly on this Mac, and says why.
 
+### Measure a file's audio
+
+The Inspector can measure every channel of every audio track in a file. Click **Scan Audio** in the Inspector's
+**Audio** section. The scan runs in the background, so you can keep working while it reads the file. A bar shows how
+far it has got, and **Cancel** stops it.
+
+When the scan finishes, each track's channels appear under it, each with three readings:
+
+- **Present** or **Silent**. A channel is silent when its peak is below −90 dBFS, that is, when no sample anywhere
+  in the file reaches −90 dBFS. One click in an otherwise empty channel is enough to make it Present.
+- **Peak**: the largest single sample in the channel, in dBFS. 0 is full scale. −∞ means every sample is zero. A
+  reading with a + is over full scale, which only floating-point audio can hold.
+- **RMS**: the average level of the whole channel (its root mean square), in dBFS. A full-scale sine wave reads −3.0,
+  not 0. RMS is a level, not loudness (LUFS).
+
+A silent channel still shows its peak, in gray, so digital silence (−∞) and very low noise can be told apart.
+
+The scan always covers the whole file, whatever In and Out points are set. Channels are named from the file's channel
+layout (L, R, C, LFE and so on); when the file doesn't name them, they are numbered (an MXF usually doesn't name them).
+If a track uses an audio format Manifold can't decode, that track reads "Can't measure" and the others are measured.
+
+Manifold remembers the results for each file, even after it is renamed or moved, so opening the file again shows them
+with no new scan. Click **Scan Again** to measure it afresh. Audio stats are for files only, not live streams.
+
+**Flip's Audio Stats decide silence differently.** Flip calls a channel silent when its average (RMS) is −90 dB or
+lower; Manifold, when its peak is below −90 dBFS. A channel that is empty except for a short click can read Silent in
+Flip and Present in Manifold. Flip also measures a 16-bit copy of the audio, so readings below about −85 dBFS can
+differ slightly between the two.
+
 ### Choose the audio track you hear
 
 When a file has more than one audio track, click **Audio track** in the controls and choose one. You can also click

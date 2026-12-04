@@ -566,3 +566,16 @@ Must:
 The banner wording rule (0.9.6, `CodecSupport/UnsupportedCodec.swift`): name the codec as a person knows it ("H.264", "H.265", "JPEG 2000"); name the container too when Manifold plays that codec in another one ("H.264 in MXF": AVFoundation plays it in .mov and MP4); say "yet" only for what the roadmap plans (JPEG 2000; H.264/H.265 in MXF until this ships). When Route B ships, H.264 and HEVC MXFs stop reaching this banner. A file this Mac can't decode (H.264 4:2:2 without the hardware) gets a banner that says this Mac can't decode it, not "yet".
 
 Size guess: Medium
+
+## Audio stats: loudness, thresholds and report export
+Status: idea (2026-12-04)
+Version: 1.1
+
+What: what the 0.9.7 audio stats (docs/AUDIO_STATS_PLAN.md: per-channel Present/Silent, sample peak, RMS) left out on purpose:
+- loudness: integrated LUFS (ITU-R BS.1770 / EBU R128), true peak (dBTP, oversampled), loudness range (LRA);
+- threshold coloring: values over a delivery spec's limits (e.g. peak above −1 dBFS, or a channel silent that should not be);
+- report export: the stats of a file as CSV or PDF.
+
+Next: plan after 0.9.7 ships. True peak needs an oversampling filter, and LUFS a K-weighting filter and gating; both are to be
+verified against FFmpeg's `ebur128` as 0.9.7's numbers were against `astats`. No new dependency.
+Size guess: ?
