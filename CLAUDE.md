@@ -2,6 +2,25 @@
 
 Native macOS Swift/SwiftUI app. arm64 only. Product slug: `manifold`.
 
+## Working rules
+
+- **Never commit, amend, rebase or push.** Give Robbie a commit block and he runs it. A commit block targets `main`,
+  uses a conventional commit, has a single-line `-m` plus a second `-m`, carries no AI trailers, and ends with
+  `git status` and `git push`:
+
+  ```
+  git add <paths>
+  git commit -m "type(scope): summary" -m "What changed and why."
+  git status
+  git push
+  ```
+
+- **Never install, upgrade or uninstall anything system-wide.**
+- **Never launch `/Applications/Manifold.app`.** Guarded test builds only (`scripts/manifold-proc.sh guard` before and
+  after), quit by PID, tell Robbie before any launch, and no synthetic keystrokes. Details: § Test environment.
+- **Never echo Cloudflare URLs, stream keys, passphrases or license keys.**
+- **American English everywhere.**
+
 ## Build, signing, and release
 
 Procedure is NOT documented in this repo. It lives in the Graviton-Releases repo
