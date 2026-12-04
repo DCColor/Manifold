@@ -2326,6 +2326,33 @@ A 59.94 Play that starts within ~0.1 ms of the card pull's would-repeat edge can
 it comes back if edge-start holds at 59.94 are seen outside the rehearsal (`CARD_PULL_MARGIN.md` §21.6–§21.7; `ROADMAP_IDEAS.md`,
 *Card pull: sticky would-repeat band*).
 
+## ☐ LOW (0.9.7/1.0): an audio-only file on SDI can repeat one virtual frame mid-Play at the half-frame edge (Robbie, 2026-12-04)
+
+**What happens.** An audio-only file has no video pts, so `noteDeckLinkVirtualPull` (`App/MetalVideoRenderer.swift:5667-5705`) gives each
+card slot a pts on a virtual timeline: the last pts plus one frame while that stays within f/2 of the clock at the slot, otherwise the grid
+rounded down (`:5693-5696`). A Play whose pts−clock settles near +f/2 sits on that decision. A small move in the slot-time estimate (likely
+the minimum of the last 64 slots aging out; not verified) can tip one pull over, and the frame repeats once. Nothing keeps an audio-only
+Play off the edge: the pacer's phase loop is inactive without a video source rate.
+- **Seen once:** the 0.9.6 soak, `rc96-ao48-sdi-2`, 7.683 s into a Play, pts−clock +7.97 → −8.48 ms (`Manifold-BUILD.md`, the 0.9.6
+  result). Card holds 0; SDI sound slipped as designed (latch, 0 missing samples). Shipped as a recorded exception (Robbie, 2026-12-04).
+- **Rate:** 1 mid-Play crossing in 10 ao48 blocks (about 630 Plays) since 0.9.3. 52 of those Plays settled within 0.5 ms of the edge, and 8
+  started on it and flipped in their first 0.1 s (inside the gate's EXCL, uncounted). Path unchanged since `537a351`.
+- **Tools:** `scripts/decklink-loopback/analysis/ao48off.py` (where each Play settles), `ao48flip.py` (every step other than one frame,
+  classed wrap, start or mid-run).
+
+**Fix to make: hysteresis at the half-frame decision.** Once a Play has settled, keep handing last + one frame until the target is
+clearly past the edge (f/2 plus a margin), and re-grid only on a real jump (a seek, wrap or rate change). The same idea as the video path's
+sticky would-repeat band (entry above), which is deferred past 1.0; this one is cheaper because the virtual timeline has no window swap to
+follow. Must keep 0 skips (`CARD_PULL_MARGIN.md` I10). Verify with an ao48-only soak: 0 mid-run crossings, and the start flips gone.
+
+## ☐ LOW (0.9.7/1.0): `rc-soak-report.py` classes a virtual-timeline edge hold as "other" (Robbie, 2026-12-04)
+
+The 0.9.6 night's audio-only hold (entry above) was reported as `other: FAILS · no C+ reference in force`, the same class as an
+unexplained hold. **Add a gate class "virtual-timeline edge":** a hold on `[CADENCE] … (virtual)` lines where pts−clock crosses ±f/2
+(within, say, 0.5 ms of the edge on both sides) in one step, with no transport step within EXCL s. Report it by name, with its time
+after the Play and the offsets, as `ao48flip.py` does. Whether the class is allowed (like the edge-start exception) or still fails the
+gate is a gate decision, not the report's. Re-run the report over `manifold-rc096` afterwards: it should name the one hold and nothing else.
+
 ## ☐ LOW (not for 0.9.5): the first frame after a seek can take ~22 ms to render (`perform`), so the pacer misses one or two ticks at 59.94 (Robbie, 2026-11-20)
 
 **What happens.** The first render after a seek can take ~22 ms in `perform` (`performDisplayTick`'s work outside its present attempts,

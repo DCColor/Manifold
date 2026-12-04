@@ -574,6 +574,65 @@ the pins, but reproducing them takes real time.
           - **`[PULLPHASE]`, both 59.94 blocks:** 126 Plays, 74 next-by-band establishments, 0 within 0.1 ms of the would-repeat edge, 0 held pulls in
             steady state while playing (`CARD_PULL_MARGIN.md` §21.7). All 10 launches ran license startup twice (2 × `[LICENSE] state: LICENSED
             (Standard)`; `BUGS.md`, the launch update alert entry, C).
+      - **0.9.6 release-candidate soak (2026-12-03 22:43 – 2026-12-04 06:04): GATE FAIL and 0.9.5 GATE FAIL, on one hold in an audio-only block.
+        Shipped with that hold as a recorded exception (Robbie, 2026-12-04).** No 0.9.6 rule was set; the night was judged by the 0.9.5 gate
+        above. Candidate: `.build-cc/soak-Profile`, a Profile build of `6b1ba45` plus the version bump (`70be350`, `project.yml` only), bundle
+        0.9.6 (29), ad-hoc linker-signed, sha256 `fdfc95552ce96a98…`. Same matrix, rules and variables as baseline 2. Chain, logs, `RIG.md`,
+        `soak.report`: `~/Code/_scratch/manifold-rc096/`.
+        - **First start (2026-12-03 22:02) ran no block:** every block exited 4, "output did not start". 1802ba1 had split File ▸ Start/Stop
+          DeckLink Output into Start DeckLink Output and Stop DeckLink Output, and `rc-soak.py` clicked the old title. Fixed in the harnesses
+          (no app change, same binary); the night's dry check now looks up every title `rc-soak.py` clicks. Outputs:
+          `failed-night1-20261203-2202/`.
+        - **Night:** all 7 blocks ran, each exit 0 with a clean guard. Wall 7.13 h, 6.53 h playing. 441 Plays, 441 seeks, 147 loop wraps,
+          1,022,626 card pulls while playing, 0 missed slots. 0 freezes, 0 unrecovered, 0 skips, 1 hold. Renderer: 0 stalls, 0 near-misses.
+          Card late 0, dropped 0. B1: 0 in every block. Markers PASS (30 Regenerates, 0 made while playing). 0 update alerts. Each launch
+          ran license startup once (4bc7fff; baseline 2 ran it twice).
+
+          | Block | 0.9.5 gate | Freezes | Holds / skips | Renderer stalls / near-misses | Output starts; silent starts | SDI !! lines | Card late / dropped | B1 | Window late / dropped |
+          |---|---|---|---|---|---|---|---|---|---|
+          | 59.94 + sound, SDI (1) | PASS | 0 | 0 / 0 | 0 / 0 | 1 with sound; 0 | 15 appended edges | 0 / 0 | 0 | 10 / 10 of 201,066 |
+          | 23.976 + sound, Computer (1) | PASS | 0 | 0 / 0 | 0 / 0 | 1 with sound; 0 | none | 0 / 0 | 0 | 9 / 1 of 80,433 |
+          | WAV 48 kHz, SDI (1) | PASS | 0 | 0 / 0 | 0 / 0 | 1 with sound; 0 | 11 appended edges | 0 / 0 | 0 | (no window picture) |
+          | GOP 25p, SDI | PASS | 0 | 0 / 0 | 0 / 0 | 1 with sound; 0 | 3 appended edges | 0 / 0 | 0 | 15 / 24 of 83,906 |
+          | 59.94 + sound, SDI (2) | PASS | 0 | 0 / 0 | 0 / 0 | 1 with sound; 0 | 14 appended edges | 0 / 0 | 0 | 14 / 11 of 201,067 |
+          | 23.976 + sound, Computer (2) | PASS | 0 | 0 / 0 | 0 / 0 | 1 with sound; 0 | none | 0 / 0 | 0 | 16 / 7 of 80,431 |
+          | WAV 48 kHz, SDI (2) | **FAIL** | 0 | **1** / 0 | 0 / 0 | 1 with sound; 0 | 23 appended edges | 0 / 0 | 0 | (no window picture) |
+          | **Total** | **FAIL** | **0** | **1 / 0** | **0 / 0** | 7; **0** | 66 appended edges | 0 / 0 | 0 | 64 / 53 of 646,903 |
+
+        - **The exception: one hold on the audio-only virtual timeline, at its half-frame edge** (`rc96-ao48-sdi-2.log` lines 7321–7322,
+          host 627163.238, slot 6808, `soak.report:135, 145`). The pts 786.098096 was handed to two slots, 7.683 s after a Play that followed a
+          3 s Pause (line 6827), not near a seek, start or loop wrap. The report classes it "other", with no C+ reference in force.
+          - **Cause.** An audio-only file has no video pts. `noteDeckLinkVirtualPull` (`App/MetalVideoRenderer.swift:5667-5705`) hands each
+            slot the last pts plus one frame while that stays within f/2 (8.34 ms at 59.94) of the clock at the slot. Past f/2 it falls back to
+            the grid, rounded down, which repeats the frame (`:5693-5696`). This Play's pts−clock settled at +7.9 to +8.18 ms from its first
+            moving slot, crossed once (+7.97 → −8.48 ms) and stayed at −8.6 ms. The pacer's phase loop, which keeps a video Play off its edge,
+            is inactive for audio-only (`[PACER-PHASE]`: references set 0, rate mismatched: inactive). `[PULLPHASE]` logged only its banner.
+            What tipped it after 7.7 s at the edge is UNKNOWN; a likely candidate is the slot-time estimate (minimum of the last 64 slots)
+            moving when an old minimum ages out.
+          - **Card holds 0.** The report's `[DIAG]` check reads "card holds 0 vs the gate's holds/skips 1". SDI sound slipped as designed:
+            run end, latch #4, 0 missing samples, 0 late; card lock re-anchored once by +16.71 ms (`CARD_PULL_MARGIN.md` I3). Whether the
+            held audio-only picture changes from frame to frame, and so whether the repeat could be seen on SDI, is UNKNOWN.
+          - **Not a regression.** The path is unchanged since `537a351` (0.9.3). Between 0.9.5 (`7b909e3`) and the candidate, nothing under
+            `App/DeckLink/` changed, the `MetalVideoRenderer.swift` diff is the frame-save banner only, and the `FrameEngine.swift` diff is the
+            failed-open path only. Plays that settle at the edge occur on every night, and Plays that start on it and flip within 0.1 s
+            (inside the report's EXCL, uncounted) occur on 0.9.4 and 0.9.5 nights. This is the first crossing mid-run in 10 ao48 blocks,
+            about 630 Plays.
+          - **Every ao48 block** (`scripts/decklink-loopback/analysis/ao48off.py` and `ao48flip.py`; 63 Plays per block, all 1080p59.94):
+
+            | Night | Report holds | Plays at the edge (\|median pts−clock\| > 7.8 ms) | Flips within 0.1 s of a Play | Mid-run crossings |
+            |---|---|---|---|---|
+            | `manifold-rc-soak` (0.9.3) | 0 | 5 | 0 | 0 |
+            | `manifold-rc094-soak` (0.9.4), blocks 1, 2 | 0, 0 | 2, 2 | 1, 3 | 0, 0 |
+            | `manifold-rc095-rehearsal` | 0 | 6 | 0 | 0 |
+            | `manifold-rc095-final`, blocks 1, 2 | 0, 0 | 6, 4 | 1, 0 | 0, 0 |
+            | `manifold-095-baseline2` (0.9.5 shipped), blocks 1, 2 | 0, 0 | 7, 7 | 0, 1 | 0, 0 |
+            | `manifold-rc096` (0.9.6), blocks 1, 2 | 0, **1** | 5, 8 | 0, 2 | 0, **1** |
+            | **Total** | **1** | **52 of 630** | **8** | **1** |
+
+            The other steps the scripts list (about 9 a block, 25 s after a Play) are the loop's wrap at the end of the file, which the report
+            excludes.
+          - **Follow-ups for 0.9.7/1.0 (`BUGS.md`):** hysteresis at the half-frame decision in `noteDeckLinkVirtualPull`, and a
+            "virtual-timeline edge" class in `rc-soak-report.py`.
 - [ ] After the release: commit the `CURRENT_PROJECT_VERSION` bump the script wrote
 
 ---
