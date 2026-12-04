@@ -285,4 +285,37 @@ app.
 
 ## 13. Results
 
-Empty until S0. Measured numbers, tolerances and the real-file comparison go here.
+### S0 (2026-12-04): fixtures and reference
+
+`scripts/audio-stats/generate.sh` wrote S1–S10 (S9 as a `.wav` and an `.mxf`) into
+`~/Code/Manifold/fixtures/audio-stats/` (outside the repo, like every fixture; `README.txt` there has the ffmpeg version
+and every command). `scripts/audio-stats/reference.py` is §9.1: one astats run per track, channels matched by number.
+Reference numbers, peak / RMS dBFS, `/opt/homebrew/bin/ffmpeg` 8.1.1:
+
+| Fixture | Track: channels |
+|---|---|
+| S1 | 1: −12.000 / −15.010 |
+| S2 | 1 −0.100/−3.110 · 2 −6.000/−9.010 · 3 −18.000/−21.010 · 4 −30.000/−33.010 · 5 −60.000/−63.010 · 6 **−88.989**/−92.011 · 7 **−90.979**/−94.009 · 8 −119.389/−122.834 · 9 −∞/−∞ · 10 0.000/−0.000 · 11 −20.000/−71.584 · 12 −6.021/−10.793 · 13 −21.284/−34.155 · 14 −40.000/−43.010 · 15 −12.041/−12.041 · 16 −3.000/−6.010 |
+| S3 | 1: −6.000/−9.010, −12.000/−15.010, −∞/−∞, −24.000/−27.010, −90.979/−94.009, −36.000/−39.010, −6.021/−57.604, −1.000/−4.010 |
+| S4 | 1: −10.000/−13.010, −20.000/−23.010 · 2: −∞/−∞, −30.000/−33.010 · 3: −50.000/−53.010, −∞/−∞ · 4: −90.979/−94.009, −79.999/−83.009 |
+| S5 | 1 (s24): −6.000/−9.010, −18.000/−21.010 · 2 (s16): −23.998/−27.010 · 3 (AAC): −10.237/−15.022, −19.270/−23.026 |
+| S6 | 1 (s16): −90.309/−90.309, −84.288/−84.288, −19.999/−23.010 |
+| S7 | 1 (AAC 5.1): −5.810/−9.030, −11.772/−15.026, −12.253/−21.014, −23.938/−27.028, −∞/−∞, −29.633/−33.029 |
+| S8 | 1 (f32): **+3.000**/−0.010, −6.000/−9.010 |
+| S9 `.wav` | 1: −6.000/−9.010, −12.000/−15.010 |
+| S9 `.mxf` | 1: −6.000/**−12.021**, −12.000/**−18.021** |
+| S10 | 1 (s24): −6.000/−9.010, −12.000/−15.010 · 2 (AC-3): −9.981/−13.014, −19.982/−23.014 · 3 (s32be): −18.000/−21.010 |
+
+Findings:
+
+- **The threshold fixtures land on both sides as intended:** S2 track 6 (−88.989) is Present, track 7 (−90.979) Silent;
+  S6's ±1 LSB channel reads −90.309 (Silent) and ±2 LSB −84.288 (Present), the §2 statements exactly.
+- **An MXF pads its audio to a whole video frame.** S9's MXF decodes as 40 ms (one 25 fps frame): the 20 ms tone plus
+  20 ms of zeros, so its RMS is 3.01 dB below the WAV's. That is the file's content, and both FFmpeg and the vendored
+  libav read it. The scanner must report it, not trim it.
+- **AAC overshoots at the onset.** Peaks read up to 5.7 dB over the tone's level (S7 C: −12.25 against a −18 tone) while
+  RMS stays within 0.03 dB. Peak on lossy audio is the decoder's output, so it is compared decoder to decoder, never
+  with the tone's level.
+- S10's AC-3 and `pcm_s32be` tracks have reference numbers because Homebrew's FFmpeg decodes them. The vendored libav
+  does not, so the test expects "Can't measure" on those two and the numbers on track 1.
+- The Apple-decoder (AVFoundation) tolerance for AAC is measured in S1 from the reader itself, not estimated here.
