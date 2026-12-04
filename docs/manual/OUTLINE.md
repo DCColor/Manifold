@@ -16,7 +16,7 @@ explain (moved to docs/BUGS.md) · 5 Inventory (menus, Settings, player window, 
 
 | Step | What happens | Source |
 |---|---|---|
-| Source | One Markdown file, `docs/guides/manifold-0.9-sync-and-color-guide.md`. A PDF copy, `docs/guides/Manifold-0.9-Sync-and-Color-Guide.pdf`, is also committed (cfe4fd5). How the PDF is made: UNKNOWN (no script in the repo produces it). | `docs/guides/` |
+| Source | One Markdown file, `docs/guides/manifold-0.9-sync-and-color-guide.md`. A PDF copy, `docs/guides/Manifold-0.9-Sync-and-Color-Guide.pdf`, is also committed (cfe4fd5). How the PDF is made: `scripts/pdf/render_guide_pdf.py`, run in a Claude chat sandbox (`scripts/pdf/README.md`; recorded 2026-12-04). | `docs/guides/` |
 | Build | Build phase "Bundle the guides" runs on **every** build: `/usr/bin/python3 scripts/guide/build_guide.py --src … --slug sync-and-color --out <Resources>/Guides`. A failed conversion fails the build; a missing image is a warning. | `project.yml:333-347` |
 | Converter | Stdlib-only Python. Writes `Guides/guide.css` (shared) and `Guides/<slug>/index.html` (+ `images/`). Reads a Markdown subset: ATX headings (each gets an `id` slug), lists, `>` callouts, code, pipe tables, bold/italic, links, images with `@2x` and `-dark` variants. Raw HTML is shown as text. `<!-- IMAGE: … -->` comments become a printed shot list. `{{VERSION}}` is left for the app. One `--src` produces one page. | `scripts/guide/build_guide.py:1-30, 201, 219-224, 370-395` |
 | Tests | `scripts/guide/test_build_guide.py` (stdlib unittest). | |

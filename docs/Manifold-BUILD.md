@@ -36,12 +36,18 @@ Everything below is specific to Manifold.
 ## One entry point
 
 ```
-scripts/release-mac.sh [Profile|Release] [--no-upload]
+scripts/release-mac.sh [Profile|Release] [--no-upload] [--build N]
 ```
 
 - `Profile` — tester build, telemetry compiled in. **This is the default.**
 - `Release` — public build, per-second telemetry compiled out
 - `--no-upload` — build, sign, notarize, staple, and verify, but do not publish
+- `--build N` — ship build number N instead of adding 1 (2026-12-04). N may equal the current
+  `CURRENT_PROJECT_VERSION`, never be lower; the script refuses a lower N before the preflight.
+  **After a soak, ship with `--build <soaked build>`,** so the soaked build number ships as-is:
+  for 0.9.6, `scripts/release-mac.sh Profile --build 29`. Without it the script adds 1, and the
+  shipped build is not the one soaked (0.9.6 shipped 30 by mistake before a rerun). Do not edit
+  `project.yml` by hand to compensate
 
 `MANIFOLD_DIST_DIR` overrides the output directory (default `~/Code/Manifold/Builds/Manifold/`).
 `GRAVITON_RELEASES_DIR` overrides where the shared uploader is found (default: searched
@@ -116,9 +122,12 @@ the pins, but reproducing them takes real time.
       by the build from `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and the build's month; no version is typed in the
       docs. The preflight lists the screenshots still missing (`docs/manual/SCREENSHOTS.md`); a release leaves them out
       of the page
-- [ ] Regenerate the Sync and Color Guide PDF, `docs/guides/Manifold-0.9-Sync-and-Color-Guide.pdf`, from the guide as
-      it ships, and commit it with the release (Robbie, 2026-11-28). How the PDF is made is not recorded in the repo
-      (`docs/manual/OUTLINE.md` §1: UNKNOWN); note the method here the first time
+- [ ] Regenerate both PDFs from the final Markdown, after the guide text and the release notes are final, and commit them
+      with the release (Robbie, 2026-11-28; method recorded 2026-12-04): the Sync and Color Guide,
+      `docs/guides/Manifold-0.9-Sync-and-Color-Guide.pdf`, with `scripts/pdf/render_guide_pdf.py`, and the release notes,
+      `docs/release-notes/Manifold-<version>-Release-Notes.pdf`, with `scripts/pdf/render_release_notes_pdf.py`. They need
+      ReportLab and the DejaVu fonts, which are not installed on this Mac, so they run in a Claude chat sandbox; usage and
+      arguments: `scripts/pdf/README.md`
 - [ ] **1.0 release gate only (Robbie, 2026-11-28): all guide screenshots in place.** The preflight's "screenshot(s)
       still missing" lines read 0 for both guides (`docs/manual/SCREENSHOTS.md`). Not required for 0.9.x releases,
       which ship with the missing pictures left out
@@ -633,7 +642,8 @@ the pins, but reproducing them takes real time.
             excludes.
           - **Follow-ups for 0.9.7/1.0 (`BUGS.md`):** hysteresis at the half-frame decision in `noteDeckLinkVirtualPull`, and a
             "virtual-timeline edge" class in `rc-soak-report.py`.
-- [ ] After the release: commit the `CURRENT_PROJECT_VERSION` bump the script wrote
+- [ ] After the release: commit the `CURRENT_PROJECT_VERSION` bump the script wrote (none when `--build` named the
+      build already in `project.yml`, as after a soak)
 
 ---
 
@@ -684,7 +694,9 @@ CURRENT_PROJECT_VERSION: "6"
 
 The release script reads `MARKETING_VERSION`, increments `CURRENT_PROJECT_VERSION` by one,
 and writes it back with `sed`. **The operator commits the bump afterwards** — the script
-does not.
+does not. With `--build N` it writes N instead (N ≥ the current value); when N is the current
+value, `project.yml` is unchanged and there is nothing to commit. The build printed in the
+summary is the one written. After a soak, pass the soaked build (**One entry point**).
 
 `App/Info.generated.plist` carries different values (1.0 / 1). That is intentional:
 `GENERATE_INFOPLIST_FILE: YES` makes the build settings win, and the script asserts the

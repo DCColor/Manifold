@@ -53,11 +53,13 @@ DO_UPLOAD=1
 
 usage() {
     cat <<'USAGE'
-Usage: scripts/release-mac.sh [Profile|Release] [--no-upload]
+Usage: scripts/release-mac.sh [Profile|Release] [--no-upload] [--build N]
 
   Profile      tester build — telemetry compiled in (DEFAULT)
   Release      public build — per-second telemetry compiled out
   --no-upload  build, sign, notarize, staple and verify, but do NOT publish
+  --build N    ship build number N instead of adding 1 to CURRENT_PROJECT_VERSION. After a soak,
+               pass the soaked build so it ships as-is. N may equal the current value, never be lower.
 
 Environment:
   MANIFOLD_DIST_DIR       where artefacts are written (default: ~/Code/Manifold/Builds/Manifold)
@@ -66,14 +68,27 @@ Environment:
 USAGE
 }
 
-for arg in "$@"; do
+# --build N (2026-12-04): the build number to ship, set rather than incremented. Without it the
+# build is CURRENT_PROJECT_VERSION + 1, as always. Added after 0.9.6: the soak ran build 29, already
+# in project.yml, and the +1 shipped 30 because the hand edit meant to undo it (a `sed` using `\s`,
+# which BSD sed does not know) changed nothing.
+BUILD_OVERRIDE=""; BUILD_GIVEN=0
+while [[ $# -gt 0 ]]; do
+    arg="$1"; shift
     case "$arg" in
         Profile|Release) CONFIG="$arg" ;;
         --no-upload)     DO_UPLOAD=0 ;;
+        --build)
+            [[ $# -gt 0 ]] || { usage >&2; echo >&2; echo "--build needs a build number" >&2; exit 2; }
+            BUILD_OVERRIDE="$1"; BUILD_GIVEN=1; shift ;;
+        --build=*)       BUILD_OVERRIDE="${arg#--build=}"; BUILD_GIVEN=1 ;;
         -h|--help)       usage; exit 0 ;;
         *)               usage >&2; echo >&2; echo "unknown argument: ${arg}" >&2; exit 2 ;;
     esac
 done
+if [[ $BUILD_GIVEN -eq 1 && ! "$BUILD_OVERRIDE" =~ ^[1-9][0-9]*$ ]]; then
+    usage >&2; echo >&2; echo "--build: '${BUILD_OVERRIDE}' is not a positive whole number" >&2; exit 2
+fi
 CONFIG="${CONFIG:-Profile}"
 
 TEAM_ID="8UQ7MDM87B"
@@ -198,6 +213,18 @@ contains_nocase() {   # contains_nocase <lowercase-needle> <haystack>
 # ══════════════════════════════════════════════════════════════════════════════════════════
 
 step "Preflight"
+
+# --build N is checked against project.yml before anything else runs, so a wrong number costs a
+# second, not a preflight. Step 2 writes it; nothing changes project.yml in between.
+if [[ $BUILD_GIVEN -eq 1 ]]; then
+    CUR_BUILD=$(sed -nE 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*"?([0-9]+)"?[[:space:]]*$/\1/p' "$PROJECT_YML" 2>/dev/null || true)
+    [[ "$CUR_BUILD" =~ ^[0-9]+$ ]] \
+        || die "--build ${BUILD_OVERRIDE}: could not read CURRENT_PROJECT_VERSION from ${PROJECT_YML}"
+    (( BUILD_OVERRIDE >= CUR_BUILD )) \
+        || die "--build ${BUILD_OVERRIDE} is lower than project.yml's build ${CUR_BUILD}. A build number never goes back:
+       macOS and the update check compare it. Pass ${CUR_BUILD} to ship the current build as-is."
+    ok "build number set by --build: ${BUILD_OVERRIDE} (project.yml has ${CUR_BUILD})"
+fi
 
 case "$CONFIG" in
     Profile|Release) ;;
@@ -475,7 +502,14 @@ build_matches=$(grep -cE '^[[:space:]]*CURRENT_PROJECT_VERSION:' "$PROJECT_YML" 
 
 OLD_BUILD=$(sed -nE 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*"?([0-9]+)"?[[:space:]]*$/\1/p' "$PROJECT_YML")
 [[ -n "$OLD_BUILD" ]] || die "could not parse CURRENT_PROJECT_VERSION from project.yml"
-NEW_BUILD=$((OLD_BUILD + 1))
+if [[ $BUILD_GIVEN -eq 1 ]]; then
+    # Checked at preflight too; again here, against the value this step read.
+    (( BUILD_OVERRIDE >= OLD_BUILD )) \
+        || die "--build ${BUILD_OVERRIDE} is lower than project.yml's build ${OLD_BUILD}"
+    NEW_BUILD=$BUILD_OVERRIDE
+else
+    NEW_BUILD=$((OLD_BUILD + 1))
+fi
 
 sed -i '' -E "s|^([[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*)\"?[0-9]+\"?[[:space:]]*\$|\1\"${NEW_BUILD}\"|" "$PROJECT_YML"
 
@@ -484,8 +518,16 @@ sed -i '' -E "s|^([[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*)\"?[0-9]+\"?[
 CHECK_BUILD=$(sed -nE 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*"?([0-9]+)"?[[:space:]]*$/\1/p' "$PROJECT_YML")
 [[ "$CHECK_BUILD" == "$NEW_BUILD" ]] \
     || die "build-number bump did not take: project.yml still reads '${CHECK_BUILD}', expected '${NEW_BUILD}'"
-ok "build ${OLD_BUILD} → ${NEW_BUILD} (written to project.yml — commit this)"
-record "build number:            ${NEW_BUILD} (was ${OLD_BUILD})"
+if [[ $BUILD_GIVEN -eq 1 && "$NEW_BUILD" == "$OLD_BUILD" ]]; then
+    ok "build ${NEW_BUILD}, set by --build: project.yml unchanged"
+    record "build number:            ${NEW_BUILD} (set by --build; project.yml unchanged)"
+elif [[ $BUILD_GIVEN -eq 1 ]]; then
+    ok "build ${OLD_BUILD} → ${NEW_BUILD}, set by --build (written to project.yml — commit this)"
+    record "build number:            ${NEW_BUILD} (set by --build; was ${OLD_BUILD})"
+else
+    ok "build ${OLD_BUILD} → ${NEW_BUILD} (written to project.yml — commit this)"
+    record "build number:            ${NEW_BUILD} (was ${OLD_BUILD})"
+fi
 
 # ══════════════════════════════════════════════════════════════════════════════════════════
 # 3. Regenerate the Xcode project
@@ -1444,7 +1486,11 @@ printf '    logs:     %s\n' "$LOG_DIR"
 
 printf '\n  Next\n'
 printf '  ----\n'
-printf '    - commit the CURRENT_PROJECT_VERSION bump in project.yml (now %s)\n' "$NEW_BUILD"
+if [[ "$NEW_BUILD" == "$OLD_BUILD" ]]; then
+    printf '    - project.yml unchanged: build %s was already committed (--build)\n' "$NEW_BUILD"
+else
+    printf '    - commit the CURRENT_PROJECT_VERSION bump in project.yml (now %s)\n' "$NEW_BUILD"
+fi
 if [[ $DO_UPLOAD -eq 0 ]]; then
     printf '    - NOT PUBLISHED (--no-upload). To publish this exact DMG later:\n'
     printf '        cd %q && RELEASE_MAC_ARM=%q RELEASE_BUILD=%q \\\n' "$REPO_ROOT" "$DMG" "$NEW_BUILD"
