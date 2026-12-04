@@ -131,7 +131,7 @@ the pins, but reproducing them takes real time.
         (`MANIFOLD_CARDLOCK_1B=1`), which build 25 ships off. With the gate off as shipped: 7.46 h, 1 recovery.
       - **0.9.3 release gate (Robbie, 2026-11-14): 0 freezes, 0 unrecovered events, 0 holds or skips beyond the expected
         cadence, over at least 6 h.** Candidate: a plain Profile build of `537a351` (no `-DMANIFOLD_CARDCLOCK`), `.build-rc`,
-        unsigned. Card lock on by default, no behaviour variable, capture closed. Only the scripted transport and two logging
+        unsigned. Card lock on by default, no behavior variable, capture closed. Only the scripted transport and two logging
         variables are set (`MANIFOLD_DEBUG_TRANSPORT`, `MANIFOLD_DECKLINK_CADENCE_LOG`, `MANIFOLD_PLAYBACK_STATS`): seeks
         are key-only and an unattended run sends no keystrokes, and holds are read from the pull lines. Six one-hour blocks of
         play cycles with seeks and loop wraps, one launch each, alternating: a 59.94 file with sound to SDI (1080p59.94); a
@@ -504,7 +504,7 @@ the pins, but reproducing them takes real time.
           - **Cause: 82e39bc changed the gear's tooltip, and the soak's AX helper matches that tooltip exactly.** `rc-soak-ax` finds the
             gear by AXHelp in a fixed set: "Thumbnails, colors shown, start timecode" or "… colours shown …"
             (`scripts/decklink-loopback/rc-soak-ax.swift:12, 26`). 82e39bc changed it to "Thumbnails, text size, colors shown, start timecode"
-            (`App/Markers/MarkersScopeView.swift:42`; it was `:39` at `5bad8d3`). This is the same failure 4067abb fixed for the colours →
+            (`App/Markers/MarkersScopeView.swift:42`; it was `:39` at `5bad8d3`). This is the same failure 4067abb fixed for the colors →
             colors change ("soak driver accepts new tooltip"). The installed helper `build/decklink-loopback/rc-soak-ax` was built 2026-11-15.
           - **1. What late/dropped counts.** `rc-soak.py` stamps each line on the host clock when it reads it (0.25 s poll;
             `rc-soak.py:182-186`). It counts three things: `DeckLink D3: !! DisplayedLate` (card late), `DeckLink D3: !! Dropped` (card dropped),
@@ -583,7 +583,7 @@ the pins, but reproducing them takes real time.
 `Profile` is a fully optimized build **with `DEBUG=1`**. Every `#if DEBUG` block is live:
 
 - ⌃⌥D SRT connect and ⌃⌥H WHEP connect
-- the Experiment 3 colourspace-destination cycling (`[CSDEBUG]` / `[CSPROBE]`), which fires
+- the Experiment 3 colorspace-destination cycling (`[CSDEBUG]` / `[CSPROBE]`), which fires
   on every source load
 - `SyntheticLiveSource`
 - the `/tmp/manifold_debug_cs` file hook
@@ -706,7 +706,7 @@ source tarballs that nothing publishes.
 a confusing way.
 
 **Absolute-path `.a` entries in `OTHER_LDFLAGS`** are wrapped as `'"$(SRCROOT)/…"'` because
-the repo path contains spaces. Brittle if quoting behaviour changes.
+the repo path contains spaces. Brittle if quoting behavior changes.
 
 **Hardcoded paths:** `~/Code/Manifold/Builds/Manifold`, the three `$HOME` scratch trees, the legacy
 `~/Code/Manifold/manifold-ffmpeg-srt/FFmpeg-n8.1.1` provenance tree, `/Library/NDI SDK for Apple/include`,
@@ -737,7 +737,7 @@ failing over SSH or with a locked screen.
 unconditionally in `Packages/ManifoldCore/Package.swift`, so Core-layer strings like
 `[LIVECLOCK]` and two tuning setters are present in a Release archive. The release
 script's telemetry assertion greps for `[SRT-FLOW]`, which is an App-layer string gated on
-`DEBUG` — so the check is **true but incomplete**. Hygiene rather than behaviour. Fix is to
+`DEBUG` — so the check is **true but incomplete**. Hygiene rather than behavior. Fix is to
 move emission to the App layer plus an archive build-phase tripwire.
 
 **The dev-path audit is outstanding.** The `#if DEBUG` blocks listed above are the ones we
@@ -747,7 +747,7 @@ until one has been done.
 **`project.yml` and `release-mac.sh` disagree about the scheme's archive configuration.**
 The script's header comment says the archive action is pinned to `Release`; `project.yml`
 sets `archive: config: Profile` and its own comment says so deliberately. `project.yml` is
-what takes effect. The script's own `-configuration` override means its behaviour is
+what takes effect. The script's own `-configuration` override means its behavior is
 unaffected, but the comment is wrong and should be corrected.
 
 **Toolchain versions are recorded nowhere.** Nothing pins Xcode, xcodegen, create-dmg, or

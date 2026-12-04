@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+
+<fcpxml version="1.10">
+    <resources>
+        <format id="r1" frameDuration="1001/30000s" width="640" height="360"/>
+        <asset id="r2" name="mk-2997df-tc" start="107999892/30000s" duration="2100098/30000s" hasVideo="1" format="r1" videoSources="1">
+            <media-rep kind="original-media" src="file:///fixtures/markers/mk-2997df-tc.mov"/>
+        </asset>
+    </resources>
+    <event name="mk-2997df-tc markers">
+        <asset-clip ref="r2" name="mk-2997df-tc" start="107999892/30000s" duration="2100098/30000s" format="r1" tcFormat="DF">
+        </asset-clip>
+    </event>
+</fcpxml>

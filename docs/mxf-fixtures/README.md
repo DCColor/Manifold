@@ -88,10 +88,10 @@ finding about libav. **Where the two libav columns differ, the gap is ours.**
 
 Four things it is deliberately careful about:
 
-- **Colour is compared as CODES, not names.** Both paths already funnel names through the same
+- **Color is compared as CODES, not names.** Both paths already funnel names through the same
   table, so comparing names would test our own table twice and hide a real disagreement behind a
   shared `—`.
-- **Pixel aspect prints raw rationals including `0/1`**, labelled `UNSPECIFIED, not 1:1`. Reducing
+- **Pixel aspect prints raw rationals including `0/1`**, labeled `UNSPECIFIED, not 1:1`. Reducing
   or defaulting it is exactly how a "both paths say square" gets manufactured out of one path
   having said nothing.
 - **Frame rate is compared as a rational against `minFrameDuration`**, cross-multiplied exactly.
@@ -185,7 +185,7 @@ Four phases. ⚠️ **The phase split is required, not tidiness** — see the cr
 | `ref FILE SKIP DIR` | libav demux → `pkt.bin`; Apple's format-description extensions → `ext.plist`; `AVAssetReader` frame `SKIP` → `ref.raw`. **The only phase that opens the container with AVFoundation.** |
 | `try DIR VARIANT PIXFMT [FILE]` | ONE session, ONE format-description variant, ONE pixel format. |
 | `cmp A.raw B.raw` | Plane-for-plane, in 16-bit words and 10-bit codes. **Aborts on a raster or pixel-format mismatch** rather than comparing two different pictures. |
-| `seq FILE N ADHRHEX` | `N` consecutive libav packets through ONE session built from a **synthesised** `ADHR` — the sustained case, and the one showing the container is not needed at all. |
+| `seq FILE N ADHRHEX` | `N` consecutive libav packets through ONE session built from a **synthesized** `ADHR` — the sustained case, and the one showing the container is not needed at all. |
 
 `VARIANT` is `empty` · `null` · `plist` · `live` · `sel:<keys>|<atoms>` · `adhr:<hex>`.
 `PIXFMT` is `native` · `x420` · `x422` · `x444` · `BGRA` · `v210`.
@@ -193,7 +193,7 @@ Four phases. ⚠️ **The phase split is required, not tidiness** — see the cr
 ### ⚠️ ONE ATOM IS NECESSARY AND SUFFICIENT, and `adhr:<hex>` is the point of the harness
 
 `ADHR` — 28 bytes — and **nothing else**: not `ACLR`, not `mtdt`, not `FormatName`, `Depth`,
-`CVFieldCount` or the colour keys, though Apple's reader vends all seven. **A hand-built `ADHR`,
+`CVFieldCount` or the color keys, though Apple's reader vends all seven. **A hand-built `ADHR`,
 with nothing lifted from the container, decodes bit-identically to `AVAssetReader`.** That is what
 makes the decode-only route possible, and it is the claim most worth re-checking first if any of
 this stops reproducing:

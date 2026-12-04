@@ -41,8 +41,8 @@ Later exports (J1, and B0's FCPXML) get the same treatment before entering the r
 | `avid-mc25.12-2997df.txt` | `marker test.txt` | The login → `editor` (same length). Otherwise byte for byte |
 | `avid-mc25.12-2997df.xml` | `marker test.xml` | The login → `editor`; each `_ATN_CRM_ID` → counter and zeros. Otherwise byte for byte (34 lines differ) |
 
-Media Composer 25.12.2 on Windows. One ranged marker (198 frames) on TC1, then one one-frame marker per colour on V3;
-each comment is the colour name as Joey typed it (typos kept). The marker commented "gold" is Red in every file. Sizes
+Media Composer 25.12.2 on Windows. One ranged marker (198 frames) on TC1, then one one-frame marker per color on V3;
+each comment is the color name as Joey typed it (typos kept). The marker commented "gold" is Red in every file. Sizes
 unchanged (761 and 64 364 bytes). Made with the commands above, with `SRC="$HOME/Code/_scratch/manifold-joeyavidnew"`
 and the two output names changed. The AAF, MOV, MXF and screenshot beside the originals are never committed
 (MARKER_EXPORT_PLAN §13). What the files show: §10.9.

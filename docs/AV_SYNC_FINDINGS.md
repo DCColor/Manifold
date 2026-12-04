@@ -3,7 +3,7 @@
 **Measured 2026-09-23, to answer open questions 1, 2 and 4 of `docs/AUDIO_RESAMPLER_DESIGN.md`
 before build step 1 of that design.**
 
-*Measured fact, inference and open question are labelled separately, as in
+*Measured fact, inference and open question are labeled separately, as in
 `docs/LIVECLOCK_AUDIO_MIRROR_FINDINGS.md`. No app code was changed to produce anything in this
 document.*
 
@@ -47,9 +47,9 @@ and one **40 ms 1 kHz beep** at each whole second, generated together with `ffmp
 -i aevalsrc='0.4*sin(2*PI*1000*t)*lt(mod(t,1),0.04)'
 ```
 
-⚠️ **THE BEEP IS SYNTHESISED PER SAMPLE, NOT GATED PER FRAME, AND THE FIRST VERSION WAS WRONG.**
+⚠️ **THE BEEP IS SYNTHESIZED PER SAMPLE, NOT GATED PER FRAME, AND THE FIRST VERSION WAS WRONG.**
 Gating a `sine` source with `volume=…:enable=…` evaluates the timeline **once per audio frame**, so
-the onset quantised to 1024 samples (21.3 ms) and jittered ±10 ms. `aevalsrc` evaluates per sample.
+the onset quantized to 1024 samples (21.3 ms) and jittered ±10 ms. `aevalsrc` evaluates per sample.
 
 **Measured on the finished fixture: beep onset minus white frame = +0.0417 ms, sd 0.0000** — two
 samples, constant. The fixture's own offset is known and subtracted, not assumed away.
@@ -122,7 +122,7 @@ offset measured from such a capture walks, with nothing else reading unhealthy.
   - **Both are sample-accurate through continuous playback.** All 12 cuts were measured at their
     logged sizes on each.
   - **They disagree around a timebase pause.** At each restart Audio Hijack lost 35–59 ms of
-    programme, while the OBS recorder read −17…+11 ms.
+    program, while the OBS recorder read −17…+11 ms.
   - **The OBS recorder shortens a silence.** Its held silences were 10–25 ms shorter than the time
     logged.
   - So a pause's own length is read from Audio Hijack, with the OBS recorder as the cross-check.
@@ -132,7 +132,7 @@ offset measured from such a capture walks, with nothing else reading unhealthy.
   moved.
   - Analysis must use a level-independent onset threshold (`devicecheck.py`: ¼ of the capture's
     own beep level), never an absolute one.
-  - Do not gain it up. Every earlier capture was analysed at this level.
+  - Do not gain it up. Every earlier capture was analyzed at this level.
 
 📌 **SENDER NOTE (2026-09-30): OBS's audio buffering grows during an OBS session and resets only on
 relaunch — RELAUNCH THE SENDER OBS BEFORE A MEASUREMENT RUN.**
@@ -196,7 +196,7 @@ Every player has its own compositor and audio-output latency, and OBS's own capt
 control captures Chrome's compositor and output latency, which is the dominant common term. It is
 good enough to attribute a 99 ms error and is not good enough to resolve 20 ms. Stated, not hidden.
 
-### 1.4 The frame-grid bias — a known, one-sided, uncancelled term
+### 1.4 The frame-grid bias — a known, one-sided, uncanceled term
 
 The fixture is 25p; OBS's output for every stream run was **30 fps**; the recorder captures at
 30 fps. The 25→30 stage shows the white frame at its next 30 Hz sample, so the flash always reads
@@ -400,7 +400,7 @@ before the change, i.e. identically. There is no per-route term in the quantity 
 
 What is *not* established for Cloudflare is its **sender term**: its SRT egress is a transcode of the
 WHIP ingest and will have its own audio-versus-video error, which has never been measured. That is a
-property of Cloudflare, not of this fix, and it is characterised with the §1.2b probe against the
+property of Cloudflare, not of this fix, and it is characterized with the §1.2b probe against the
 egress URL whenever someone wants the absolute number.
 
 #### The fix as it stood before it was applied
@@ -483,8 +483,8 @@ common wall clock. Chrome's WebRTC stack consumes them. Manifold does not.
 ⚠️ **ADDED 2026-09-23, LATER THE SAME DAY: THE CHROME COMPARISON IS WEAKER THAN IT READS ABOVE, AND
 A SECOND SERVER IS WHAT SHOWED IT.** Cloudflare's answer gives the two m-sections **different
 CNAMEs and different msid stream ids** (`PxgkpBsC` / `CfFlPcUE`). CNAME is what RFC 3550 uses to
-declare two streams synchronisable, and Chrome pairs streams for A/V sync by MediaStream — so
-**Chrome most likely was not synchronising these two either**, and run 7's −10.5 ms may be one
+declare two streams synchronizable, and Chrome pairs streams for A/V sync by MediaStream — so
+**Chrome most likely was not synchronizing these two either**, and run 7's −10.5 ms may be one
 session's luck rather than evidence that SR consumption fixes the problem. By this document's own
 rule, two sessions of the same transport are not a repeat measurement; one session of a second
 player is not a mechanism.
@@ -662,7 +662,7 @@ Three disciplines, all of them load-bearing:
 * **`T_a0` and `T_v0` are captured where Swift sees them**, not where the packets arrive — past the
   `!sink` guard for audio and past the backpressure shed for video. Either shortcut latches an
   origin that never defined an axis.
-* **Nothing is applied.** Presentation is identical to shipping. A behaviour change measured at the
+* **Nothing is applied.** Presentation is identical to shipping. A behavior change measured at the
   same time as the measurement justifying it is not evidence.
 
 Six sessions, ~60 s each, disconnecting between them so every session draws fresh SSRCs and fresh
@@ -722,10 +722,10 @@ makes relative drift structurally impossible and puts all the information in the
 are the noisy part. MediaMTX's choice is more faithful and therefore exposes whatever rate
 difference genuinely exists between the two streams' RTP clocks.
 
-⚠️ **THE PAIRING IS NOT THE ARTEFACT, AND THIS WAS CHECKED BEFORE THE RESULT WAS BELIEVED.** The
+⚠️ **THE PAIRING IS NOT THE ARTIFACT, AND THIS WAS CHECKED BEFORE THE RESULT WAS BELIEVED.** The
 probe pairs "latest SR of each", which could in principle manufacture a slope. The residual's
 dependence on *which* SR arrived last measures that directly: **66 µs, 0, 0 on MediaMTX and 21, 98,
-16 µs on Cloudflare**, against a drift that accumulates 4–5 ms across a session. A pairing artefact
+16 µs on Cloudflare**, against a drift that accumulates 4–5 ms across a session. A pairing artifact
 is bounded by the inter-SR gap and cannot accumulate; this does.
 
 ### 6.4 CNAME is absent from RTCP on both servers
@@ -869,7 +869,7 @@ noisier than §6.2's ~6 ms. W-second block means about the full-run line:
   and the SR Δ grew by about as much as the audio queue drained (129 against 119 ms).
 - **OBS's slope varies per session, from about 0 to 70 ppm.**
   - About 0: §6.2's three Cloudflare sessions (−14, +28, −13 ± 25 ppm) are each 3–4σ below 69,
-    and the step-3 Cloudflare session realised +14.
+    and the step-3 Cloudflare session realized +14.
   - About 60–70: MediaMTX §6.2, the soak, and this run.
 - **What drives it is unknown.** Candidates are OBS restarts, the audio device, or something else.
   It is an OBS property, not a relay one.
@@ -881,7 +881,7 @@ Every session measured so far holds one slope from start to finish.
 more than the SR slope. The lead is wall-clock timed, so the Mac's NTP frequency correction enters
 it. The SR figure is taken as the reference.
 
-⚠️ **A harness artefact to discount in any looped-fixture run.**
+⚠️ **A harness artifact to discount in any looped-fixture run.**
 - **What it looks like:** at every `-stream_loop` point, once a minute with this 60 s fixture,
   `[WHEP-DRIFT]` shows a **±0.5 s arrival excursion**: one 5 s window reads about +100,000 ppm and
   the next about −100,000.

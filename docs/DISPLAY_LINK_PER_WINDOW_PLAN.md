@@ -66,7 +66,7 @@ DeckLink: a paused window feeding SDI also stops its link, and the card holds th
 |---|---|---|
 | DeckLink pull margin: tick intervals while output runs | `noteDeckLinkTick`, `:3180`, `:4694-4702`; margin = median tick + 10 ms, `:4707-4711` | margin 18.3 ms at 120 Hz, 26.7 ms at 60 Hz |
 | DEBUG tick cadence for `[RENDER-PERF] tickMs` | `:3184-3191`, log `:4118` | the measurement in §2 |
-| Layer installs: colour state, drawable size, geometry, field chroma, field view | `:3244-3344` | applied on the next tick, so one tick of latency |
+| Layer installs: color state, drawable size, geometry, field chroma, field view | `:3244-3344` | applied on the next tick, so one tick of latency |
 | One-shot wipe (`pendingClear`) | `:3348-3357` | latency only |
 | **Pull sources' frame pull** (`onDisplayTick`): NDI, HLS | `:3362`; `App/NDI/NDIService.swift:591`, `App/HLS/HLSClient.swift:1057`; cleared `App/Live/LiveDisplayRoute.swift:195` | **the pull rate is the tick rate** (NDI through FrameSync, `BUGS.md:14616-14622`) |
 | Off-clock one-shot (`presentImmediate`, the scrub seam) | `:3387-3401` | latency only |
@@ -91,14 +91,14 @@ Not tick-driven, but related:
 
 ---
 
-## 2. Measurements (current behaviour, `26f7794`)
+## 2. Measurements (current behavior, `26f7794`)
 
 **Method.** Launched by binary path after `manifold-proc.sh guard`, with `MANIFOLD_PLAYBACK_STATS=1`. Quit by PID through
 `manifold-proc.sh quit`, and guard clean afterwards. Files were opened with `manifold-proc.sh open` and the window was moved with
 `AXPosition`. Play and Pause were AX presses on named buttons. Always Show Controls and Close All were AX menu clicks. No
 keystrokes and no screenshots. Clips: the 120 fps session's `hfr_23.976.mov`, `hfr_59.94.mov` and `hfr_120.mov` (1080p,
 10 s). Each pass played 6 s. "Ticks per window" is `[RENDER-PERF]`'s count over its ≈1 s window. Presents are
-`[PLAYBACK-STATS] presented` per ≈1 s window. The window's display is confirmed by the colour probe
+`[PLAYBACK-STATS] presented` per ≈1 s window. The window's display is confirmed by the color probe
 (`CGDisplayCopyColorSpace(displayID=4)` for the ASUS) on every ASUS pass. The driver, analyser and log are in this
 session's scratchpad.
 
@@ -142,7 +142,7 @@ LG → ASUS at 4 s (3 s for 120 fps) → LG 4 s (3 s) later, while playing:
 | 59.94 | 8.33 ms; 62 61 60 | 8.33 ms; 60 60 60 61 | 8.33 ms; 60 60 |
 | 120 | 8.33 ms; 116 113 (6, 7 superseded) | 8.33 ms; 113 118 113 (7, 3, 9) | 8.33 ms; 109 107 113 (13, 14, 8) |
 
-The move shows up only in the colour and headroom logs (`[EDR] headroom (display change — window moved)`, `[CSPROBE] …
+The move shows up only in the color and headroom logs (`[EDR] headroom (display change — window moved)`, `[CSPROBE] …
 displayID=4` then `=3`). The tick doesn't change and there's no gap. 0 late throughout.
 
 ### 2.4 Two windows
@@ -151,7 +151,7 @@ displayID=4` then `=3`). The tick doesn't change and there's no gap. 0 late thro
 first. With `hfr_23.976.mov` on the ASUS and `hfr_59.94.mov` on the LG, both Play presses succeeded, but only the
 LG window rendered (60–62 a second, 8.33 ms ticks). The ASUS window had idle-stopped its link. So "two windows on
 different displays at once" means one playing window and one that is paused but rendering one-shots (step, seek, scrub, a
-colour or LUT change, a resize), or an SDI owner beside a second window. §5 tests it that way.
+color or LUT change, a resize), or an SDI owner beside a second window. §5 tests it that way.
 
 ### 2.5 The retarget mechanism, probed outside the app
 
@@ -215,9 +215,9 @@ removes them together.
 |---|---|
 | Frame selection | 59.936 ticks a second. A 120 fps file shows ≈60 a second, ≈60 superseded (correct for the panel). A 59.94 file has 0.004 more frames than ticks a second: one superseded about every 250 s, plus short bursts while its due times cross the tick phase (§4.3 a). A 23.976 file: 2.5 ticks a frame, none superseded. |
 | Window presents | ≤ 60 a second; the wasted presents and the `drawMs` back-pressure in §2.2 go away |
-| One-shots (colour state, resize, scrub seam, seek render) | up to 16.7 ms latency instead of 8.3 |
-| NDI and HLS pull | pulled at 59.94 a second instead of 120. FrameSync is designed to be pulled at display rate. **This is a streaming behaviour change:** verify on NDI and on one non-Cloudflare server (CLAUDE.md) |
-| Live hold floor; `onQueueRoom` | sampled or resumed half as often; no change in behaviour expected |
+| One-shots (color state, resize, scrub seam, seek render) | up to 16.7 ms latency instead of 8.3 |
+| NDI and HLS pull | pulled at 59.94 a second instead of 120. FrameSync is designed to be pulled at display rate. **This is a streaming behavior change:** verify on NDI and on one non-Cloudflare server (CLAUDE.md) |
+| Live hold floor; `onQueueRoom` | sampled or resumed half as often; no change in behavior expected |
 | Scopes | ≤ 60 samples a second for a 120 fps file (less work) |
 | A/V sync | unaffected: selection is by clock (`BUGS.md:3633`) |
 
@@ -250,7 +250,7 @@ All of these follow from the code. None was measured: no SDI was run this round.
 - **(a) 1080p59.94, 59.94 file.** Frames (59.940/s) outnumber ticks (59.936/s), so about every 250 s one frame is superseded,
   never converted, and the card gets a repeat and a skip. The due times also cross the tick phase every 250 s. With
   tick jitter of 1–5 ms (§2.5), each crossing gives a burst of supersede/repeat pairs. On a true 60.000 Hz display the
-  counts favour the ticks, but the crossing comes every 16.7 s. **Not frame-perfect.** The margin becomes 26.7 ms
+  counts favor the ticks, but the crossing comes every 16.7 s. **Not frame-perfect.** The margin becomes 26.7 ms
   (+8.3 ms latency).
 - **(b) 2160p59.94.** As (a), plus a 4K render and convert inside one 16.7 ms tick. 4K timing at a 60 Hz tick: **UNKNOWN**.
 - **(c) 1080p23.98, 23.976 file.** 2.5 ticks per frame, never two frames due in one tick. Expected 0 repeats / 0 skips,
@@ -304,7 +304,7 @@ changes, and its rate is set by the output and the source, never by a display.
 - **Margin.** `noteDeckLinkTick` already measures whatever ticks. With the pacer, the margin is `P + 10 ms`: 18.3 ms at
   59.94, the value measured on the LG (`:4704-4706`). At 23.98 it's 23.9 ms (today 18.3).
 - **The window that owns output.** It presents at the source rate (≤ the pacer rate) whatever its display. On a 60 Hz
-  display with 119.88 output, that's today's ASUS behaviour (§2.2: 115–119 presented, `drawMs` max 4.6 ms), measured
+  display with 119.88 output, that's today's ASUS behavior (§2.2: 115–119 presented, `drawMs` max 4.6 ms), measured
   harmless for SDI. Other windows keep their own display-following links.
 - **Logs.** `[PACER] started for 2160p59.94 · source 59.94 · P 8.34 ms (k 2)` and `[PACER] stopped — link back on
   display <id>`, ungated, beside `[POWER]`. DEBUG: the pacer's interval mean and max in `[RENDER-PERF] tickMs` (the
@@ -351,7 +351,7 @@ screenshots, and Robbie told before each launch. Logs used: `[LINK]`, `[PACER]`,
 | 23.976 / 59.94 / 120 on the LG | 8.33 ms ticks; presents as in §2.2 |
 | Same on the ASUS | **16.68 ms ticks (≈60 a second)**; 23.976 → 24–25, 59.94 → ≈60 (count superseded over a ≥ 60 s run), 120 → ≈60 presented, ≈60 superseded, 0 late; `drawMs` max back under 0.5 ms |
 | Mid-play LG → ASUS → LG, 59.94 and 120 | `[LINK]` at each move; tick changes within one interval; no `[IDLE] ⚠️` silent-link line; 0 late |
-| Paused on the ASUS, then step, seek, colour/LUT change, resize | each one-shot renders; `[IDLE]` stop and wake as before; no watchdog line |
+| Paused on the ASUS, then step, seek, color/LUT change, resize | each one-shot renders; `[IDLE]` stop and wake as before; no watchdog line |
 
 ### 5.2 SDI, window on each display (the rule)
 
@@ -397,7 +397,7 @@ Only one window can play at a time (§2.4), so:
 - Live: NDI (local sender) and one non-Cloudflare stream (OBS SRT or MediaMTX WHEP), window on each display, with and
   without SDI output. A/V sync per `docs/AV_SYNC_FINDINGS.md` (Audio Hijack + the OBS recorder only). The NDI pull rate
   changes from 120 to ≈60 a second on the ASUS.
-- Colour byte-identity of the 20-file export set (unchanged: the offscreen pass is untouched).
+- Color byte-identity of the 20-file export set (unchanged: the offscreen pass is untouched).
 - `swift test` (ManifoldCore).
 - Build warnings: +1 expected (`CVDisplayLinkSetCurrentCGDisplay`, deprecated), listed with the four in `BUGS.md:2020-2022`.
 
@@ -406,7 +406,7 @@ Only one window can play at a time (§2.4), so:
 ## 6. Open and unknown
 
 - 4K render and convert inside a 60 Hz tick (§4.3 b): **UNKNOWN**; with the pacer it is an 8.34 ms tick, as today.
-- A variable-refresh (ProMotion or adaptive-sync) display: the link follows the nominal rate. Behaviour **UNKNOWN**: there
+- A variable-refresh (ProMotion or adaptive-sync) display: the link follows the nominal rate. Behavior **UNKNOWN**: there
   isn't one here.
 - A window on a faster display than the main one: not measurable on this Mac (§2.2).
 - SDI at 100 and 119.88: never measured, today or after.
@@ -507,7 +507,7 @@ Card-input cells are repeats / skips; late / dropped are counted while playing.
 - **Soak:** 1080p59.94 for 600 s, window on the ASUS. Card: **36 000 completed, late 0, dropped 0**. Card input: **35 911 pulls, 0 repeats, 0
   skips**. Picture age 25.1–36.7 ms. Pacer: 72 050 intervals, median 8.35, p99 8.36, max 16.68 ms (8 missed deadlines in 10 min).
   Desktop: 59.9–60.0 presents a second; `nextDrawable()` max 0.04 ms; tick → SDI ring max 6.90 ms.
-- **SRT** (non-Cloudflare: a local ffmpeg listener, `srt://127.0.0.1:9000`, dialled through `MANIFOLD_DEBUG_DIAL_URL`; no bookmark read
+- **SRT** (non-Cloudflare: a local ffmpeg listener, `srt://127.0.0.1:9000`, dialed through `MANIFOLD_DEBUG_DIAL_URL`; no bookmark read
   or written; 1080p59.94 H.264):
 
   | | Window, LG | Window, ASUS | SDI 1080p59.94, LG | SDI, ASUS |
@@ -616,7 +616,7 @@ The link follows the display with the ASUS main as it did with the LG main (§7.
 
 #### Fix (a): live 59.94 on the 59.936 Hz display, and the A/V shift
 
-`window`, 30 s on the ASUS (20 s on the LG), SRT from a local ffmpeg listener (`srt://127.0.0.1:9000`, 1080p59.94 + 1 kHz, dialled
+`window`, 30 s on the ASUS (20 s on the LG), SRT from a local ffmpeg listener (`srt://127.0.0.1:9000`, 1080p59.94 + 1 kHz, dialed
 through `MANIFOLD_DEBUG_DIAL_URL`; no bookmark read or written), and the 59.94 file. Before: HEAD + hook; after: the fix.
 
 | Case | Presented a second, superseded: before → after | `[AV-LAG]` `av` median (min–max), before → after | now − pts | tick → glass |
@@ -668,7 +668,7 @@ of the analyser. The recordings were deleted once read.
 #### A saved stream's calibration on the fix build ("Local SRT" bookmark, SRT Local profile)
 
 OBS was relaunched fresh with SRT Local (its row checked before the run) streaming SYNC. A/V ▸ Calibrate… ▸ Start ran at about 1 min,
-then was Cancelled; no `APPLIED` line was logged and nothing was saved.
+then was Canceled; no `APPLIED` line was logged and nothing was saved.
 
 - **Result:** `heard A/V −45.81 ms` (10/10 pairs, p10 −46.48, p90 −45.68 ms, frame 41.708 ms) · `O 0 ms → proposed +46 ms`.
 - **Where the 46 ms is:** the clip's flash pts is **+46.3 ms after its beep's pts in the stream OBS sent** (e.g. 84.8370 − 84.7907,

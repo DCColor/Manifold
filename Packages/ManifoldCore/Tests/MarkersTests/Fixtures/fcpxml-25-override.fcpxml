@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+
+<fcpxml version="1.10">
+    <resources>
+        <format id="r1" frameDuration="1/25s" width="1920" height="1080"/>
+        <asset id="r2" name="shot é &amp; co" start="0s" duration="1440/25s" hasVideo="1" format="r1" videoSources="1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+            <media-rep kind="original-media" src="file:///Volumes/Media/Clip%20A/shot%20%C3%A9%20%26%20co.mov"/>
+        </asset>
+    </resources>
+    <event name="shot é &amp; co markers">
+        <asset-clip ref="r2" name="shot é &amp; co" start="0s" duration="1440/25s" format="r1" tcFormat="NDF">
+            <marker start="24/25s" duration="1/25s" value="Head"/>
+            <keyword start="24/25s" duration="1/25s" value="titles,graphics"/>
+            <marker start="240/25s" duration="48/25s" value="Tom &amp; Jerry &lt;&quot;quoted&quot;&gt; 'single'" note="a/b&#10;&#9;c"/>
+            <chapter-marker start="480/25s" duration="1/25s" value="" note="First line&#10;Second line"/>
+            <keyword start="480/25s" duration="1/25s" value="end"/>
+            <marker start="1439/25s" duration="1/25s" value="Last frame"/>
+        </asset-clip>
+    </event>
+</fcpxml>

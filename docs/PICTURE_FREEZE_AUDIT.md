@@ -146,7 +146,7 @@ None of the splits is distinguishable from equal rates. For each split, the chan
 |---|---|---|---|
 | Gate on vs off, output on | gate on 71 % | 2 of 4 | 34 % |
 | Output off | 4.7 % | 0 of 4 | 83 % |
-| Fixture `cc-5994-2450s.mov` (≈61 Mb/s ProRes Proxy, 18.8 GB) vs the `w1c` fixtures (≈18 Mb/s, flat grey) (`mdls`) | cc 39 % (20.87 h) | 3 of 4 | 17 % |
+| Fixture `cc-5994-2450s.mov` (≈61 Mb/s ProRes Proxy, 18.8 GB) vs the `w1c` fixtures (≈18 Mb/s, flat gray) (`mdls`) | cc 39 % (20.87 h) | 3 of 4 | 17 % |
 | The hunt driver (60 s Plays from random points, `cardlock-hunt.py:163`) | hunt 36 % (19.25 h) | 3 of 4 | 13 % |
 | Release soaks | 29 % (15.69 h) | 0 of 4 | 25 % |
 

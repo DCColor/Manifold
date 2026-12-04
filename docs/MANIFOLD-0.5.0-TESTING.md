@@ -1,7 +1,7 @@
 # Manifold 0.5.0 — tester notes
 
 Thanks for taking this. Manifold is a reference video player and analysis tool for
-colourists — local files, plus live streams over NDI, WHEP (DC Color Live) and SRT,
+colorists — local files, plus live streams over NDI, WHEP (DC Color Live) and SRT,
 with GPU scopes and SDI output via DeckLink.
 
 This is a **Profile build**, which means the diagnostic telemetry is compiled in. It
@@ -107,7 +107,7 @@ Not stress points, just areas that would benefit from another pair of eyes.
 
 Please don't spend time on these — I know:
 
-- **Colour management modes** (Reference / OS / Bypass) — not built. Right now
+- **Color management modes** (Reference / OS / Bypass) — not built. Right now
   Manifold shows the same thing macOS shows, which is not reference-accurate in the
   shadows. This is next.
 - **LUT loading** — not built.

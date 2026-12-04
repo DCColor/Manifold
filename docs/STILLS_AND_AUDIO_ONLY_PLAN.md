@@ -37,26 +37,26 @@ source committing over a hold. The card at the 720 × 569 minimum. A file rewrit
 
 - **The decode is in phase 1**, not after the commit, in the new leaf target `StillImageInfo`. A file with a good header and bad data is refused
   with the current file left alone. A JPEG cut short still opens, showing what macOS can decode.
-- **`metadata` stays nil for a still.** `stillInfo` and `stillPicture` carry it, so nothing reaches the output's colour or mode. The file name
+- **`metadata` stays nil for a still.** `stillInfo` and `stillPicture` carry it, so nothing reaches the output's color or mode. The file name
   overlay reads `stillInfo`.
 - **Raster sizes stay on for a still** (§3.3) through a new `rasterControlsEnabled`. `colorControlsEnabled` is off, as for audio-only.
 - **An extra Headroom row, "Mastering peak N nits (from file)"**, for a file with `mdcv` and no `clli`: there "macOS assumes 1,000 nits" would be
   false (B0 result). HLG with no `clli` says "Peak not stated", because what macOS assumes for HLG was not measured. A file reporting another
   number the scan cannot see says "Peak not stated" too.
-- **The bar for a still** keeps Open, guides, Inspector, Refresh, scopes, DeckLink, Streaming, Color (face "Still", greyed), the display transform
-  (greyed, its tooltip the still sentence) and the pin, on one row or two.
+- **The bar for a still** keeps Open, guides, Inspector, Refresh, scopes, DeckLink, Streaming, Color (face "Still", grayed), the display transform
+  (grayed, its tooltip the still sentence) and the pin, on one row or two.
 
 **Measured 2026-11-05 (AX, logs, SDI loopback `capture`, `.build-cc` Profile build):** nine of the 12 fixtures were opened in the app, one or more of each kind, with the
 right format, size, HDR type and headroom row. Unit tests read six on real files. `IMG_0026` reads 4284 × 5712 (rotated). Refusals: DPX by name and with its banner, a truncated PNG, random bytes named
 `.jpg`. A PNG named `.jpg` opens as a PNG. View ▸ 25% and 50% size the window ("50% — 2016×1512"). The chain readout shows the still sentence.
-Colour menu items are off. The window's bar has no play, scrubber, mute or audio track. Opened over a playing video: the transport goes, meters
+Color menu items are off. The window's bar has no play, scrubber, mute or audio track. Opened over a playing video: the transport goes, meters
 read no audio track.
 
 On the wire, in one window, output 1080p24: PQ video reads Rec. 2020, HDR, ANC on every frame. The still reads Rec. 709, dynamic range 0, no ANC,
 one hash across 78 frames, every sample Y 64, Cb/Cr 512, mode unchanged. Back on the video, Rec. 2020, HDR and ANC return, and the scope header
 reads Rec. 2020. Video → still → audio-only → still → video each swap the DeckLink menu row, and no re-establish was logged.
 
-**Scopes on a still, measured 2026-11-05 (`MANIFOLD_SCOPE_PROBE=1`, the bins the kernels wrote; DEBUG builds):** a generated 8-bit sRGB grey ramp reads bins 0
+**Scopes on a still, measured 2026-11-05 (`MANIFOLD_SCOPE_PROBE=1`, the bins the kernels wrote; DEBUG builds):** a generated 8-bit sRGB gray ramp reads bins 0
 to 1023, and code 63, 127, 191, 255 land at 253, 509, 766, 1023 on the waveform, each the code × 1023 ÷ 255. The PQ AVIF's parade tops at bin 991, its
 peak code, 7,429 nits, tagged CICP 9-16-9. The Ultra HDR JPEG tags 12-13-1 from its ICC colorants and `para` curve, and every header reads "SDR base image
 (gain map not applied)", as does `IMG_0026`, upright. Unit tests hold every ramp code at 16 bits, a Display P3 file unmoved, and all 8 orientations
@@ -104,7 +104,7 @@ brighter than Preview. **B2 uses route C.**
 
 - Inspector headroom rows state their source: gain map **"HDR capacity N nits (from file)"**; PQ with `clli` **"MaxCLL N nits (from
   file)"**; PQ without **"Peak not stated; macOS assumes 1,000 nits"**.
-- The gain-map type is labelled from the file (Adobe XMP or ISO 21496-1), not from ImageIO's ISO key alone.
+- The gain-map type is labeled from the file (Adobe XMP or ISO 21496-1), not from ImageIO's ISO key alone.
 - Read the file type **before** properties.
 - The skin "banding" on the JPEGR looks like skin texture. The gain-map offset question goes to GradeShare, not Manifold.
 
@@ -187,7 +187,7 @@ with silent audio, and the DeckLink menu says so: "Audio-only files aren't sent 
 
 | Route | Still | Audio-only `.wav`/`.mp3`/`.m4a` etc. | Audio-only `.mov` |
 |---|---|---|---|
-| Open panel | Greyed: `.movie` only (`WindowDeck.swift:928`) | Greyed, deliberately (`:925-927`) | Allowed |
+| Open panel | Grayed: `.movie` only (`WindowDeck.swift:928`) | Grayed, deliberately (`:925-927`) | Allowed |
 | Drop on a window | Accepted, then refused by the engine (`ContentView.swift:1168-1171`) | **Declined silently** (`:1163-1167`). They conform to `public.audio`, not `.movie` or `.image` (measured) | Accepted |
 | Finder Open With | Not claimed: only movies are (`project.yml:336-342`) | Not claimed | Claimed |
 | Reaches the engine (all by reading) | Banner "Manifold plays video — still images aren't supported." (`FrameEngine.swift:1648-1654`) | Banner "…its video track is unreadable" (`:1708-1712`), which is the wrong sentence for a healthy file | Banner "…it has no video track." (`ContainerSlackRoute.swift:76`) |
@@ -250,7 +250,7 @@ Autoplay does not apply. A file change is picked up by `SourceFileWatcher` as fo
 
 ### 3.2 Color controls and readout
 
-- **Greyed:** display mode control, interpretation control, LUT load, the Color menu, and their keys (`displayOS` to
+- **Grayed:** display mode control, interpretation control, LUT load, the Color menu, and their keys (`displayOS` to
   `resetInterpretation`, `ShortcutCatalog.swift:56-64`), through one new `colorControlsEnabled` gate in
   `installShortcutHandlers` (`ContentView.swift:1671`).
 - **Also off:** hold-to-compare, Bypass, Export Frame. `exportFrame` is gated only on the renderer existing
@@ -278,14 +278,14 @@ Autoplay does not apply. A file change is picked up by `SourceFileWatcher` as fo
 **Decision (Robbie, 2026-11-05), replacing "scopes off":** principle as for video: scopes show the file, not the display. The window stays route C,
 untouched by this.
 
-- **Pixels.** The still is decoded once from disk with no colour conversion, and fed to the scopes as a single frame: ImageIO's plain decode, so no
-  gain map and the stored encoding and profile, drawn at 16 bits into a context in the image's own colour space, EXIF orientation applied without
+- **Pixels.** The still is decoded once from disk with no color conversion, and fed to the scopes as a single frame: ImageIO's plain decode, so no
+  gain map and the stored encoding and profile, drawn at 16 bits into a context in the image's own color space, EXIF orientation applied without
   filtering. `MetalVideoRenderer` holds it as an `rgba16Unorm` texture, and the four `computeXGPU` calls read that in place of the offscreen ring.
 - **Tags, from the file.** The file's CICP first (`colr nclx`, PNG `cICP`), so PQ and HLG AVIF/HEIF by their CICP; then the profile, by name or from its
   ICC colorants and curve. A profile with no CICP code (Adobe RGB) and an untagged file resolve as Rec. 709 and say so on every header:
   "Adobe RGB (1998): no CICP code, read as Rec. 709", "Untagged: read as Rec. 709".
 - **Gain-map files.** The SDR base image as stored, with the header "SDR base image (gain map not applied)".
-- **The codes are not source or picture codes.** Those set the layer's colourspace and EDR behind the `NSImageView`, and a loaded LUT would restate them
+- **The codes are not source or picture codes.** Those set the layer's colorspace and EDR behind the `NSImageView`, and a loaded LUT would restate them
   as its output. So the renderer keeps `stillScopeColor` beside the frame, the scope maths read it, and `ScopeColorFeed` stays the only writer of the
   scope models. Source and picture codes stay nil, the layer and the SDI tag are unchanged, and the chain readout keeps its one line.
 - **Limits.** Above 8192 pixels on the longer side, every Nth pixel, never filtered, so the values stay the file's. CMYK and Lab have no RGB values, so
@@ -383,7 +383,7 @@ rate and channels, for WAV 44.1 and 48 kHz, 6-channel WAV, AIFF, M4A, MP3, FLAC,
 **Card:** file name, format (e.g. "WAV · 24-bit PCM"), channels (with layout when declared), sample rate, duration. Metal and
 sample-buffer surfaces stay behind it, black.
 
-- **Size:** a fixed 16:9 `displaySize` for the window sizer. Raster sizes are greyed, since a percentage of nothing is
+- **Size:** a fixed 16:9 `displaySize` for the window sizer. Raster sizes are grayed, since a percentage of nothing is
   false, and `RasterReadout` stays silent. In overlay mode the card's content sits above the HUD area so controls never cover it.
 - **Transport:** normal scrubber, play, loop, mute, audio track. Readouts use elapsed time, and source TC falls back as it
   does today (`ContentView.swift:3589-3591`).
@@ -392,7 +392,7 @@ sample-buffer surfaces stay behind it, black.
   ⇧←/⇧→, forward shuttle and J-as-pause remain.
 - **Meters:** the existing Audio Meters panel (`ContentView.swift:20-30`), fed by the same tap. Video scopes are off as for a
   still. The tray does not open itself (D5).
-- **Color controls:** greyed. Readout line "Audio-only file".
+- **Color controls:** grayed. Readout line "Audio-only file".
 - **A/V offset:** nothing to do. That control exists only for live sources (`LiveAudioOffset.swift:190-193`).
 - **BWF timecode:** a small RIFF chunk scanner in a leaf target, handling `RF64`, reads `bext` `TimeReference`, plus iXML
   `TIMECODE_RATE` when present. Inspector rows: **Timecode** only when a rate is stated, otherwise **Time Reference** as
@@ -406,7 +406,7 @@ This section and §5.4 are **0.9.3 (B5)**. **Built 2026-11-14 on the card-clock 
 
 **Release prep (Robbie, 2026-11-14):** the card was checked by eye by Robbie over HDMI to his ATEM, at 2160p23.98 (the ATEM
 down-converting) and 1080p: correct. Output restart with the file open: correct. A by-eye check through a switcher, not a reference
-judgement. Output started before the file was opened (Robbie, by eye): opening an audio-only file with DeckLink output already running
+judgment. Output started before the file was opened (Robbie, by eye): opening an audio-only file with DeckLink output already running
 works as expected, in both directions (video to audio-only and back). Still not covered: interlaced modes. Appended edges at a Pause are
 logged only for 0.9.3 (`docs/BUGS.md`, post-release). The audio-only fixtures (`~/Code/_scratch/manifold-1c-wire/fixtures/ao*`) are
 kept until 0.9.3 ships, then deleted. After 0.9.3 (`docs/ROADMAP_IDEAS.md`): the disabled menu item worded "Follow source — no video in
@@ -483,7 +483,7 @@ HDR mode, on macOS 26.
 | HDR: iPhone gain-map HEIC, Ultra HDR JPEG, PQ AVIF, HLG HEIC | **LG**, HDR mode | Highlights match Preview, and SDR parts do not shift. A sanity check, not a reference judgment |
 | Pixel values, SDR | **ASUS** | Manifold window capture equals the value expected from ColorSync |
 | Rotated EXIF, 16 × 16, 100 MP, portrait at the minimum window, corrupt file, DPX, extension mismatch | LG | Correct size and refusal, current file kept on refusal |
-| Greyed controls, keys and Export Frame; LUT returns with the next video; scope headers | LG | As §3.2 |
+| Grayed controls, keys and Export Frame; LUT returns with the next video; scope headers | LG | As §3.2 |
 | Output while a still is open, after an HDR video | SDI monitor | Black, tagged SDR, no stale frame, no re-lock. True reference monitoring is over SDI |
 
 **Audio-only, attended, 0.9.2:**

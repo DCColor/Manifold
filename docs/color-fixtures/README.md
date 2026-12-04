@@ -1,4 +1,4 @@
-# Colour fixtures and the Experiment 3 harness
+# Color fixtures and the Experiment 3 harness
 
 Everything needed to measure what transfer function a `CAMetalLayer` destination actually
 applies, on any Mac. Moved here out of a session scratchpad, which does not survive.
@@ -31,18 +31,18 @@ do not ignore that warning.
 
 | Step | File | What it does |
 |---|---|---|
-| 1 | `make_wedge.py` | Generates `wedge.mov` + `wedge.mov.patches.json` — 48 flat grey patches, 32 of them below code 0.25, because the region of interest is the toe. Both are committed; regenerate only if the patch set changes. |
+| 1 | `make_wedge.py` | Generates `wedge.mov` + `wedge.mov.patches.json` — 48 flat gray patches, 32 of them below code 0.25, because the region of interest is the toe. Both are committed; regenerate only if the patch set changes. |
 | 2 | `sweep.sh` | For destination 0/1/2: writes `/tmp/manifold_debug_cs`, launches the app on the wedge, finds the window, `screencapture`s it, extracts raw samples. |
 | 3 | `getwin.swift` | Window id + bounds of the largest on-screen Manifold window. Compiled by `sweep.sh`. |
 | 4 | `extract.swift` | PNG → `raw_N.raw` (straight from the data provider) + `raw_N.icc` (the display profile the capture was tagged with). Compiled by `sweep.sh`. |
-| 5 | `parse_icc.py` | Full characterisation of any ICC's TRC — `para` vs `curv`, the gamma, and a fit against candidate transfer functions. |
+| 5 | `parse_icc.py` | Full characterization of any ICC's TRC — `para` vs `curv`, the gamma, and a fit against candidate transfer functions. |
 | 6 | `analyze2.py` | Decodes each capture through the display's own TRC and fits the layer's decode curve against the candidates. |
 
 ## Two things that will silently give you a wrong answer
 
 **Decoding the capture through CoreGraphics.** Experiment 1 established that the CG conversion
 path introduces a 1/16 linear toe for pure-power TRCs. Decode a capture through that path and
-you manufacture the very artefact the test is looking for. `extract.swift` therefore pulls bytes
+you manufacture the very artifact the test is looking for. `extract.swift` therefore pulls bytes
 straight from the PNG's data provider and dumps the profile for independent numeric evaluation;
 `analyze2.py` does the arithmetic itself. Do not "simplify" either by using `NSImage` or
 `CGColorSpace` conversion.
@@ -57,7 +57,7 @@ broken. It now reads the TRC out of `raw_0.icc` and prints what it found before 
 
 `MetalVideoRenderer` reads that file **once**, when the renderer is constructed, and seeds
 `debugDestination` from it — `0` = source-derived (today), `1` = `kCGColorSpaceITUR_709`,
-`2` = synthesised `para` type-0 γ2.4. So the file is written *before* launch and the app is
+`2` = synthesized `para` type-0 γ2.4. So the file is written *before* launch and the app is
 relaunched per destination, which is what lets the sweep run with no keystroke injection and no
 Accessibility permission.
 
@@ -79,8 +79,8 @@ on-screen difference nobody notices.
 bash docs/color-fixtures/make_stream_fixtures.sh          # → build/stream-fixtures/ (gitignored)
 ```
 
-The S0 6 × 3 chart (`make_patches.py`, greys and 100 % / 50 % R G B C M Y) as 1280 × 720 H.264 in three colour
-variants: `919` (SPS VUI 9/1/9), `undecl` (the same slices with the colour description set to unspecified) and
+The S0 6 × 3 chart (`make_patches.py`, grays and 100 % / 50 % R G B C M Y) as 1280 × 720 H.264 in three color
+variants: `919` (SPS VUI 9/1/9), `undecl` (the same slices with the color description set to unspecified) and
 `666` (6/6/6, encoded through the 601 matrix). Each comes as `chart_V_aac.ts` (SRT, HLS), `chart_V_opus.ts`
 (publishing into MediaMTX for WHEP) and `hls_chart_V/` (10-loop VOD).
 
@@ -112,12 +112,12 @@ Its content and its DNxHR header are **709**, gamma 2.4 (`[LIBAV-COLOR] containe
 It is the fixture for a container / bitstream disagreement on the MXF / DNx path (`COLOR_MANAGEMENT_FINDINGS.md` §6.11,
 *MXF / DNx: the container drives the picture*).
 
-**Expected result, which is correct behaviour and not a defect:**
+**Expected result, which is correct behavior and not a defect:**
 - The picture decodes with the **container's matrix** (Rec. 2020), so it looks wrong: the container drives the picture,
   as decided on 2026-10-12.
 - `[MATRIX] … — agree` on Rec. 2020: picture, scopes, SDI and readout agree.
 - `[LIBAV-COLOR] … ⚠️ DISAGREE on matrix — container used`, logged once.
 - The readout's Tags line shows `⚠️ container disagrees with the dnxhd decoder: matrix 9 vs 1 — …`.
 
-The colour override is how a user asserts the true colour of a file like this one.
+The color override is how a user asserts the true color of a file like this one.
 

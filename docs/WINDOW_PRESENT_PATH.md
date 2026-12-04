@@ -59,7 +59,7 @@ not kept.
 `displayTick` (`MetalVideoRenderer.swift:3509-3555`):
 
 1. `noteDeckLinkTick` (`:3511`): the pull margin's tick interval.
-2. `performDisplayTick()`. Its top installs any pending colour state, drawable size and geometry (`:3567-3660`). The colour state
+2. `performDisplayTick()`. Its top installs any pending color state, drawable size and geometry (`:3567-3660`). The color state
    opens a `CATransaction` that stays open until the tick's present (`:3620-3629`; closed by `closeColorStateTransaction`, `:4752`).
    - **A new-frame tick** goes into `renderPixelBuffer`, pacer branch (`:4341-4364`): it commits the offscreen and SDI command
      buffer (`:4350`), sets `deferredPresent` (`:4356`), then calls `servePacedPresent()` (`:4357`).
@@ -82,7 +82,7 @@ not kept.
 | `cb.commit()` | `:4554` | UNKNOWN (inference: no) | no |
 | `presentDrawable` → `waitUntilScheduled()` | `:4727` | **yes, by design**: waits for the GPU to schedule the buffer (comment `:4719-4723`) | no |
 | `CATransaction.begin` / `drawable.present()` / `CATransaction.commit()` | `:4747-4750` | UNKNOWN (inference: a commit to the render server can wait on it) | no |
-| `closeColorStateTransaction()`: commits the colour transaction if one is open | `:4752`, `:4759-4763` | as above | no |
+| `closeColorStateTransaction()`: commits the color transaction if one is open | `:4752`, `:4759-4763` | as above | no |
 
 `presentsWithTransaction = true` is set once, at init (`:1252-1261`). In pacer mode `recordRenderPerf` is passed `present: 0`
 (`:4359-4361`), so **`[RENDER-PERF] presMs=0.00` in every pacer log is a constant, not a measurement**. Its `drawMs` is the new-frame
@@ -190,7 +190,7 @@ From `win.py` over the `[PACER] desktop` lines with rendered > 0. Misses are fro
 | Render GPU, render latency | unchanged (§12.2), lat p50-of-max 0.70–0.71 ms | 0.69–0.70 | 0.72 | 0.69–0.70 | No |
 | Thermal | not logged. `pmset -g therm` today: "No thermal warning level has been recorded" | the same | the same | — | UNKNOWN |
 | System memory pressure, swap | **not logged: UNKNOWN** | | | | |
-| WindowServer CPU, GPU utilisation, compositor latency | **not logged: UNKNOWN** | | | | |
+| WindowServer CPU, GPU utilization, compositor latency | **not logged: UNKNOWN** | | | | |
 | Presented-handler latency (the quantity the gate counts) | **not logged: UNKNOWN**; only its effect, the hold counts | | | | |
 | Other processes' windows on either display | **not logged: UNKNOWN** | | | | |
 
@@ -227,8 +227,8 @@ From `win.py` over the `[PACER] desktop` lines with rendered > 0. Misses are fro
 Invariants any option must keep (from `CARD_PULL_MARGIN.md` §6 and the code):
 - the SDI frame is the window's offscreen render, published to the ring from that command buffer's completion (`:4341-4350`, `:4326`);
 - `noteDeckLinkTick` sees pacer ticks only (`:3511`, `:5486-5494`). Its median interval sets the pull margin;
-- the colour state, drawable size and geometry have one writer, on the thread that calls `nextDrawable`/`present` (`:3567-3617`). The
-  colour transaction lands in the same commit as the frame that shows it (`:3620-3625`; BUGS mode-change entry);
+- the color state, drawable size and geometry have one writer, on the thread that calls `nextDrawable`/`present` (`:3567-3617`). The
+  color transaction lands in the same commit as the frame that shows it (`:3620-3625`; BUGS mode-change entry);
 - the idle machinery's contract (`OutputPacer.swift:13-17`; `noteIdleTick` `:846-870`, which waits for `deferredPresent == nil`);
 - the renderer watchdog reads `watchTickBegan`/`watchTickEnded` (`:3540`, `:3551`).
 
@@ -241,7 +241,7 @@ Invariants any option must keep (from `CARD_PULL_MARGIN.md` §6 and the code):
   callback is not `displayTick`, so it does not touch `noteDeckLinkTick`, the selection, the idle stamp or the watchdog clocks. Each
   vsync, if the mailbox holds a frame not yet shown, the callback presents it, keeping today's gate on in-flight presents. If no
   drawable is free, it skips that vsync.
-- Every layer-property writer moves to the present thread for the pacer's duration: the colour state, `drawableSize`, the colour
+- Every layer-property writer moves to the present thread for the pacer's duration: the color state, `drawableSize`, the color
   transaction and the field view. The link's thread becomes the "one thread" that the comments at `:3570-3617` require.
 - The offscreen ring goes from 2 to 3 (`:618`). The present can read slot N while the pacer writes N+1, and N+2 cannot overwrite a
   slot still being read unless the present falls two frames behind. Today a deferred present always runs before the next render
@@ -252,10 +252,10 @@ Invariants any option must keep (from `CARD_PULL_MARGIN.md` §6 and the code):
 **Risk to the card-lock paths**
 - Pull, ring, convert, card lock, Stage 2, slips: no code change. The ring is still fed from the offscreen completion.
 - **Margin:** low, provided the present callback cannot reach `noteDeckLinkTick`. Test it.
-- **Idle:** medium. There would be two tick sources. The link must stop with the pacer at idle, honouring `setRunning(false)`
+- **Idle:** medium. There would be two tick sources. The link must stop with the pacer at idle, honoring `setRunning(false)`
   waiting for a tick in flight. `canIdle` must look at the mailbox, not `deferredPresent`.
-- **Colour:** medium. Moving the colour install off the tick thread changes ordering that is protected by measurement (84 switches,
-  BUGS mode-change entry). This is window-only. SDI colour is in the offscreen.
+- **Color:** medium. Moving the color install off the tick thread changes ordering that is protected by measurement (84 switches,
+  BUGS mode-change entry). This is window-only. SDI color is in the offscreen.
 - **GPU:** two command buffers per frame on one queue, as today. Unchanged.
 - **Scopes:** one more offscreen texture (memory). Scopes read through `offscreenReadableIndex`, which is unchanged.
 - **Size:** the largest change of the three, in a non-protected file. `OutputPacer.swift`, `FrameEngine.swift` and the pull are
@@ -278,13 +278,13 @@ Invariants any option must keep (from `CARD_PULL_MARGIN.md` §6 and the code):
 - At the pacer switch, the render thread clears `presentsWithTransaction` and restores it at stop.
 - `servePacedPresent` encodes and calls `cb.present(drawable)` before `cb.commit()`. It has no `waitUntilScheduled` and no
   `CATransaction` (`:4554-4559`; the warning at `:4711-4715` applies only while the flag is true).
-- The colour transaction is committed at the end of the tick on its own, as on a tick that presents nothing (`:3625`).
+- The color transaction is committed at the end of the tick on its own, as on a tick that presents nothing (`:3625`).
 
 **Risk to the card-lock paths**
 - None directly: it removes work from the pacer thread.
 - Window-only costs:
   - during a live resize, a frame can land at the wrong geometry, which is the reason for the flag (`:1252-1257`);
-  - a colour-state change can show one window frame under the old state for 3–7.5 ms (the measured gap, `:3621-3623`).
+  - a color-state change can show one window frame under the old state for 3–7.5 ms (the measured gap, `:3621-3623`).
 - It does not make SDI independent. `nextDrawable` still runs on the pacer thread and still blocks when the pool is empty. It removes
   only the two calls this audit suspects, and if §4.1 shows the block is elsewhere, B does nothing.
 
@@ -321,7 +321,7 @@ the threshold. Plus a presented/s count in the holding windows.
 
 ## 4. Recommendation
 
-### 4.1 First: measurement only (DEBUG, no behaviour change) — run on night 4, §5
+### 4.1 First: measurement only (DEBUG, no behavior change) — run on night 4, §5
 
 In `servePacedPresent` and `presentDrawable`, time `makeCommandBuffer`, `encodeDisplayStage`, `commit`, `waitUntilScheduled`,
 `CATransaction.commit` and `closeColorStateTransaction` separately, into the existing 10 s line. Record per present:
@@ -376,7 +376,7 @@ Line numbers are HEAD `b752fac`. This replaces §3 B's outline for the build.
 (`:4839`) → `waitUntilScheduled()` (`:4845`) → `CATransaction.begin` / `drawable.present()` / `CATransaction.commit()` (`:4871-4880`) →
 `closeColorStateTransaction()` (`:4885`, `:4900-4904`). `presentsWithTransaction = true` is set once, at init (`:1263`).
 - Night 4: `CATransaction.commit` was the step on 239 of 245 missed ticks, and `waitUntilScheduled` on 4 (§5.3).
-- `closeColorStateTransaction` was 0.001 ms at p99, so no colour transaction was open on those ticks: the commit that blocked was
+- `closeColorStateTransaction` was 0.001 ms at p99, so no color transaction was open on those ticks: the commit that blocked was
   the outermost one, the present's own. CONFIRMED (§5.1).
 
 **What changes** (switch `MANIFOLD_PACER_PRESENT_TX=0`, read once into a `static let`, DEBUG, default unset = today exactly):
@@ -388,13 +388,13 @@ Line numbers are HEAD `b752fac`. This replaces §3 B's outline for the build.
    and no `CATransaction`. Today the commit comes before `presentDrawable`; a non-transactional present must be encoded before the
    commit. `presentDrawable` stays the one place every present goes through (`:4836`): it takes the uncommitted buffer and branches on
    the layer's current mode, so the link path (`:4417`) and the clear present (`:4922`) are correct in either mode.
-3. **A tick that carries layer state stays transactional, for that one frame.** If the tick installed a colour state
+3. **A tick that carries layer state stays transactional, for that one frame.** If the tick installed a color state
    (`colorStateTransactionOpen`, `:3647`) or a new `drawableSize` (`:3634-3636`), it sets `presentsWithTransaction = true` before
    `nextDrawable`, presents exactly as today, and sets it back afterwards. Those ticks keep today's cost and today's guarantees.
-   Whether the layer honours a mode change between consecutive presents is UNKNOWN: no Apple header states it. The attended check below
-   decides it. If it does not, the fallback is plain B (property false throughout), with the colour and EDR risks below taken as stated.
+   Whether the layer honors a mode change between consecutive presents is UNKNOWN: no Apple header states it. The attended check below
+   decides it. If it does not, the fallback is plain B (property false throughout), with the color and EDR risks below taken as stated.
 4. **Unchanged:** the gate, the in-flight count and its presented handler, the rate hold, `deferredPresent`, the SDI commit (before the
-   present, `:4330-4340`), and the colour install's position above `nextDrawable` (`CAMetalLayer.h`: "Must be set before calling
+   present, `:4330-4340`), and the color install's position above `nextDrawable` (`CAMetalLayer.h`: "Must be set before calling
    nextDrawable", comment `:3655-3656`).
 
 **Risks.**
@@ -404,11 +404,11 @@ Line numbers are HEAD `b752fac`. This replaces §3 B's outline for the build.
   - Step 3 makes the frames whose `drawableSize` changed transactional. But `setLayoutSize` reaches the tick one tick later, so a drag
     can still show stretched frames. Inference.
   - The cost is window-only, only with output on, and only while the window is being resized.
-- **Colour-state sync:** committed on its own, the colour state reached the render server 3–7.5 ms before the repainted frame (84
+- **Color-state sync:** committed on its own, the color state reached the render server 3–7.5 ms before the repainted frame (84
   switches measured, the BUGS mode-change entry; comment `:3637-3641`). Step 3 keeps those ticks transactional, so the frame and its
   state still land in one commit. Plain B (no step 3) would bring back a one-composite window of old picture under new state on every
   Display Transform, LUT or source change with output on.
-- **EDR metadata:** `colorspace`, `wantsExtendedDynamicRangeContent`, `edrMetadata` and `toneMapMode` are installed in the colour
+- **EDR metadata:** `colorspace`, `wantsExtendedDynamicRangeContent`, `edrMetadata` and `toneMapMode` are installed in the color
   transaction (`:3653-3658`). Under step 3 they and the first frame drawn under them share one commit. Under plain B, an HLG or PQ frame
   in "As macOS Shows It" could be composited once under the previous EDR state, which would show as a one-frame brightness or tone step
   on an HDR display.
@@ -436,7 +436,7 @@ Line numbers are HEAD `b752fac`. This replaces §3 B's outline for the build.
 - **Attended, separately, not in the soak** (`CLAUDE.md` "Test environment": HDR and by-eye checks on the LG; the ASUS only for byte
   comparisons), with output on and B on:
   - a live window resize, watched for stretched frames;
-  - Display Transform switches, and an HLG and a PQ file in As macOS Shows It, watched for a one-frame colour or brightness step at
+  - Display Transform switches, and an HLG and a PQ file in As macOS Shows It, watched for a one-frame color or brightness step at
     each switch.
 
 ---
@@ -655,9 +655,9 @@ p50 / p99 / max, ms. Under B the present is scheduled from the command buffer, s
   400 log lines after `[TRANSPORT] seek` and `[CADENCE-SWAP]` (`CARD_PULL_MARGIN.md` §18.5). That is night 4's post-seek shape (§5.3).
   It is not the present path, and B does not touch it.
 - **The pacer and the measurement differ** only by ticks that ended past more than one deadline (`CARD_PULL_MARGIN.md` §18.2).
-- **State ticks under B: none in the soak.** "Presents transactional" was 0 on every B-on block. So no colour install and no drawable-size
+- **State ticks under B: none in the soak.** "Presents transactional" was 0 on every B-on block. So no color install and no drawable-size
   change happened while the pacer presented, and §4.5 step 3 (a transactional present for that one frame) was never exercised. Whether
-  the layer honours a mode change between consecutive presents is still UNKNOWN. The attended checks decide it.
+  the layer honors a mode change between consecutive presents is still UNKNOWN. The attended checks decide it.
 - **§4.5's planned B-on items** (reported here; `RIG.md` judged only its own criteria 1–3):
 
 | §4.5 item | Block 2 | Block 4 | Block 5 | Met |
@@ -742,7 +742,7 @@ The misses are spread, not clustered. A large CCC copy never overlapped a block,
   1. B's attended checks (§4.5) have not been run: a live resize under output, Display Transform switches, and HLG and PQ in As macOS
      Shows It, on the LG. Step 3's state ticks were not exercised by the soak (§6.2).
   2. What `CATransaction.commit` waits for, and why the ASUS mode degrades: UNKNOWN.
-  3. Choosing between B as shipped behaviour, A, or B then A is Robbie's decision. This section does not make it.
+  3. Choosing between B as shipped behavior, A, or B then A is Robbie's decision. This section does not make it.
 
 ---
 
@@ -758,10 +758,10 @@ B off all four switches were clean.
 ### 7.1 What a state tick does under B
 
 All of it runs on the pacer thread. The pacer calls `displayTick` synchronously (`:560-561`), and that thread is the layer's only writer.
-1. **The mode flips at the top of the tick** (`:3711-3716`). With the pacer on and a colour state pending, `wantTransaction` is true, so
-   `presentsWithTransaction` goes false → true. The write is outside any explicit `CATransaction`, because the colour transaction opens
+1. **The mode flips at the top of the tick** (`:3711-3716`). With the pacer on and a color state pending, `wantTransaction` is true, so
+   `presentsWithTransaction` goes false → true. The write is outside any explicit `CATransaction`, because the color transaction opens
    below it (`:3729`).
-2. **The colour state is installed** inside an open transaction (`:3728-3790`): colorspace, EDR, `edrMetadata`, `toneMapMode`,
+2. **The color state is installed** inside an open transaction (`:3728-3790`): colorspace, EDR, `edrMetadata`, `toneMapMode`,
    `activeReference`. That transaction stays open until the present (`:3722-3727`).
 3. **The frame goes through the pacer branch either way.** On a new-frame tick it is the new frame. On a repeat tick it is
    `pendingRefresh` re-rendering `lastPixelBuffer` (`:4044-4051` → `renderPixelBuffer`, set by `publishColorState` at `:2224`). Both
@@ -770,7 +770,7 @@ All of it runs on the pacer thread. The pacer calls `displayTick` synchronously 
    - The gate lets a present through while `inFlight ≤ presentsWaitingLimit`, which is **2 above 60 Hz** (`OutputPacing.swift:92-95`).
    - Then `nextDrawable()` (`:4678`). This is the 1000.22 ms call: `drawMs` on a pacer tick is this wait (`:4465`).
    - `scheduledPresent` is false, because the layer is now transactional (`:4706`). So it runs `cb.commit()`, then `presentDrawable`'s
-     transactional arm (`:4959-4980`): `waitUntilScheduled`, then `CATransaction.begin` / `present()` / `commit`, nested in the colour
+     transactional arm (`:4959-4980`): `waitUntilScheduled`, then `CATransaction.begin` / `present()` / `commit`, nested in the color
      transaction, which `closeColorStateTransaction` commits (`:5020-5024`).
 5. **The next tick has no state**, so `presentsWithTransaction` goes true → false (`:3715`), and presents are scheduled from the command
    buffer again (`:4706-4711`, `:4946-4951`).
@@ -832,9 +832,9 @@ the default three: the code sets neither `maximumDrawableCount` nor `allowsNextD
 
 | Option | Change | Certainty it removes the stall | What else it changes |
 |---|---|---|---|
-| **1. Never toggle per tick ("plain B")** | `:3713-3714`: `wantTransaction = !pacerOn`, dropping `stateTick`. The mode changes only when the pacer starts or stops. State ticks take the scheduled path; `closeColorStateTransaction` commits the colour state just after `cb.commit()` (`:4946-4951`). | High. Night 5 ran 135 min of B-on blocks, all without state ticks and all clean; only the per-tick toggle is new on a state tick. Not yet shown at 120 Hz. | §4.5's named risks come back: the colour state can reach the render server a few ms apart from its first frame (3–7.5 ms measured before 0.9.1). That can show one composite of the old picture under the new state, or a one-frame EDR or tone step in As macOS Shows It, on Display Transform, LUT and source changes with output on. A resize can show stretched frames. Window only, output on only. B off is unchanged. |
-| 2. Drain before the transactional frame | On a state tick, keep the colour state pending (put it back under `refreshLock`) until `presentsInFlight == 0`, then flip, present transactionally and flip back. | Medium. It covers only the "scheduled frames stranded" half of the model, not a transactional frame stranded after the flip back. | It delays every switch under output by up to the drain (a few refreshes, up to the 0.5 s gate timeout). It touches the install ordering that 0.9.1's "one commit" fix depends on. More code on the tick's hot top. |
-| 3. Install the colour state without a transactional present | The same as 1 on the present path. Only the wording differs. | As 1 | As 1 |
+| **1. Never toggle per tick ("plain B")** | `:3713-3714`: `wantTransaction = !pacerOn`, dropping `stateTick`. The mode changes only when the pacer starts or stops. State ticks take the scheduled path; `closeColorStateTransaction` commits the color state just after `cb.commit()` (`:4946-4951`). | High. Night 5 ran 135 min of B-on blocks, all without state ticks and all clean; only the per-tick toggle is new on a state tick. Not yet shown at 120 Hz. | §4.5's named risks come back: the color state can reach the render server a few ms apart from its first frame (3–7.5 ms measured before 0.9.1). That can show one composite of the old picture under the new state, or a one-frame EDR or tone step in As macOS Shows It, on Display Transform, LUT and source changes with output on. A resize can show stretched frames. Window only, output on only. B off is unchanged. |
+| 2. Drain before the transactional frame | On a state tick, keep the color state pending (put it back under `refreshLock`) until `presentsInFlight == 0`, then flip, present transactionally and flip back. | Medium. It covers only the "scheduled frames stranded" half of the model, not a transactional frame stranded after the flip back. | It delays every switch under output by up to the drain (a few refreshes, up to the 0.5 s gate timeout). It touches the install ordering that 0.9.1's "one commit" fix depends on. More code on the tick's hot top. |
+| 3. Install the color state without a transactional present | The same as 1 on the present path. Only the wording differs. | As 1 | As 1 |
 | 4. Skip the re-present under B | It does not help. While playing, the state tick presents a new frame anyway, and the toggle, not the re-present, is what changes. On a paused deck the pacer is not presenting. | Low | It would leave a paused-under-output frame drawn under the old state until the next frame. |
 | 5. Give the pool slack at 120 Hz | Hold at `inFlight ≥ 2` instead of `> 2` under B, or `maximumDrawableCount = 4`. | Low as a fix: a stranded drawable would still be gone, only later. | It is a mitigation worth having under B whatever else is chosen: at 120 Hz `nextDrawable` already waits a refresh in steady state (§6.4's 7.0 ms). It changes the 2026-11-01 gate rule (`docs/BUGS.md`). |
 
@@ -843,10 +843,10 @@ the default three: the code sets neither `maximumDrawableCount` nor `allowsNextD
 **Small and contained:** in `App/MetalVideoRenderer.swift:3713-3714`, set `let wantTransaction = !pacerOn`. That drops step 3, so the
 layer changes mode only when the pacer starts or stops, and B becomes plain B, the fallback §4.5 named. It is one line, DEBUG-only and
 behind `MANIFOLD_PACER_PRESENT_TX=0`.
-- **What it costs:** §4.5's colour-state, EDR and resize risks under output.
+- **What it costs:** §4.5's color-state, EDR and resize risks under output.
 - **Before calling it fixed:** the attended LG checks at 120 Hz, run with B on:
   - four Display Transform switches, including OS → Bypass and OS → Reference on an HDR file, watched for a stall and for a one-frame
-    colour or tone step;
+    color or tone step;
   - a live resize.
 
 **One thing to check first:** `MANIFOLD_PRESENT_TIMING=1`'s `transactional` flag on the stalled tick says whether the 1 s wait was on
@@ -859,7 +859,7 @@ Read-only: no build, no launch, no git. Log: `~/Code/_scratch/manifold-plainb-lg
 line of that log.
 
 **The run was plain B.** The log does not print `MANIFOLD_PACER_PRESENT_TX`. But every `[PRESENT-TIMING]` window, and the final total,
-reads `presents transactional 0, scheduled 3352` (`:1361`), across 18 colour-state installs made while the pacer presented. With B off
+reads `presents transactional 0, scheduled 3352` (`:1361`), across 18 color-state installs made while the pacer presented. With B off
 all 3352 would be transactional. With §4.5 step 3 still in, each state tick would be. So the layer stayed scheduled throughout, which is
 §7.5's change. CONFIRMED.
 
@@ -947,7 +947,7 @@ after each install. Each line covers 10 s, and its line number is in brackets.
 - **OS → Bypass:** every Bypass install came from Reference.
 
 **Verdict: clean.**
-- 18 colour-state installs ran under the pacer with plain B: 5 OS → Reference, 3 of them on the SDR file that stalled under step 3 and 2 on the PQ file. The
+- 18 color-state installs ran under the pacer with plain B: 5 OS → Reference, 3 of them on the SDR file that stalled under step 3 and 2 on the PQ file. The
   run had 0 transactional presents, 0 WATCHDOG lines, 0 gate timeouts, 0 nil drawables and 0 pacer missed deadlines.
 - `nextDrawable` max was 3.59 ms (against 1000.22), there were 0 DeckLink late or dropped frames, and 0 card holds. No SDI slip or
   re-anchor was tied to a switch.
@@ -1037,7 +1037,7 @@ reconfiguration.
 
 | | Run 2 (plain B) | Run 3 (B off) |
 |---|---|---|
-| Line | `r2:662`, colour state #7, "after **59** present(s)" | `r3:521`, colour state #8, "after **62** present(s)" |
+| Line | `r2:662`, color state #7, "after **59** present(s)" | `r3:521`, color state #8, "after **62** present(s)" |
 | The old file's position when it stopped | 2.458333 s (`r2:648`) → 2.458333 × 24 = **59.0** | 2.583333 s (`r3:506`) → **62.0** |
 | The next `[MATRIX]` line | `r2:663`: picture decodes **Rec. 2020 (buffer tag ITU_R_2020)**, the rest Rec. 709, ⚠️ DISAGREE | `r3:522`: the same |
 | The new file's first frame drawn (`[MATRIX]` … agree, Rec. 709 tag) | `r2:711`, after main's `18:01:13.987` (`r2:708`) | `r3:554`, after `18:03:02.740` (`r3:551`) |
@@ -1071,7 +1071,7 @@ reconfiguration.
     state. Not B.
 
 **Verdict for B (runs 1–3).**
-- **SDI and pacer: clean.** Across 24 colour installs under plain B (18 in run 1, 6 in run 2), there was no 1 s stall, the pacer had 0 missed deadlines, and there
+- **SDI and pacer: clean.** Across 24 color installs under plain B (18 in run 1, 6 in run 2), there was no 1 s stall, the pacer had 0 missed deadlines, and there
   were 0 card holds and 0 DeckLink late or dropped frames. `nextDrawable` max was 3.59 ms. The live resize and a file change with output
   on were also clean. CONFIRMED.
 - **Window: not clean.** There was one hold of ≥ 0.5 s, a gate timeout, at an HDR-mode OS ↔ Bypass switch (run 2, #4 or #5). Run 3, with

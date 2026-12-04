@@ -43,9 +43,9 @@ Every stream in these files is fake. Their addresses end in `.invalid`, which ca
 Do this even if you think you have nothing to lose.
 
 1. Open **Settings ▸ General**. Under **Export and Import**, click **Export Settings…**.
-2. Tick **Keyboard shortcuts** and **Saved streams**, if they aren't greyed out.
-   - If both are greyed out, you have nothing to protect. Click **Cancel** and go to Part A.
-   - If only Saved streams is greyed out, you have no saved streams. No password is needed, so skip step 3.
+2. Tick **Keyboard shortcuts** and **Saved streams**, if they aren't grayed out.
+   - If both are grayed out, you have nothing to protect. Click **Cancel** and go to Part A.
+   - If only Saved streams is grayed out, you have no saved streams. No password is needed, so skip step 3.
 3. Type a password you'll remember in **Password**, and the same one in **Confirm password**. It needs at least 12 characters. Write it
    down somewhere safe.
 4. Click **Export…**. If macOS asks for permission to use your Keychain, click **Allow**, and note that it asked: we want to know.
@@ -81,7 +81,7 @@ Open **Manifold ▸ Keyboard Shortcuts…** and keep that window open for all of
 ### A2. Export shortcuts
 
 1. In **Settings ▸ General**, click **Export Settings…**.
-2. Leave **Keyboard shortcuts** ticked and **Saved streams** unticked.
+2. Leave **Keyboard shortcuts** checked and **Saved streams** unchecked.
 3. Click **Export…**. Name the file `Test Shortcuts`, and save it to your Desktop.
 
 **You should see:** a note that a shortcuts file is plain text, no password fields, and a saved file ending in one `.manifoldsettings`.
@@ -94,7 +94,7 @@ Open **Manifold ▸ Keyboard Shortcuts…** and keep that window open for all of
 2. Check the preview, with **Merge** selected.
 
 **You should see**, under **Will change (2)**: Show/Hide Inspector changing to ⌥⌘Y, and Show/Hide File Name changing to ⌥⌘U. If you've
-already changed these yourself, the "from" keys will differ, which is fine. If you see **Key already in use**, leave the box unticked
+already changed these yourself, the "from" keys will differ, which is fine. If you see **Key already in use**, leave the box unchecked
 and note it.
 
 3. Click **Import**.
@@ -204,7 +204,7 @@ Keychain prompt, note it.
 
 1. Click **Import Settings…**, choose `4 Streams Seed` again, and enter the password.
 
-**You should see:** **Already here (3)**, "Nothing to change.", and a greyed-out **Import** button.
+**You should see:** **Already here (3)**, "Nothing to change.", and a grayed-out **Import** button.
 
 2. Click **Cancel**.
 

@@ -9,7 +9,7 @@
 import Foundation
 
 public enum MarkerLog {
-    public enum Format: String, Sendable { case edl = "edl", csv = "csv", text = "text", xmeml = "xmeml", ffmeta = "ffmeta", youtube = "youtube", avid = "avid" }
+    public enum Format: String, Sendable { case edl = "edl", csv = "csv", text = "text", xmeml = "xmeml", ffmeta = "ffmeta", youtube = "youtube", avid = "avid", fcpxml = "fcpxml" }
 
     public static func loaded(count: Int, fingerprintMs: Int) -> String {
         "[MARKERS] loaded n=\(count) fingerprint=\(fingerprintMs)ms"
@@ -48,6 +48,23 @@ public enum MarkerLog {
             + "dropped-keywords=\(r.droppedKeywords) keywords-in-comments=\(r.appendedKeywords) "
             + "unconverted-file-markers=\(unconvertedFileMarkers)"
     }
+
+    /// Final Cut Pro XML (docs/MARKER_EXPORT_PLAN.md §16): counts only, never a name, note or the media path.
+    public static func exported(fcpxml r: FCPXMLMarkers.ExportReport, unconvertedFileMarkers: Int) -> String {
+        "[MARKERS] export \(Format.fcpxml.rawValue) n=\(r.markers) chapters=\(r.chapters) ranged=\(r.ranged) "
+            + "shortened=\(r.shortened) dropped-colors=\(r.droppedColors) keyword-ranges=\(r.keywordRanges) notes=\(r.notes) "
+            + "override-not-written=\(r.overrideNotWritten ? "yes" : "no") unconverted-file-markers=\(unconvertedFileMarkers)"
+    }
+
+    /// Final Cut Pro XML read (§16.5): counts and how the clip was matched only, never a name.
+    public static func imported(fcpxml r: FCPXMLMarkers.ReadResult, added: Int, duplicates: Int, occupied: Int) -> String {
+        "[MARKERS] import \(Format.fcpxml.rawValue) match=\(r.match) clips=\(r.clips) added=\(added) duplicates=\(duplicates) "
+            + "occupied=\(occupied) outside=\(r.outside) rounded=\(r.rounded) repeated=\(r.repeated) elsewhere=\(r.elsewhere) "
+            + "retimed=\(r.retimed) unread-keyword-ranges=\(r.unreadKeywordRanges) chapters=\(r.chapters)"
+    }
+
+    /// Final Cut Pro XML refused: not FCPXML, no clip of this file, or another rate. The reason only.
+    public static func importRefused(fcpxml reason: String) -> String { "[MARKERS] import \(Format.fcpxml.rawValue) refused: \(reason)" }
 
     /// Chapter list, ffmpeg metadata (docs/CHAPTER_MARKERS_PLAN.md §15): counts only, never a title.
     public static func exported(ffmeta r: MarkerFFMetadata.ExportReport, unconvertedFileMarkers: Int) -> String {

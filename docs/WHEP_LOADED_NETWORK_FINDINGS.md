@@ -2,7 +2,7 @@
 
 Four diagnostics exports, plus four side-by-side screenshots.
 
-- **Runs A and B** — Joey D'Anna's machine, 30–31 July 2026, wired ethernet. First real evidence
+- **Runs A and B** — Joey D'Anna's machine, July 30–31, 2026, wired ethernet. First real evidence
   from a machine that isn't the development one.
 - **Runs C and D** — a second tester machine, Wi-Fi, Herndon VA. The first WHEP-vs-SRT
   comparison taken under one set of conditions, and the pair that settles the streaming
@@ -40,7 +40,7 @@ Connection: Wi-Fi (Herndon, VA)
 Two things about machine 2 are worth recording beyond the streaming question:
 
 - **EDR headroom `potential=2.000`.** More headroom than the LG WOLED desktop display (calibrated,
-  not a reference monitor), which reports `potential=1.000`. Relevant to the colour work rather than to anything here, but this
+  not a reference monitor), which reports `potential=1.000`. Relevant to the color work rather than to anything here, but this
   is where it was first observed. It may deserve a home in `COLOR_MANAGEMENT_FINDINGS.md`.
 - **The NDI runtime is absent.** First machine on which that path has been exercised at all. No
   NDI run is included below; the absence is recorded so a later reader knows the path was
@@ -99,7 +99,7 @@ Depth held within 0.393–0.412 against a 0.400 target for the entire run, at a 
 **What this establishes:** the pipeline holds on different silicon and a 60 Hz display. Nothing
 about the render loop or the clock is specific to the development machine.
 
-**What it does not establish:** anything about behaviour under stress. This is the easy end of
+**What it does not establish:** anything about behavior under stress. This is the easy end of
 the spread that adaptive depth needs.
 
 ---
@@ -298,7 +298,7 @@ failure mode we got is the one where we were lucky about which slice went missin
 The AU should be marked damaged when its fragment is abandoned, and either dropped at the builder
 or flagged to the router as suspect. That decision needs its own thinking — dropping the AU costs
 a frame, which on a stream with intra refresh may be worse than letting a damaged one through —
-but the current behaviour, "hand it over and hope the decoder objects", is not a decision anyone
+but the current behavior, "hand it over and hope the decoder objects", is not a decision anyone
 made.
 
 ### 5.1 Two adjacent hazards, neither of which fired in Run B
@@ -391,7 +391,7 @@ physical phenomena with the same instrument. In Run B, `lost − reorder = 1`. I
 ### 8.1 The loss is bursty, which is what points at the medium
 
 Loss is not spread across the session. It arrives in one-second windows that are an order of
-magnitude worse than their neighbours, against long clean stretches:
+magnitude worse than their neighbors, against long clean stretches:
 
 ```
 lost=43     lost=48     lost=39
@@ -537,17 +537,17 @@ decides it.
 ### 10.2 The product reason, which is what actually decides it
 
 **The real deployment has the encoder and the reviewing client on different networks in
-different locations.** That is the whole point of the product: a colourist in one city, a client
+different locations.** That is the whole point of the product: a colorist in one city, a client
 in another. The cloud relay path — WHEP — is therefore the **common case**, and the local paths
 (SRT, NDI) are the exception, useful on a facility LAN and not the thing most sessions will use.
 
 So the everyday condition is precisely the one that just lost about 3% of its running time on
-ordinary domestic Wi-Fi (§8.2), with a failure mode the previously-prioritised fix does not
+ordinary domestic Wi-Fi (§8.2), with a failure mode the previously-prioritized fix does not
 address. Run B's saturated wired link is a real condition and a plausible post workflow, but it
 is not the condition the product will spend most of its life in.
 
 Ranking the fix that covers the common case below the fix that covers the exception was the
-error, and it came from prioritising on the evidence that happened to arrive first.
+error, and it came from prioritizing on the evidence that happened to arrive first.
 
 ### 10.3 The blocking question — ANSWERED, and the answer moved the work
 
@@ -557,7 +557,7 @@ verified."** It is verified now, in three parts. Read against the libdatachannel
 
 **1. Cloudflare agrees to retransmit.** The answer SDP carries both `a=rtcp-fb:96 nack` and
 `a=rtcp-fb:96 nack pli`. An earlier reading of "no feedback lines in the answer" was a PARSER
-FAULT, not a server behaviour — `split(separator: "\n")` in Swift compares against the
+FAULT, not a server behavior — `split(separator: "\n")` in Swift compares against the
 `Character` `"\n"`, and CRLF is a single extended grapheme cluster, so the split matched nothing
 and handed back the whole document as one element. Both parsers are now structural and
 payload-type-scoped; see `ManifoldWHEPParseVideoFeedback` in `DataChannelBridge.m`.
@@ -684,7 +684,7 @@ other links are visibly spending.
   on the *shape* of Run C's loss looking like wireless contention — inference, not proof. The run
   that would settle it, WHEP over wired ethernet from machine 2, has not been done.
 - **Run C's burst windows are quoted from three named one-second windows** (`lost=43`, `48`,
-  `39`). The full distribution across the session was not extracted, so "bursty" is characterised
+  `39`). The full distribution across the session was not extracted, so "bursty" is characterized
   from the extremes and the clean stretches around them rather than from a computed statistic.
 - **Nothing in these runs measures *where* Run C's 203 packets were lost.** Wi-Fi is the
   hypothesis the loss shape supports; the Cloudflare leg is not excluded by measurement.
@@ -708,7 +708,7 @@ other links are visibly spending.
   recorded as latent, not observed.
 - Run B ended with the media watchdog firing correctly — `no media for 15s on a healthy
   transport — publisher likely stopped` — when the tester stopped OBS. That is expected
-  behaviour. A reader seeing the WHEP error state at the top of that export should not read it
+  behavior. A reader seeing the WHEP error state at the top of that export should not read it
   as a fault.
 
 
@@ -928,7 +928,7 @@ That second point is a **platform constraint, not a settings choice**, and it is
 fact in this entry. Turning B-frames on in OBS does not unlock option (a); it breaks the stream.
 
 So every skipped frame is a reference frame, and option (a) degenerates to **"request a keyframe
-on every loss"** — which is precisely the behaviour removed on 2026-08-25 for costing ~22 frames
+on every loss"** — which is precisely the behavior removed on 2026-08-25 for costing ~22 frames
 per loss event and making a 0.45% link unwatchable.
 
 ### 13.5 The choice is binary, and tearing wins
@@ -936,7 +936,7 @@ per loss event and making a 0.45% link unwatchable.
 With no disposable frames there is no middle path. Every skip either tears or freezes.
 Projected on the measured picture-size distribution at 0.45% loss:
 
-| behaviour | frames to screen |
+| behavior | frames to screen |
 |---|---|
 | skip and keep decoding (**shipping**) | ~92% observed, 96.5% projected |
 | hold until a keyframe, PLI answered in 3 frames | 86.6% |
@@ -948,14 +948,14 @@ The baseline implies a PLI turnaround near **22 frames** (882 preIDR drops ÷ 40
 lands below the worst row in that table.
 
 **Both were viewed.** 92% of frames with visible tearing is substantially better than 83% with
-freezes. The judgement is a viewing judgement, not an arithmetic one, and it was made by watching
+freezes. The judgment is a viewing judgment, not an arithmetic one, and it was made by watching
 the two.
 
-⚠️ Note that this **inverts the rule stated in the AU-skip work itself** — that in a colour review
+⚠️ Note that this **inverts the rule stated in the AU-skip work itself** — that in a color review
 tool a corrupt frame is worse than a missing one, because the viewer cannot tell whether the
 artifact is in their file. That rule is still why incomplete AUs are skipped rather than submitted.
 It does **not** extend to freezing the picture for a fifth of the session, because a frozen picture
-is not "a missing frame", it is a missing *second*, and a colourist cannot grade through it at all.
+is not "a missing frame", it is a missing *second*, and a colorist cannot grade through it at all.
 The rule governs which of two frames to show; it does not license refusing to show any.
 
 ### 13.6 What would REOPEN this
@@ -997,7 +997,7 @@ one, so **0.45% packet loss costs ~3.5% of frames before anything else goes wron
   completeness rule. See §10.4 and §10.5, where the reorder window was already demoted once —
   this is a second, stronger reason to build it.
 - **Tightening the head-loss over-drop.** When a loss burst straddles a frame boundary both
-  neighbouring frames are skipped, because the missing packets took their timestamps with them.
+  neighboring frames are skipped, because the missing packets took their timestamps with them.
   There is a provable tightening available: `first_mb_in_slice == 0` identifies a picture's first
   slice, and `ue(v) == 0` is a single `1` bit, so the test is `(nal[1] & 0x80) != 0` — no SPS, no
   Exp-Golomb reader, no emulation-prevention handling. Validated offline: it identified exactly
@@ -1118,7 +1118,7 @@ header fields, so a constant 3 across many packets could not come from a wrong r
 argument was correct, and this window **confirms it against a known cause**: silent source in,
 minimal Opus frames out, decoder unaffected.
 
-The decoder's behaviour across the boundary is the corroboration that matters: `rx`, `decoded` and
+The decoder's behavior across the boundary is the corroboration that matters: `rx`, `decoded` and
 `enqueued` all advance by ~50 per second continuously, `failed=0` and `sbFail=0` throughout, and
 decoded audio duration advances **1.0 s per wall second** across the whole window
 (253.4 s → 259.5 s). Opus DTX frames decode to full-length silence; they are not dropped, and they
@@ -1165,10 +1165,10 @@ Source: `NOISE.txt`, first session, `16:12:01 → 16:13:54` (114 s). Cumulative 
 **But read the shape, not just the ratio.** Every push is front-loaded — the last one lands
 inside the first ~25 s and **every window from `16:12:23` onward is marked `(no push this
 window)`**. So the steady state is not "one push in 225 mappings", it is **zero pushes**, and the
-225:1 figure is an artefact of dividing a fixed startup cost by a 114-second run. It gets
+225:1 figure is an artifact of dividing a fixed startup cost by a 114-second run. It gets
 arbitrarily better with session length and should not be quoted as a rate. The third session in
 the same file makes the point from the other end: 66 changes → 8 pushes over ~18 s, an 8:1 ratio
-that is entirely the same startup ramp seen without the long tail to amortise it.
+that is entirely the same startup ramp seen without the long tail to amortize it.
 
 **The gate is selective, not deaf.** Across the run `clockRate` swings the full ±0.5% rail
 (0.99500 … 1.00395, ~17 cents peak-to-peak) while `smoothedRate` stays inside

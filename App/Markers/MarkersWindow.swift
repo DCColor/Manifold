@@ -99,12 +99,12 @@ private struct MarkersWindowContent: View {
             }
             ToolbarItem {
                 Button("Import…") { model.presentImport() }
-                    .help("Import Markers… (a Resolve marker EDL or Avid marker XML) into this file")
+                    .help("Import Markers… (a Resolve marker EDL, Avid marker XML or Final Cut Pro XML) into this file")
                     .disabled(!model.isActive)
             }
             ToolbarItem {
                 Button("Export…") { model.presentExport() }
-                    .help("Export Markers… (Resolve, Premiere Pro, Avid, CSV, plain text or a chapter list)")
+                    .help("Export Markers… (Resolve, Premiere Pro, Avid, Final Cut Pro, CSV, plain text or a chapter list)")
                     .disabled(!model.isActive || model.markers.isEmpty)
             }
         }

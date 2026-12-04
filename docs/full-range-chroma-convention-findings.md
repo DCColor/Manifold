@@ -172,13 +172,13 @@ The measurement was incidental — it came out of routing DNxHR decode to Apple'
 
 **The first two rows are the same content graded to the two range conventions** — identical file size, same encoder, same profile. Their format descriptions differ in **exactly one field**: `ADHR` field 6, `1 → 2`. libav's range moves with it, `1 → 2`. Their `ACLR` atoms are **byte-identical**: `41434c52 30303031 00000001 00000000`.
 
-**So `ACLR` f1 does not distinguish full from legal.** It is 1 on a full-range file and 1 on the matching legal-range file. `ACLR` f1 = 2 occurs only on `Mixed Captions.mxf`, which is the only 4:4:4 12-bit fixture here, so it plausibly tracks colour or subsampling rather than range — **that is a guess and has not been established.**
+**So `ACLR` f1 does not distinguish full from legal.** It is 1 on a full-range file and 1 on the matching legal-range file. `ACLR` f1 = 2 occurs only on `Mixed Captions.mxf`, which is the only 4:4:4 12-bit fixture here, so it plausibly tracks color or subsampling rather than range — **that is a guess and has not been established.**
 
 **The range carrier in the vended format description is `ADHR` field 6**, on this evidence. It is independently known to be load-bearing: zeroing it fails `VTDecompressionSessionCreate` with `−12910 kVTVideoDecoderUnsupportedDataFormatErr`.
 
 ### ⚠️ But `ADHR` is not in the file either — where the range actually lives in an MXF
 
-Added after the above, and it supersedes the framing rather than contradicting the measurement. **Neither `ADHR` nor `ACLR` appears anywhere in these MXF files** — grepped for the literal bytes across all four. Apple's MXF reader **synthesises** both atoms. What it synthesises them *from* is the standard SMPTE picture descriptor, and that is what an MXF actually carries:
+Added after the above, and it supersedes the framing rather than contradicting the measurement. **Neither `ADHR` nor `ACLR` appears anywhere in these MXF files** — grepped for the literal bytes across all four. Apple's MXF reader **synthesizes** both atoms. What it synthesizes them *from* is the standard SMPTE picture descriptor, and that is what an MXF actually carries:
 
 | fixture | descriptor | the declaration | depth |
 |---|---|---|---|

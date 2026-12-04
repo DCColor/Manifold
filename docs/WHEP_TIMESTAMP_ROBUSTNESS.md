@@ -26,7 +26,7 @@ Whether the viewer sees it depends on the relay, not on Manifold.
 - **The relay supplies usable sender reports** (SRs consistent with its timestamps and based on real time). Manifold's SR line fit follows the +66.6 ppm slope and cancels the error, so lip-sync holds.
 - **It doesn't.** Lip-sync starts correct and drifts steadily: about 4 ms per minute, about 92 ms at 23 min, and about 240 ms per hour. Reconnecting resets it. A fixed audio offset can't compensate, because the error grows.
 
-| Relay | SR behaviour | Result | Basis |
+| Relay | SR behavior | Result | Basis |
 |---|---|---|---|
 | Cloudflare Stream WHEP | re-stamps, SRs consistent | correct (4.5 h; SDI → OBS sender) | measured |
 | MediaMTX, `useAbsoluteTimestamp: true` | passes OBS's SRs through | correct (two OBS sources) | measured |

@@ -38,7 +38,7 @@ exist. Their exact key equivalents on this build were not read off a running app
 |---|---|---|---|---|
 | ⌘O | File ▸ Open… | `ManifoldApp.swift:243-244` | app; lands per `DeckRegistry.openFromUserAction` | no |
 | none | File ▸ Open Recent | `ManifoldApp.swift:250` | app | no |
-| ⌘1 | View ▸ 100% | `RasterSize.swift:119`, applied `:353`, `:383` | key window; greyed with no source (`:357`) | no |
+| ⌘1 | View ▸ 100% | `RasterSize.swift:119`, applied `:353`, `:383` | key window; grayed with no source (`:357`) | no |
 | ⌘2 | View ▸ 75% | `RasterSize.swift:120` | key window | no |
 | ⌘3 | View ▸ 50% | `RasterSize.swift:121` | key window | no |
 | ⌘4 | View ▸ 25% | `RasterSize.swift:122` | key window | no |
@@ -74,7 +74,7 @@ exist. Their exact key equivalents on this build were not read off a running app
 | ⌃⌥⇧O | Stop DeckLink output | `ContentView.swift:1701` | same |
 | ⌃⌥N | Connect the first NDI source | `ContentView.swift:1718` | Window. Device-claim gate (`:579`). |
 | ⌃⌥⇧N | Retire this window's live source (any transport) | `ContentView.swift:1720` | same |
-| ⌃⌥C | Cycle the colour interpretation override (file or live; WindowDeck.swift:291-293) | `ContentView.swift:1725` | Window. Device-claim gate (`:579`); see C5. Documented to users in RELEASE_NOTES.md:40, 42. |
+| ⌃⌥C | Cycle the color interpretation override (file or live; WindowDeck.swift:291-293) | `ContentView.swift:1725` | Window. Device-claim gate (`:579`); see C5. Documented to users in RELEASE_NOTES.md:40, 42. |
 
 ### 1.4 Window shortcuts in Profile (`#if DEBUG`, so in every tester build)
 
@@ -135,7 +135,7 @@ BUGS.md:695-699 and 750-756 record the still-open question of whether a public b
 
 ### 1.8 Actions with no key that the plan expects one for
 
-- Reset of the colour interpretation override: *"Its keyboard shortcut is the shortcut registry's to decide. It has none yet"* (BUGS.md:112, COLOR_MANAGEMENT_FINDINGS.md:6148).
+- Reset of the color interpretation override: *"Its keyboard shortcut is the shortcut registry's to decide. It has none yet"* (BUGS.md:112, COLOR_MANAGEMENT_FINDINGS.md:6148).
 - The display transform modes: menu only (`DisplayTransform.swift:190-197`).
 - Markers: ROADMAP_IDEAS.md:52, *"Depends on: shortcut registry (marker keys)"*.
 - Go to start and go to end, loop, mute, full-screen viewer: no Manifold binding found. A loop setting exists in the engine protocol (`PlaybackEngine.swift:46`); whether the UI exposes it was not traced (**UNKNOWN**).
@@ -203,7 +203,7 @@ BUGS.md:695-699 and 750-756 record the still-open question of whether a public b
   [rxhanson/Rectangle](https://github.com/rxhanson/Rectangle)), ⌃⌥ + C, D, E, F, G, I, J, K, R, T and U, plus
   the arrows, =, −, Return and Delete, are all global hotkeys. Global hotkeys win over the app. Six of
   Manifold's are on that list:
-  - **⌃⌥C** colour override
+  - **⌃⌥C** color override
   - **⌃⌥E** export frame
   - **⌃⌥G** vectorscope graticule
   - **⌃⌥R** render-layer A/B
@@ -236,10 +236,10 @@ BUGS.md:695-699 and 750-756 record the still-open question of whether a public b
   | JIS keyboard | ] (¥ is key 93) | } (UNVERIFIED) |
 
   Because the hold matches the physical key, it does work on every layout. But a help text or menu that says
-  "\\" is wrong for German, French, Italian and Spanish users, and on JIS the physical key is labelled "]".
+  "\\" is wrong for German, French, Italian and Spanish users, and on JIS the physical key is labeled "]".
 - **Layouts: digits.** On AZERTY the top-row digits need ⇧. Timecode entry still works, because ⇧ is allowed
   (`:397-398`) and the numeric keypad also works. Whether ⌘1–⌘4 work on AZERTY without ⇧ is **UNKNOWN**. The
-  HIG says to let the system localise shortcuts.
+  HIG says to let the system localize shortcuts.
 - **Layouts: [ and ].** ⌥[ and ⌥] are physical keys 33 and 30, which carry Ü and + on German and ^ and $ on
   French. The position is stable but the label differs (not measured beyond the key codes).
 - **Fn on laptops.** Home and End are Fn-← and Fn-→, and Page Up and Page Down are Fn-↑ and Fn-↓
@@ -305,7 +305,7 @@ matches no app surveyed.
 3. **No ⌃⌥ for shipping actions.** ⌃⌥ stays as the namespace for DEBUG hooks only: they are invisible to users,
    and the clash with VoiceOver and window managers then hurts only developers.
 4. **Device claims and blind cycles get no default key.** They can be bound in the shortcuts window.
-5. **Keys are labelled by what the current layout prints**, never by a hard-coded glyph.
+5. **Keys are labeled by what the current layout prints**, never by a hard-coded glyph.
 
 ### 4.2 Action → key
 
@@ -334,8 +334,8 @@ matches no app surveyed.
 | Zoom in / out a step | ⌘= / ⌘− | Resolve, FCP, QuickTime | new; only if raster gets a step |
 | Full screen | ⌃⌘F (system) | macOS standard. QuickTime's ⌘F could be added as an alias; **Robbie's call** | — |
 | Export frame | ⌥⌘E, as File ▸ Export Frame | ⌘-based and visible. Resolve's grab still is ⌥⌘G | **⌃⌥E → ⌥⌘E** |
-| Colour override: cycle | no default | Blind cycling of interpretation is risky; the menu shows the choices. Bindable | **⌃⌥C removed** (release notes mention it) |
-| Colour override: reset to Auto | no default | BUGS.md:112 leaves it to the registry. A reset is cheap to bind, but ⌥⌘0 would read as a display-transform sibling | new, bindable |
+| Color override: cycle | no default | Blind cycling of interpretation is risky; the menu shows the choices. Bindable | **⌃⌥C removed** (release notes mention it) |
+| Color override: reset to Auto | no default | BUGS.md:112 leaves it to the registry. A reset is cheap to bind, but ⌥⌘0 would read as a display-transform sibling | new, bindable |
 | Audio offset ±1 / ±10 ms (live) | ⌥[ / ⌥], ⇧⌥[ / ⇧⌥] | Keeps the measured physical-key matching | — |
 | DeckLink output start / stop | no default | Device claim (rule 4; `ContentView.swift:572-576`) | **⌃⌥O / ⌃⌥⇧O removed** |
 | NDI connect first source | no default | Device claim | **⌃⌥N removed** |
@@ -355,7 +355,7 @@ public build carry ⌃⌥H / ⌃⌥D / ⌃⌥⇧E at all) is unchanged by this a
 ### 4.3 The hold-to-compare key
 
 Option A: **hold D / ⇧D (recommended).**
-- It is matched by character, so it is labelled "D" on every Latin layout.
+- It is matched by character, so it is labeled "D" on every Latin layout.
 - ⇧D already means "bypass" to a Resolve user.
 - It must match the modifiers exactly: none, or ⇧ only. That also fixes C3.
 - D does not collide with ⌃⌥D, which is DEBUG and differs by modifiers.
@@ -469,12 +469,12 @@ It should not offer import, export, or multiple presets in 1.0: no user need for
 | P1 | **Unmoved keys dispatch HEAD's action.** In-process, each key is fed and must reach the same action as at HEAD: Space, J, K, L, N, ← → ⇧← ⇧→, ⌥[ ⌥] ⇧⌥[ ⇧⌥] (live only), 0–9 + − = _ (entry opens), and Return, Esc and Delete in entry. Debug hooks are checked with the debug predicate on: ⌃⌥W, ⌃⌥H, ⌃⌥⇧H, ⌃⌥⇧E, ⌃⌥D, ⌃⌥⇧D, plus the Debug-configuration set ⌃⌥L, ⌃⌥⇧L, ⌃⌥P, ⌃⌥U, ⌃⌥S, ⌃⌥[ and ⌃⌥]. In the app, the menus show ⌘O, ⌘1–⌘4, ⌘0, ⌃⌥A and ⌃⌥⇧B exactly as HEAD does | every key | any key mapped differently, or any menu key changed |
 | P2 | **Moved keys work, and the old ones do nothing.** In-process: ⌘I, ⌥⌘T, ⌘7, ⌥⌘E, ⌥⌘1/2/3, ⌘F, ⌘L, Home/End and ⌥←/⌥→ reach their actions. I, Tab, ⌃⌥T, ⌃⌥E, \ and ⇧\ reach nothing, and the event passes through unconsumed. ⌃⌥X, G, B, 1, 2, 3, O, ⇧O, N, ⇧N, C and ⌃⌥R reach nothing with the debug predicate off; with it on, ⌃⌥R reaches the render-layer A/B. In the app, the menu items show ⌘I, ⌥⌘T, ⌘7, ⌥⌘E and ⌥⌘1/2/3. Export Frame, clicked by Accessibility, writes the export set | every key | any |
 | P3 | **Hold to compare.** In-process: D down starts a hold on the other of macOS and Reference, and D up releases it. ⇧D compares against Bypass. Auto-repeats are consumed without restarting. ⌘D, ⌥D, ⌃D and ⇧⌘D are not consumed and start no hold. ⌃⌥D starts no hold, and is consumed only as the debug SRT hook. With a text view first responder, D passes through. A hold ends when the window resigns key | all cases | any |
-| P4 | **K+J/L** (matching Resolve R20 p729 and FCP *Play media*). Holding K and pressing J or L steps −1 or +1 frame per press. Holding the J or L key past 300 ms with K down plays at −½× or +½×. Releasing J or L, or K, pauses. J, K and L alone keep HEAD's behaviour | all cases | any |
+| P4 | **K+J/L** (matching Resolve R20 p729 and FCP *Play media*). Holding K and pressing J or L steps −1 or +1 frame per press. Holding the J or L key past 300 ms with K down plays at −½× or +½×. Releasing J or L, or K, pauses. J, K and L alone keep HEAD's behavior | all cases | any |
 | P5 | **Rebinding.** An override (inspector → ⌥⌘I) is written through the registry's store in-process, and through defaults for the app run: read first, then written. The menu shows ⌥⌘I at launch and again after a relaunch. Reset All, clicked by Accessibility in the Keyboard Shortcuts window, puts the menu back to ⌘I without a relaunch and removes the key. Unknown IDs survive a round trip, and the JSON has sorted keys | exact | any |
 | P6 | **Defaults.** A launch with no overrides writes no `manifold.shortcuts` key. After the runs, with each added `NSWindow Frame …` key read and then deleted, the domain is dictionary-equal to the snapshot, and the `streamBookmarks` hash is unchanged | equal | any difference |
 | P7 | **Pictures.** The 20-file control set (I1's `control.txt`), exported through Export Frame, tree against HEAD: `.rgba16f`, `.v210` and `.v210.json` byte-identical, and PNG pixels and ICC equal. SDI is measured through the `.v210` export, which is the same convert the DeckLink path uses; no output run. The window is not measured (no screenshots), and `git diff` shows no renderer, shader, export or DeckLink file changed | 20 / 20 | any byte |
 | P8 | **`swift test`.** All pass: HEAD's count plus the new registry and dispatch tests | all | any failure |
-| P9 | **Warnings.** The Profile build's warning set (sorted, paths normalised) is a subset of HEAD's | ⊆ HEAD | any new warning |
+| P9 | **Warnings.** The Profile build's warning set (sorted, paths normalized) is a subset of HEAD's | ⊆ HEAD | any new warning |
 | P10 | **The window.** Help ▸ Keyboard Shortcuts… opens it by Accessibility click. It lists every non-debug action in its categories, with key labels. With the debug gate off there is no debug section. Recording, conflicts and warnings are covered in-process (P1–P5) and by Robbie's checklist (§6) | as stated | any |
 
 ---
@@ -482,7 +482,7 @@ It should not offer import, export, or multiple presets in 1.0: no user need for
 ## 6. By-hand checklist for Robbie
 
 These steps can't be done unattended: they need real key presses, and no keystroke was sent to the app in this
-run. Use the Profile build, a file in one window, and the LG for anything you judge by eye. Tick each one and
+run. Use the Profile build, a file in one window, and the LG for anything you judge by eye. Check each one off and
 note anything odd.
 
 **Moved keys.** Each old key should now do nothing (or beep).
@@ -560,12 +560,12 @@ needed four, all small.
 | P1 | **In-process:** every unmoved key reaches HEAD's action. Those are Space, J, K, L, N, ← → ⇧← ⇧→, ⌥[ ⌥] ⇧⌥[ ⇧⌥], digits, + − = _ opening entry, and Return / Enter / Esc / Delete / ⌦ in entry. With the predicate on, all 14 debug hooks also reach their actions (`KeyDispatchTests`). **In the app:** an Accessibility read of every menu item's key equivalent shows all 48 of HEAD's keyed items unchanged, including ⌘O, ⌘1–⌘4 and ⌘0 | **PASS** |
 | P2 | **In-process:** ⌘F, Home, End, ⌥← and ⌥→ reach their actions. I, Tab, ⌃⌥T, ⌃⌥E, ⌃⌥X/G/B/1/2/3, ⌃⌥O, ⌃⌥⇧O, ⌃⌥N, ⌃⌥⇧N, ⌃⌥C, \ and ⇧\ reach nothing and pass through unconsumed, as does ⌃⌥R with the predicate off. ⌘I, ⌥⌘T, ⌘7, ⌥⌘E, ⌥⌘1/2/3, ⌘1, ⌘0, ⌘L and ⌘O fire their items through a real `NSMenu`'s own key matching (`testMenuKeysFireThroughAnNSMenu`). **In the app:** the menus carry 8 new keyed items: File ▸ Export Frame ⌥⌘E; View ▸ Show/Hide Inspector ⌘I, Show/Hide Scopes ⌘7, Always Show Controls ⌥⌘T, Loop Playback ⌘L; Color ▸ the three transforms ⌥⌘1/2/3. File ▸ Export Frame, clicked by Accessibility, wrote `.png`, `.rgba16f`, `.v210` and `.v210.json`, byte-identical to the button's export of the same file | **PASS** |
 | P3 | In-process: D holds and releases; ⇧D compares against Bypass; repeats are swallowed. ⌘D, ⌥D, ⌃D, ⇧⌘D, ⌥⇧D, ⌃⌥D, ⌃⇧D and ⌥⌘D are neither consumed nor held (⌃⌥D reaches only the SRT hook, and only with the predicate on). With a text view first responder everything passes through. A missed key-up and a reset (window not key) both end the hold. "Nothing to compare" lets the key go on | **PASS** (in-process; by hand in §6) |
-| P4 | In-process: K held + J/L steps −1 / +1 per press, with no shuttle. K held + L held past 300 ms plays at +½×, and releasing L stops it; the same with J at −½×; releasing K stops it too. J, K and L alone keep HEAD's behaviour, including a held L ramping | **PASS** (in-process; by hand in §6) |
+| P4 | In-process: K held + J/L steps −1 / +1 per press, with no shuttle. K held + L held past 300 ms plays at +½×, and releasing L stops it; the same with J at −½×; releasing K stops it too. J, K and L alone keep HEAD's behavior, including a held L ramping | **PASS** (in-process; by hand in §6) |
 | P5 | `manifold.shortcuts` written once (read first) with inspector → ⌥⌘I. Two launches both show View ▸ Show/Hide Inspector ⌥⌘I, and the log says "some customised". In the Keyboard Shortcuts window, Reset All… then the sheet's Reset All (Accessibility clicks) changed the menu to ⌘I in the same run, with no relaunch, and removed the key. In-process: sorted-key JSON is byte-exact, unknown IDs and top-level keys survive, an unreadable value is never overwritten, and an override equal to the default is not stored | **PASS** |
 | P6 | No launch without overrides wrote `manifold.shortcuts`. After the runs, the only added keys were `NSWindow Frame …` (19 in all, one of them `keyboard-shortcuts`), with none changed or removed. Each was read, then deleted, stopping at the first failure. The domain is dictionary-equal to the snapshot (1525 keys, plus the 3 license keys, checked for presence only and never restored), and `streamBookmarks` is still `4466c076` | **PASS** |
 | P7 | The 20-file control set (I1's `control.txt`), exported through the Export frame button: `.rgba16f`, `.v210` and `.v210.json` are byte-identical, and PNG pixels and ICC are equal, **20 / 20**. The window was not measured (no screenshots). No renderer, shader, export or DeckLink file is in the diff (`git diff --stat`). The tagged log lines are identical except HEAD's `[COMPARE] … monitor installed` replaced by `[SHORTCUTS] key monitor installed`, and one more `[CHAIN] Source: no source` at startup, a launch-timing line I1 also saw between HEAD runs | **PASS** |
 | P8 | `swift test`: **588 / 588** (HEAD 540, plus 48 in `ShortcutRegistryTests`: 26 registry, 22 dispatch) | **PASS** |
-| P9 | Profile warnings (paths and line numbers normalised, from a clean rebuild of the app target): HEAD 12 distinct, tree 11, every one in HEAD's set. The one that went is HEAD's `HoldToCompare.swift` "`NSEvent` to `Sendable`", because its monitor was removed | **PASS** |
+| P9 | Profile warnings (paths and line numbers normalized, from a clean rebuild of the app target): HEAD 12 distinct, tree 11, every one in HEAD's set. The one that went is HEAD's `HoldToCompare.swift` "`NSEvent` to `Sendable`", because its monitor was removed | **PASS** |
 | P10 | Help ▸ Keyboard Shortcuts… opens the window. Its outline has 62 rows: 8 categories and 54 actions, each with its key as this layout prints it (for example "D (hold)", "⇧D (hold)", "⌥⇧]", "None"). There is no debug section with the gate off | **PASS** |
 
 ### Findings
@@ -580,7 +580,7 @@ needed four, all small.
    the window's other buttons, which is why Reset All… also carries a tooltip.
 4. **After a run ended by PID, the next launch restored only the Keyboard Shortcuts window**, with no Manifold
    window. That is window restoration, not defaults. The next launch that opened a file was normal.
-5. **Behaviour that is deliberately not HEAD's:**
+5. **Behavior that is deliberately not HEAD's:**
    - Toggles (Space, N, the view toggles) ignore auto-repeat. Whether HEAD's hidden buttons repeated was never
      measured (**UNKNOWN**).
    - A hold now needs the deck's window to be key.
@@ -651,9 +651,9 @@ test is added anyway.
 | Q10 | **Pictures.** No renderer change except the export's parameter. `.v210` and `.rgba16f` are byte-identical to HEAD (Q2, 20 / 20) | 20 / 20 | any byte |
 | Q11 | **Defaults.** No launch without overrides writes `manifold.shortcuts`. After the runs, with the added `NSWindow Frame …` keys and the sandbox domains removed (each read first), the domain is dictionary-equal to the 13:30 snapshot | equal | any difference |
 | Q12 | **`swift test`.** Everything passes: HEAD's count plus the new tests | all | any failure |
-| Q13 | **Warnings.** The tree's Profile warnings, normalised, are a subset of HEAD's | ⊆ HEAD | any new |
+| Q13 | **Warnings.** The tree's Profile warnings, normalized, are a subset of HEAD's | ⊆ HEAD | any new |
 
-**Not measurable unattended, and so left to the checklist:** the pin's colour, the look of the volume control,
+**Not measurable unattended, and so left to the checklist:** the pin's color, the look of the volume control,
 real key presses, and the chain popover appearing on ⌥⌘4.
 
 ---
@@ -681,11 +681,11 @@ inside the band. About 40 min of it went to item 2's measurement and to the wind
 | Q6 | In-process: C, ⇧C and ⌥C hold and release. D, ⇧D, ⌘7 and ⌃⌥R reach nothing and pass through. ⌃⌥N reaches the NDI connect with the predicate on. ⌥⌘S, ⌥⌘4, ⇧⌘D, ⌘↑, ⌘↓ and ⌥⌘↓ fire their items through a real `NSMenu`, with ⌘↓ and ⌥⌘↓ apart. ⌥⌘⌫ is checked as the item's character (U+0008, as Finder's ⌘⌫ Move to Trash), because AppKit's Delete mapping is not reachable with a synthesized event. **The app's menus against HEAD's:** every HEAD key unchanged except View ▸ Show/Hide Scopes ⌘7 → ⌥⌘S. Added: Color ▸ Show/Hide Transform Chain ⌥⌘4; File ▸ Disconnect Live Source ⌥⌘⌫; File ▸ Start/Stop DeckLink Output ⇧⌘D; View ▸ Volume Up ⌘↑, Volume Down ⌘↓, Mute / Unmute ⌥⌘↓, Show/Hide File Name N. File has no Connect to First NDI Source | **PASS** |
 | Q7 | The Color menu reads Next Tag Override and Reset Tags to Source, and the catalog's titles match. `ColorimetryOverride` labels read "Override 9·1·6", and `storageID` is still `custom:9-1-6` (`testLabel`, and S5's storage tests unchanged). A shortcut-override value written by `9bedbe6` loads unchanged, its retired DeckLink ID kept (`testHEADOverridesStillLoad`). `grep`: no user-facing string has the old phrases. The LUT Output Space keeps "Custom" on purpose (`PictureCodes.outputLabel`) | **PASS** (bookmarks by the unit tests; no real bookmark was loaded, by the sandbox rule) |
 | Q8 | Manifold ▸ Keyboard Shortcuts… opens the window; Help's remains. The legend reads back by Accessibility. **First build: the item sat above Settings…**, because a `CommandGroup(after: .appSettings)` lands there. Moved to `before: .systemServices`; it now follows Settings… and its separator. The "Customized" tooltip on the dot was not read: no row was customised in the app | **PASS** after one fix |
-| Q9 | Accessibility frames with the pointer over the speaker. **HEAD: the play button and the speaker move 38 pt left** (439 → 401, 489 → 451). **Tree: 0 pt**, also with the pointer 40 pt into the fader | **PASS**. The cause: the row is centred, and the inserted fader shifted it out from under the pointer |
+| Q9 | Accessibility frames with the pointer over the speaker. **HEAD: the play button and the speaker move 38 pt left** (439 → 401, 489 → 451). **Tree: 0 pt**, also with the pointer 40 pt into the fader | **PASS**. The cause: the row is centered, and the inserted fader shifted it out from under the pointer |
 | Q10 | No renderer change except the export's `diagnosticSet` parameter. `.v210` and `.rgba16f` byte-identical (Q2) | **PASS** |
 | Q11 | No `manifold.shortcuts` written. **One key changed by this run: `manifold.raster.size`**, from `auto` to `50`, by item 2's measurement clicking View ▸ 50% on HEAD. It was read and restored to `auto`. The 14 `NSWindow Frame …` keys the launches added were each read, then deleted. The domain is then dictionary-equal to the 13:30 snapshot: 1535 keys, the 3 license keys present (presence only), `streamBookmarks` `ac81278e`. No sandbox domain is left | **PASS** after restoring the one key |
 | Q12 | `swift test`: **611 / 611** (HEAD 602 / 602, plus 9 new) | **PASS** |
-| Q13 | Profile warnings from clean builds, paths and lines normalised: HEAD 12, tree 12, the same set | **PASS** |
+| Q13 | Profile warnings from clean builds, paths and lines normalized: HEAD 12, tree 12, the same set | **PASS** |
 
 ### Findings
 
@@ -789,6 +789,6 @@ window. Judge anything by eye on the LG. Keys are written in `code` here so that
 
 **The window and the bar.**
 - [ ] Customise one shortcut: the dot's tooltip says "Customized", and the line at the bottom explains the dot.
-- [ ] The pin is yellow (#FFE600, the app's one yellow; was the accent colour until 2026-10-26) when pinned and white when not.
+- [ ] The pin is yellow (#FFE600, the app's one yellow; was the accent color until 2026-10-26) when pinned and white when not.
 - [ ] Hover the speaker, then drag the fader from 0 to full and back, slowly across the middle: nothing moves
       sideways, and the play button never takes the pointer.

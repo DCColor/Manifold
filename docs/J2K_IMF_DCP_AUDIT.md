@@ -131,7 +131,7 @@ about 26 MB/s. CONFIRMED.
 | Precincts | 128×128 (LL), 256×256 ×6 | same | yes |
 | Progression, POC, TLM | CPRL, POC 0–5 then 6, TLM | same | yes |
 | Wavelet, MCT | 9/7, on | same | yes |
-| Quantisation (QCD, all 19 step sizes, 2 guard bits) | byte-identical | byte-identical | yes |
+| Quantization (QCD, all 19 step sizes, 2 guard bits) | byte-identical | byte-identical | yes |
 | Encoder | Kakadu v8.4 | Kakadu v8.4 | yes |
 | Picture | 4096×1716 = 7.03 Mpx | 3996×2160 = 8.63 Mpx | no |
 | Bytes/frame | 1,092,076 (0.155 B/px) | 1,040,732 (0.121 B/px) | 5% more for DCP-4K, 28% more per pixel |
@@ -148,7 +148,7 @@ reading, and it does not hold as stated.
 
 Client material on the same NAS, on the same share as the feature, read in place, never copied into the repo, and
 not named here. Same method as above: three 240-frame windows (dark, mid and bright), picked from a low-resolution
-brightness scan (mean grey level of one frame per minute, then every 2 s around the candidates). CONFIRMED unless
+brightness scan (mean gray level of one frame per minute, then every 2 s around the candidates). CONFIRMED unless
 marked.
 
 | Field | Value |
@@ -164,7 +164,7 @@ marked.
 
 **Controlled runs** (15 threads, internal SSD, 3 runs each, alternating; load average 2.7–3.6 before the runs):
 
-| Window (mean grey, 0–255) | fps, runs 1/2/3 | CPU | Core-s/frame | Bytes/frame | Bytes in res. 6 (4K level) | `-lowres 1` core-s/frame |
+| Window (mean gray, 0–255) | fps, runs 1/2/3 | CPU | Core-s/frame | Bytes/frame | Bytes in res. 6 (4K level) | `-lowres 1` core-s/frame |
 |---|---|---|---|---|---|---|
 | Dark, t = 2032 s (14–32) | 46.8 / 46.1 / 46.9 | 12.9–13.1 cores | 0.269–0.270 | 1,040,732 | 285,804 (**27.5%**) | 0.140 |
 | Mid, t = 300 s (≈100) | 42.9 / 44.2 / 45.2 | 12.6–13.1 cores | 0.280–0.283 | 1,040,733 | 219,487 (**21.1%**) | 0.158 |
@@ -224,7 +224,7 @@ alternating (load average 4.2–5.0 before the runs). CONFIRMED unless marked.
 - **Pixel count:** 2048×858 is exactly the picture DCP-4K yields at `-lowres 1`, so its cost is directly comparable
   with DCP-4K's 2K part.
 
-| Window (mean grey, 0–255) | fps, runs 1/2/3 | CPU | Core-s/frame | Bytes/frame | Core-s per MB |
+| Window (mean gray, 0–255) | fps, runs 1/2/3 | CPU | Core-s/frame | Bytes/frame | Core-s per MB |
 |---|---|---|---|---|---|
 | Dark, t = 517 s (36–38) | 65.6 / 65.3 / 65.5 | 13.0–13.1 cores | 0.196–0.197 | 910,587 | **0.216** |
 | Brighter, t = 79 s (75–80) | 62.8 / 63.8 / 64.8 | 12.6–13.0 cores | 0.197 | 910,588 | **0.217** |
@@ -247,7 +247,7 @@ under 0.30. CONFIRMED arithmetic from the measurements above. Two caveats:
   comes from either.
 
 **Does "scope" explain DCP-4K's cost? No.** CONFIRMED in what it measures:
-- This sample is scope 2.39, a short, from the same facility and encoder, with the same quantisation, and it costs
+- This sample is scope 2.39, a short, from the same facility and encoder, with the same quantization, and it costs
   ≈0.22 core-s/MB, the flat DCPs' level.
 - Scope only changes the frame's height, and per-MB cost scales with content, not frame shape.
 - DCP-4K stays the single outlier.
@@ -276,7 +276,7 @@ Reading the table:
      This discards the top DWT level, the same thing a 2K projector does with a 4K DCP. Paused, stepped and exported
      frames would decode at full resolution. It would need a banner saying so, under the "never silently" rule
      (CLAUDE.md, chroma rule). Not acceptable for 4K SDI reference output.
-  2. **Kakadu**: commercial and generally the fastest Part-1 decoder. Licence cost, see §2.1. Speed on this Mac
+  2. **Kakadu**: commercial and generally the fastest Part-1 decoder. License cost, see §2.1. Speed on this Mac
      **UNKNOWN**.
   3. **OpenJPEG**: BSD-2. Not expected to be faster than FFmpeg's native decoder (§2.1); **UNKNOWN** here.
   4. **OpenJPH** decodes **HTJ2K only** (ISO 15444-15), not Part-1 J2K, so it cannot decode a DCP (see §2.1). It is
@@ -291,17 +291,17 @@ Reading the table:
      JPEG 2000 stills (`docs/STILLS_AND_AUDIO_ONLY_PLAN.md:318`), but that is a still-image path whose speed is
      **UNKNOWN**.
 
-### 2.1 Licences
+### 2.1 Licenses
 
-| Library | Licence | Fit for Manifold | Status |
+| Library | License | Fit for Manifold | Status |
 |---|---|---|---|
 | FFmpeg native `jpeg2000` decoder (Part 1 + HTJ2K) | LGPL 2.1+ | ✔ same terms as today's build | CONFIRMED: header of `libavcodec/jpeg2000dec.c` (https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/jpeg2000dec.c); n8.1.1 local tree |
 | FFmpeg `libopenjpeg` **decoder** | removed: commit 60ccb3fe78 "Remove libopenjpeg decoder", 2023-03-30. Only the encoder remains | n/a | CONFIRMED: https://ffmpeg.org/pipermail/ffmpeg-cvslog/2023-April/136656.html; local n8.1.1 `configure:3801` has only `libopenjpeg_encoder_deps` |
-| OpenJPEG (libopenjp2) | BSD-2 | ✔ licence. Speed: ASWF calls OpenJPEG 2.5's HT decode "not suitable for playback"; C2RMF measured it 10–15× slower than Kakadu (IIIF workloads, not video) | CONFIRMED: https://github.com/uclouvain/openjpeg/blob/master/LICENSE; https://academysoftwarefoundation.github.io/EncodingGuidelines/EncodeHTJ2K.html; https://merovingio.c2rmf.cnrs.fr/HTJ2K |
-| OpenJPH | BSD-2 (© Aous Naman, Kakadu Software, UNSW) | ✔ licence; **HTJ2K only** (Part 15), so useless for DCP. ASWF says FFmpeg's HT decoder "does not have the throughput that OpenJPH has" | CONFIRMED: https://github.com/aous72/OpenJPH/blob/master/LICENSE; ASWF page above |
+| OpenJPEG (libopenjp2) | BSD-2 | ✔ license. Speed: ASWF calls OpenJPEG 2.5's HT decode "not suitable for playback"; C2RMF measured it 10–15× slower than Kakadu (IIIF workloads, not video) | CONFIRMED: https://github.com/uclouvain/openjpeg/blob/master/LICENSE; https://academysoftwarefoundation.github.io/EncodingGuidelines/EncodeHTJ2K.html; https://merovingio.c2rmf.cnrs.fr/HTJ2K |
+| OpenJPH | BSD-2 (© Aous Naman, Kakadu Software, UNSW) | ✔ license; **HTJ2K only** (Part 15), so useless for DCP. ASWF says FFmpeg's HT decoder "does not have the throughput that OpenJPH has" | CONFIRMED: https://github.com/aous72/OpenJPH/blob/master/LICENSE; ASWF page above |
 | Grok | **AGPL v3**; no public commercial terms | ✘ out | CONFIRMED: https://github.com/GrokImageCompression/grok/blob/master/LICENSE |
-| Kakadu | proprietary, annual licences, eight types (evaluation up to 6 months, HT-only, …); **no public price list**, quotes from sales. The March 2026 terms add a ban on uploading the software to AI tools | cost + per-seat/terms negotiation; fastest published numbers (Kakadu 8.2.1 `kdu_vex_fast`: 4K HTJ2K Meridian ≈ 130 fps to memory on a 2018 i9 MacBook Pro). Part-1 (DCP) speed on Apple Silicon: **UNKNOWN** | CONFIRMED: https://kakadusoftware.com/licenses/; https://www.frontiersin.org/articles/10.3389/frsip.2022.885644 |
-| libxml2 (only for FFmpeg's `imf` demuxer) | MIT-style | ✔ licence; not needed if Manifold parses XML itself (§3.3) | CONFIRMED: https://gitlab.gnome.org/GNOME/libxml2/-/blob/master/Copyright |
+| Kakadu | proprietary, annual licenses, eight types (evaluation up to 6 months, HT-only, …); **no public price list**, quotes from sales. The March 2026 terms add a ban on uploading the software to AI tools | cost + per-seat/terms negotiation; fastest published numbers (Kakadu 8.2.1 `kdu_vex_fast`: 4K HTJ2K Meridian ≈ 130 fps to memory on a 2018 i9 MacBook Pro). Part-1 (DCP) speed on Apple Silicon: **UNKNOWN** | CONFIRMED: https://kakadusoftware.com/licenses/; https://www.frontiersin.org/articles/10.3389/frsip.2022.885644 |
+| libxml2 (only for FFmpeg's `imf` demuxer) | MIT-style | ✔ license; not needed if Manifold parses XML itself (§3.3) | CONFIRMED: https://gitlab.gnome.org/GNOME/libxml2/-/blob/master/Copyright |
 
 HTJ2K in FFmpeg: block decoding landed in commit b9c42cdf8d (2023-04-22, GSoC 2022). Conformance fixes followed:
 trac #10905 (lossless), the CAP/CPF placeholder passes (2024-06), and Lcup/Lref/pLSB checks in 8.0.2 and ROI fixes
@@ -319,9 +319,9 @@ docs, its v0.14.0 release assets, and the GitHub API. Nothing was built.
 | Question | Finding | Status |
 |---|---|---|
 | What it is | Pure-Rust JPEG 2000 Part 1 + HTJ2K (Part 15) codec. CPU on macOS/Linux/Windows, optional CUDA and Metal crates, C ABI (`j2k-c`), Python, CLI (`j2k`, `opj_decompress`-compatible). Part 2 / JPX not supported | CONFIRMED: `README.md`, `book/format-support.md` |
-| Licence | MIT OR Apache-2.0 (workspace `Cargo.toml`); third-party code listed in `NOTICES.md`. GitHub's licence detector reports `NOASSERTION` because of the dual licence | CONFIRMED: `Cargo.toml`; `gh api repos/frames-sg/j2k` |
+| License | MIT OR Apache-2.0 (workspace `Cargo.toml`); third-party code listed in `NOTICES.md`. GitHub's license detector reports `NOASSERTION` because of the dual license | CONFIRMED: `Cargo.toml`; `gh api repos/frames-sg/j2k` |
 | Conformance | Claims all 160 T.803 cases (90 classic, 70 HTJ2K) pass on CPU, CUDA and Metal builds | CONFIRMED as claimed: `README.md` "Correctness"; v0.14.0 `metal-macos-aarch64.md` "Final status: pass" |
-| **12-bit, 4K, DCI X'Y'Z' codestreams** | Up to 38-bit components; tiles, all progression orders, POC, TLM, tile-parts. Those are the Part-1 features a DCI codestream uses (§2: CPRL + POC + TLM, 6 tile-parts). **No page mentions DCI, digital cinema, Rsiz cinema profiles, X'Y'Z' or MXF**, and the conformance claim is "Profile-1 Cclass-1", not the cinema profiles. It would hand back three 12-bit components, and X'Y'Z' colour stays Manifold's job (§4.1) | Feature list CONFIRMED (`book/format-support.md:12-17`). **DCI codestreams decoding correctly: UNKNOWN**, not tested by the project or here |
+| **12-bit, 4K, DCI X'Y'Z' codestreams** | Up to 38-bit components; tiles, all progression orders, POC, TLM, tile-parts. Those are the Part-1 features a DCI codestream uses (§2: CPRL + POC + TLM, 6 tile-parts). **No page mentions DCI, digital cinema, Rsiz cinema profiles, X'Y'Z' or MXF**, and the conformance claim is "Profile-1 Cclass-1", not the cinema profiles. It would hand back three 12-bit components, and X'Y'Z' color stays Manifold's job (§4.1) | Feature list CONFIRMED (`book/format-support.md:12-17`). **DCI codestreams decoding correctly: UNKNOWN**, not tested by the project or here |
 | **Metal path at cinema sizes** | Full-image Metal decode writes `Rgb16` for 9–16-bit RGB, so 3 × 12-bit fits the output format. But (a) `Auto` routes only measured **8-bit** gray/RGB cases to Metal; (b) the project measured **classic single images 1.7–25× slower on Metal than CPU**, and no half-res decode qualified; (c) the Metal conformance run: **0/160 device-native, 81 hybrid, 79 CPU-routed** (Apple M4); (d) Metal crates are tier "Experimental". So a DCP frame on Metal is neither faster nor proven | CONFIRMED: `book/gpu.md` (Metal section, routing), `book/performance.md:286-303`, v0.14.0 `metal-macos-aarch64.md` header, `book/stability.md` |
 | **HTJ2K at cinema sizes** | HTJ2K decode on CPU and Metal. The project measured single HTJ2K images routing to Metal from 640×480. Its largest benchmark image is 4096×2048 8-bit; the C API notes 8-bit HTJ2K full decodes up to 8192×8192 succeed. No 12-bit 4K HTJ2K video figure | CONFIRMED: `book/performance.md:296-301`, `crates/j2k-c/docs/supported.md:43-55`. 12-bit 4K HTJ2K fps: **UNKNOWN** |
 | Speed claims (the project's own, Apple Silicon) | "Fastest decoder we measured in every full-image workload" on Apple Silicon. Classic 4096×2048 at 2 bpp, CLI with 18 threads on an M5 Max: 21.4 ms (Kakadu 36.4 ms), process start and a 25 MB PPM write included. **FFmpeg's native decoder is not in any comparison** | CONFIRMED as the project's claim: `book/performance.md:12-30,172-189`. Independent check: **UNKNOWN** (not run here) |
@@ -356,13 +356,13 @@ also be checked against FFmpeg's decode (12-bit components, max difference).
 | Virtual tracks handled: **MainImageSequence** (one), **MainAudioSequence** (several) and **MarkerSequence** (parsed). Any other sequence (subtitles, IAB, ISXD, …) is logged "not supported and is ignored" | CONFIRMED: `imf_cpl.c:716-728`; `imfdec.c:602-622` |
 | CPL **markers are parsed but not exported**: `FFIMFMarker` holds label, scope and offset, but nothing in `imfdec.c` turns them into chapters or metadata | CONFIRMED: `imf.h:84-98`; no chapter/marker use in `imfdec.c` (grep) |
 | Stereoscopic image tracks are refused | CONFIRMED: `imf_cpl.c:623` |
-| EntryPoint, SourceDuration and RepeatCount are honoured. Packets crossing a resource boundary are trimmed, and PCM audio is shrunk to the edit unit. **Only `pcm_s24le` audio** is accepted | CONFIRMED: `imf_cpl.c:337-367`; `imfdec.c:767-842,849-857` |
+| EntryPoint, SourceDuration and RepeatCount are honored. Packets crossing a resource boundary are trimmed, and PCM audio is shrunk to the edit unit. **Only `pcm_s24le` audio** is accepted | CONFIRMED: `imf_cpl.c:337-367`; `imfdec.c:767-842,849-857` |
 | Each resource is opened through a nested `avformat_open_input` with `format_whitelist=mxf`, so any essence the mxf demuxer and the enabled decoders can handle plays: J2K, HTJ2K or ProRes | CONFIRMED: `imfdec.c:389-400` |
 | Seeking is by timestamp only (no byte or frame seek) | CONFIRMED: `imfdec.c` `imf_seek`, `AVFMT_NO_BYTE_SEEK` |
 | The demuxer exposes CPL `CompositionTimecode` as the `timecode` metadata | CONFIRMED: `imfdec.c:651-656` |
 | **It refuses DCP CPLs on purpose**: the probe requires `ContentTitle>` without `ContentTitleText`, which DCP CPLs use | CONFIRMED: `imfdec.c:911-922`; tested on DCP-4K's CPL, auto and forced `-f imf`: both "Invalid data found when processing input" |
 | No check of the IMF Application (App 2/2E, ProRes): essence constraints are not validated | CONFIRMED: no `ApplicationIdentification` handling in `imf_cpl.c` (grep) |
-| App 2E colour or codec constraints in detail, RDD 44 vs RDD 45 | see §3.4 |
+| App 2E color or codec constraints in detail, RDD 44 vs RDD 45 | see §3.4 |
 
 ### 3.2 DCP
 
@@ -451,13 +451,13 @@ CONFIRMED). A package needs its own key, for example the CPL `Id` UUID, instead 
 | **IMF subtitles** | timed-text track files wrapped per ST 429-5, holding one IMSC1 Text or Image Profile document (ST 2067-2:2016 §5.4) | CONFIRMED: https://pub.smpte.org/doc/st2067-2/20160518-pub/st2067-2-2016.pdf |
 | **IMF IAB** | ST 2067-201 plug-in | CONFIRMED: https://pub.smpte.org/doc/st2067-201/20201109-pub/st2067-201-2021.pdf |
 | **Interop vs SMPTE DCP** | Interop MXF: 2 partitions and unregistered ULs; SMPTE: ST 429-3, 3 partitions. The files are not cross-compatible. CPL namespaces: DIGICINE.COM (Interop) vs SMPTE-RA.ORG (SMPTE). Interop subtitles = CineCanvas XML (+ PNG/fonts); SMPTE = ST 428-7 in MXF per ST 429-5 (encryptable). Interop sound is a single fixed 6-channel mapping | CONFIRMED: https://files.isdcf.com/papers/InteropDCVvsSMPTE-Summary-20090608.pdf; https://cinepedia.com/packaging/interop-smpte-dcp/; https://cinepedia.com/accessibility/timed-text/ |
-| **DCP picture/sound limits** | 2048×1080 / 4096×2160 containers, 12-bit X′Y′Z′, 250 Mb/s max. SMPTE frame rates: 2K at 24/25/30/48/50/60, 4K at 24/25/30. Audio 24-bit, 48 or 96 kHz, up to 16 channels | CONFIRMED (secondary source): https://en.wikipedia.org/wiki/Digital_Cinema_Package. Which SMPTE document defines DCP MCA labelling: **UNKNOWN** |
-| **X′Y′Z′ decoding (ST 428-1:2019)** | encode CV = INT(4095·(L·X/52.37)^(1/2.6)) with L = 48 cd/m²; decode **X = (52.37/48)·X′^2.6** (per component, normalised). RP 431-2 calibration white x 0.314, y 0.351 at 48 cd/m² (X 42.94, Y 48.00, Z 45.82) | CONFIRMED: https://pub.smpte.org/doc/st428-1/20190212-pub/st428-1-2019.pdf; decode form also at https://search.r-project.org/CRAN/refmans/spacesRGB/html/DCDM.html |
+| **DCP picture/sound limits** | 2048×1080 / 4096×2160 containers, 12-bit X′Y′Z′, 250 Mb/s max. SMPTE frame rates: 2K at 24/25/30/48/50/60, 4K at 24/25/30. Audio 24-bit, 48 or 96 kHz, up to 16 channels | CONFIRMED (secondary source): https://en.wikipedia.org/wiki/Digital_Cinema_Package. Which SMPTE document defines DCP MCA labeling: **UNKNOWN** |
+| **X′Y′Z′ decoding (ST 428-1:2019)** | encode CV = INT(4095·(L·X/52.37)^(1/2.6)) with L = 48 cd/m²; decode **X = (52.37/48)·X′^2.6** (per component, normalized). RP 431-2 calibration white x 0.314, y 0.351 at 48 cd/m² (X 42.94, Y 48.00, Z 45.82) | CONFIRMED: https://pub.smpte.org/doc/st428-1/20190212-pub/st428-1-2019.pdf; decode form also at https://search.r-project.org/CRAN/refmans/spacesRGB/html/DCDM.html |
 | FFmpeg `imf` demuxer history and tickets | added in 5.0 as "experimental". Tickets: #9842 CPL start TC (fixed), #9623 too many open files at ≈2000 assets, #9611 PTS/DTS, #9648 seeking | CONFIRMED: https://trac.ffmpeg.org/ticket/9842, /9623, /9611, /9648 |
 
 ---
 
-## 4. Colour, audio, subtitles
+## 4. Color, audio, subtitles
 
 ### 4.1 DCP X'Y'Z'
 
@@ -465,9 +465,9 @@ CONFIRMED). A package needs its own key, for example the CPL `Id` UUID, instead 
 |---|---|
 | A DCI-profile J2K decodes to `xyz12le` (12-bit X'Y'Z'), and the MXF descriptor tags primaries and transfer **SMPTE ST 428-1** (CICP 10 / 17). ffmpeg also prints matrix "bt709", which is meaningless for XYZ | CONFIRMED: `jpeg2000dec.c:351-354`; `ffmpeg -i` DCP-4K: `xyz12le(bt709/smpte428/smpte428)` |
 | Manifold **names** ST 428-1 (primaries 10, transfer 17) in the inspector, but **draws neither**: `ColorPrimaries` has no case for 10 and `TransferCurve` none for 17, so both resolve to Rec.709 primaries and the 709 curve | CONFIRMED: `ColorimetryTable.swift:127-140` (primaries 10 → nil), `:233-246` (17 → nil → `.bt709`), `:343,358` (names) |
-| **The libav path would mis-render X'Y'Z' if the decoder were simply enabled.** `xyz12le` has no chroma subsampling, so `FileChromaResolver` declares 4:4:4 and the frame is swscaled to `P410` (`LibavPixelConversion.swift:32-37`; `FileChromaResolver.swift:218-228`). swscale's XYZ input path linearises with **γ2.6**, applies a **fixed XYZ→sRGB/Rec.709 D65 matrix** with **no DCI normalising constant and no white adaptation**, **clips** to 16-bit (losing P3 colours outside 709), and re-encodes with **γ2.2** | CONFIRMED: n8.1.1 `libswscale/swscale_internal.h:554-555` (`XYZ_GAMMA 2.6`, `RGB_GAMMA 2.2`), `libswscale/utils.c:736-750` (matrix ≈ 3.240/−1.537/−0.498 …), `libswscale/swscale.c:746-795` (clip at :783-785) |
-| So X'Y'Z' must **bypass swscale's colour path** and be converted in Manifold's shader: X'Y'Z' 12-bit → linear (γ2.6, ×52.37/48 normalisation) → XYZ → target RGB, with an explicit choice for DCI white (keep it, or adapt to D65) | Design. The constants are SMPTE ST 428-1 / RP 431-2 facts, see §3.4. The current renderer has no such stage (no XYZ handling in `App/PassthroughShader.metal`; its `xyz` hits are Metal swizzles, grep) |
-| Where it fits: **source codes** = ST 428-1 (10/17), what the file is. **Picture codes** = the chosen output space after the XYZ stage (e.g. P3-D65 / γ2.6, DCI-P3, Rec.2020, Rec.709). That is the same split the Interpretation LUT already uses: the LUT's stated output space becomes the picture codes (CLAUDE.md colour rule; `MetalVideoRenderer.setInterpretationLUT` / `resolvePictureCodes`, `MetalVideoRenderer.swift:2254`). An XYZ source could be served by **a built-in "DCI X'Y'Z' → target" interpretation** feeding that seam, so layer, EDR, scopes, SDI tag, v210 matrix and export all follow the picture codes unchanged | Design; the seam is CONFIRMED by CLAUDE.md and `MetalVideoRenderer.swift:2254,2389` |
+| **The libav path would mis-render X'Y'Z' if the decoder were simply enabled.** `xyz12le` has no chroma subsampling, so `FileChromaResolver` declares 4:4:4 and the frame is swscaled to `P410` (`LibavPixelConversion.swift:32-37`; `FileChromaResolver.swift:218-228`). swscale's XYZ input path linearises with **γ2.6**, applies a **fixed XYZ→sRGB/Rec.709 D65 matrix** with **no DCI normalizing constant and no white adaptation**, **clips** to 16-bit (losing P3 colors outside 709), and re-encodes with **γ2.2** | CONFIRMED: n8.1.1 `libswscale/swscale_internal.h:554-555` (`XYZ_GAMMA 2.6`, `RGB_GAMMA 2.2`), `libswscale/utils.c:736-750` (matrix ≈ 3.240/−1.537/−0.498 …), `libswscale/swscale.c:746-795` (clip at :783-785) |
+| So X'Y'Z' must **bypass swscale's color path** and be converted in Manifold's shader: X'Y'Z' 12-bit → linear (γ2.6, ×52.37/48 normalization) → XYZ → target RGB, with an explicit choice for DCI white (keep it, or adapt to D65) | Design. The constants are SMPTE ST 428-1 / RP 431-2 facts, see §3.4. The current renderer has no such stage (no XYZ handling in `App/PassthroughShader.metal`; its `xyz` hits are Metal swizzles, grep) |
+| Where it fits: **source codes** = ST 428-1 (10/17), what the file is. **Picture codes** = the chosen output space after the XYZ stage (e.g. P3-D65 / γ2.6, DCI-P3, Rec.2020, Rec.709). That is the same split the Interpretation LUT already uses: the LUT's stated output space becomes the picture codes (CLAUDE.md color rule; `MetalVideoRenderer.setInterpretationLUT` / `resolvePictureCodes`, `MetalVideoRenderer.swift:2254`). An XYZ source could be served by **a built-in "DCI X'Y'Z' → target" interpretation** feeding that seam, so layer, EDR, scopes, SDI tag, v210 matrix and export all follow the picture codes unchanged | Design; the seam is CONFIRMED by CLAUDE.md and `MetalVideoRenderer.swift:2254,2389` |
 | Missing table entries this needs: transfer **γ2.6** (CICP 17's curve, also used by DCI-P3 masters) and primaries **10** for the scopes and readout. A fixture tagged 2-17-2 already exists (`csdcip3_g26.mxf`, `docs/COLOR_MANAGEMENT_FINDINGS.md:6185`) | CONFIRMED that the entries are absent (row above) and that the fixture exists |
 | DCI-P3 primaries (11) are drawn **Bradford-adapted to D65** today (CoreVideo's own construction) | CONFIRMED: `ColorimetryTable.swift:181-202`; `COLOR_MANAGEMENT_FINDINGS.md:5682-5683` |
 | SDI: P3 sources go out converted to Rec.2020 primaries in the v210 convert (D4) | CONFIRMED: `COLOR_MANAGEMENT_FINDINGS.md:7222-7224`. A converted XYZ picture with P3 picture codes would take this existing route (design) |
@@ -475,12 +475,12 @@ CONFIRMED). A package needs its own key, for example the CPL `Id` UUID, instead 
 | SDI raster: DCI 2K and 4K modes exist, and a 4096×1716 or 2048×858 picture is placed in the smallest mode that holds it unscaled (4K DCI / 2K DCI, letterboxed) when the DCI set is enabled in Settings | CONFIRMED: `DeckLinkService.swift:852-860` (selector comment); DCI `bmdMode*` list in `App/DeckLink`. Measured placement of 1716-line pictures: **UNKNOWN** |
 | Display: the LG is the only by-eye/HDR check display, and true reference is SDI (CLAUDE.md, test environment) | CONFIRMED: CLAUDE.md |
 
-### 4.2 IMF colour
+### 4.2 IMF color
 
 | Claim | Status |
 |---|---|
 | HD-J2K decodes as ordinary 4:2:2 10-bit Y'CbCr BT.709, which the existing libav path handles natively (`yuv422p10le` → `P210` / `x422`) | CONFIRMED: `ffmpeg -i` HD-J2K; `LibavPixelConversion.swift:32-37`; CLAUDE.md chroma rule |
-| IMF App 2E pictures are RGB or Y'CbCr in Rec.709 / Rec.2020 / P3-D65, SDR or PQ/HLG, all of which Manifold's table already draws (1, 9, 12; 709/PQ/HLG) | Table entries CONFIRMED: `ColorimetryTable.swift:120-140,226-246`. App 2E's colour list: see §3.4 |
+| IMF App 2E pictures are RGB or Y'CbCr in Rec.709 / Rec.2020 / P3-D65, SDR or PQ/HLG, all of which Manifold's table already draws (1, 9, 12; 709/PQ/HLG) | Table entries CONFIRMED: `ColorimetryTable.swift:120-140,226-246`. App 2E's color list: see §3.4 |
 | An RGB J2K (`colour_space 16` → `rgb48`/`gbrp12`) would be declared 4:4:4 and swscaled RGB→Y'CbCr into P410 with Manifold's matrix choice. Whether that round trip is exact enough for 12-bit RGB masters is **UNKNOWN** (the same open question as any RGB libav source) | CONFIRMED: `jpeg2000dec.c:355-359`; `FileChromaResolver.swift:221` |
 | HDR metadata from the MXF descriptor (mastering display) is read by libav's mxf demuxer. Manifold's HDR10 reader on the libav path reads the file separately (`HDR10MetadataReader.readWithDolbyVision(url:)`), and whether it reads MXF descriptors is **UNKNOWN** | CONFIRMED: `mxfdec.c:1456-1462`; `FrameEngine.swift` `applyLibavMetadata` |
 
@@ -491,7 +491,7 @@ CONFIRMED). A package needs its own key, for example the CPL `Id` UUID, instead 
 | Libav audio decodes any PCM stream to float, one stream bound at a time, with a per-stream picker on MXF | CONFIRMED: `FrameEngine.swift:400-419,492-529` |
 | **Mac output: channels go out in file order with no downmix.** A 5.1 or 7.1 track on a stereo device plays its first two channels | CONFIRMED: `docs/AUDIO_PATH_FINDINGS.md:131-189` and the banked BUGS.md item it cites ("no stereo downmix for multichannel tracks, on either destination") |
 | **SDI: 48 kHz only** (a non-48k source gets video-only SDI). Channel count padded to 2/8/16/32/64, 32-bit int | CONFIRMED: `DeckLinkService.swift:1476-1488`; `DeckLinkBridge.mm:2900-2935` |
-| DCP-4K is 48 kHz stereo. DCPs and IMF can be **96 kHz** (DCP) and 16+ channels, labelled by MCA. A 96 kHz package would get no SDI audio today (above). The mxf demuxer parses MCA sub-descriptors | CONFIRMED: DCP-4K probe; DeckLink row above; `mxfdec.c:235-245,360-362`. Standards limits: §3.4 |
+| DCP-4K is 48 kHz stereo. DCPs and IMF can be **96 kHz** (DCP) and 16+ channels, labeled by MCA. A 96 kHz package would get no SDI audio today (above). The mxf demuxer parses MCA sub-descriptors | CONFIRMED: DCP-4K probe; DeckLink row above; `mxfdec.c:235-245,360-362`. Standards limits: §3.4 |
 | IMF audio is one MXF per audio virtual track (often one per language/config) and only `pcm_s24le` in FFmpeg's demuxer | CONFIRMED: `imfdec.c:849-850` |
 | Channel **roles** (MCA labels) are not mapped to meters or outputs on the libav path today; the meters label roles from the track layout | Partly CONFIRMED: `FrameEngine.swift:492-494` (roles from `metadata.audioTracks[selected].roles`). MCA→role mapping on the libav path: **UNKNOWN** / not found |
 
@@ -530,7 +530,7 @@ Stage-1 requirement; see §2 and §7.
 | Area | What changes | What does not | Status |
 |---|---|---|---|
 | **Vendored FFmpeg** | `--enable-decoder=jpeg2000` (plus the `jpeg2000` parser only if needed). Changes the asserted sets (`build_ffmpeg.sh:285-291`), the README, the About panel's configure text (`AboutWindow.swift:230-250`) and BUILD.txt, which "change all three together" (`build_ffmpeg.sh:226-235`). The soname majors do not move (same pin, as with CHANGE 5) | `--disable-network`, LGPL-only, shared dylibs | CONFIRMED (paths); the soname claim follows the CHANGE 5 precedent (`build_ffmpeg.sh:229-231`) |
-| **Decode route** | J2K MXF follows the existing MXF→libav path unchanged (`loadMXF`). X'Y'Z' needs a branch in the pixel fill: keep 12-bit XYZ into a 16-bit RGB-ish buffer (no swscale colour) and tag it for the shader | DNx/ProRes routes untouched; the route decision stays in `LibavFrameSource.open` (`:303-330`) | Route CONFIRMED (§1); the XYZ buffer format is design |
+| **Decode route** | J2K MXF follows the existing MXF→libav path unchanged (`loadMXF`). X'Y'Z' needs a branch in the pixel fill: keep 12-bit XYZ into a 16-bit RGB-ish buffer (no swscale color) and tag it for the shader | DNx/ProRes routes untouched; the route decision stays in `LibavFrameSource.open` (`:303-330`) | Route CONFIRMED (§1); the XYZ buffer format is design |
 | **FrameEngine: packages** | New: a **composition source**, a list of (file, entry point, duration, edit rate) segments presenting one timeline. `LibavFrameSource`, `LibavAudioSource` and `LibavScrubProducer` each open one URL (`FrameEngine.swift:3768,3914`; `LibavScrubProducer.swift:70`), so either they learn segments or a segment-switching wrapper sits above them. Frame grid, duration, seek, step and typed TC all key off one file today (`FrameEngine.swift:206-221`, `makeLibavFrameGrid`) | One window = one engine (`WindowDeck.swift:5`) | CONFIRMED (one-URL design); the wrapper is design |
 | **Open UI** | The open panel accepts files only, of movie/image/audio type (`WindowDeck.swift:1022-1030`). Packages need folder choice or a CPL pick, folder drag-and-drop, and a CPL picker when there are several. A CPL `.xml` conforms to none of the allowed types | Single-file opening | CONFIRMED |
 | **Card path (SDI)** | Nothing new for J2K Y'CbCr. XYZ goes out as the picture space via the existing v210 convert and D4 rule. Audio: 96 kHz packages need a resampler to 48 kHz for SDI (none exists, `DeckLinkService.swift:1481-1486`) | Pacing, card clock, v210 | CONFIRMED |
@@ -563,13 +563,13 @@ measurements.
 |---|---|---|---|---|
 | **0. Honest refusal (now, tiny)** | A J2K MXF shows "JPEG 2000 isn't supported yet" instead of nothing; a package folder or CPL says the same | Set `playbackNotice` on `LibavError.noDecoder` (`FrameEngine.swift:3895`). **Built 2026-12-02 (0.9.6)** as a standing error, `FrameEngine.playbackError`, worded by `CodecSupport/UnsupportedCodec.swift`; fixture `~/Code/Manifold/fixtures/j2k/j2k-test-1080p.mxf`. Package folders and CPLs are not covered (a folder never reaches the decoder) | Very low | — |
 | **1a. Standalone J2K MXF, Y'CbCr/RGB (IMF App 2/2E track files, broadcast J2K like HD-J2K)** | Open, play, scrub, step, scopes and SDI for HD/2K J2K MXF at full speed (§2: 63–77 fps) | Enable `jpeg2000` decoder (build script, asserts, About, BUILD.txt, README, THIRD_PARTY_NOTICES); verify chroma, range, TC, audio on HD-J2K | Low | Rebuild of vendored FFmpeg |
-| **1b. Standalone DCP picture MXF (X'Y'Z')** | A DCP picture reel opens with correct colour, target space chosen by the user (P3-D65 / DCI-P3 / Rec.709 / Rec.2020); 2K real time; 4K at whatever the Mac manages, with half-res window decode and a banner when it can't keep up | XYZ pixel path bypassing swscale colour; shader stage; γ2.6 and ST 428 table entries; scope/readout labels; picker | Medium (colour correctness must be measured against a reference) | 1a |
+| **1b. Standalone DCP picture MXF (X'Y'Z')** | A DCP picture reel opens with correct color, target space chosen by the user (P3-D65 / DCI-P3 / Rec.709 / Rec.2020); 2K real time; 4K at whatever the Mac manages, with half-res window decode and a banner when it can't keep up | XYZ pixel path bypassing swscale color; shader stage; γ2.6 and ST 428 table entries; scope/readout labels; picker | Medium (color correctness must be measured against a reference) | 1a |
 | **1c. Single IMF ProRes track file** | Already works as a plain ProRes MXF (§1); confirm on a real IMF ProRes sample | Verification only | Low | Sample |
 | **2. IMF packages (J2K, HTJ2K, ProRes)** | Open a package folder: CPL picker, one timeline across segments, audio virtual-track picker, CPL markers, supplemental packages (add OV folder) | Swift ASSETMAP/PKL/CPL reader; composition source; package open UI; package marker key | Medium–high (composition source) | 1a; samples |
 | **3. Unencrypted DCP (SMPTE + Interop)** | Open a DCP folder: CPL picker (OV/VF), reels joined, separate picture/sound, encrypted DCPs refused with a banner | Reuse Stage 2 reader with DCP schema; reel model; Interop differences | Medium (Stage 2 did the hard part) | 1b, 2 |
 | **4. Audio follow-ups** | Downmix choice for stereo rooms; 96 kHz → 48 kHz for SDI; MCA roles on meters | Already-banked audio items, now needed by packages | Medium | independent |
 | **5. Subtitles (later)** | IMSC1 text/image, DCP Interop XML/PNG and SMPTE ST 428-7 overlays | Positioned, styled, image-capable caption renderer | Medium–high | 2/3 |
-| **Option: faster 4K decode** | Real-time 4K DCP with headroom | Evaluate Kakadu (cost) or alternatives (§2.1) | Licence and integration | Decision |
+| **Option: faster 4K decode** | Real-time 4K DCP with headroom | Evaluate Kakadu (cost) or alternatives (§2.1) | License and integration | Decision |
 
 ---
 
@@ -658,7 +658,7 @@ OIIO) is **UNKNOWN**. Both are present, and telling them apart needs running or 
   QuickLook and Thumbnail extensions) lists **OpenImageIO 3.2.2.0** (line 3), **OpenEXR 3.5.3** (208), **OpenJPH
   0.32.0, BSD-2, © Aous Naman, Kakadu Software Pty Ltd, UNSW** (486-492) and **OpenJPEG 2.5.4, BSD-2** (1367). It
   also carries libjpeg-turbo's note that it "does not support" JPEG 2000 (1104). CONFIRMED.
-- No notice for the **Kakadu** code inside the RED SDK in either file. CONFIRMED by grep; RED SDK licence terms
+- No notice for the **Kakadu** code inside the RED SDK in either file. CONFIRMED by grep; RED SDK license terms
   are **UNKNOWN**.
 - Minor: the notices and source archive say FFmpeg **8.1.3**; the libavcodec version (62.28.103) is consistent with
   8.1.x. CONFIRMED (strings, `otool`).
@@ -712,7 +712,7 @@ subtitles, a contact sheet of 12 low-res crops of the frame bottom was made in s
   is a release-critical, assertion-guarded artifact.
 - **First stage after 1.0: Stage 1a + 1b together**, i.e. standalone J2K MXF including the DCP picture reel. It is
   the best value: one build flag delivers HD/2K J2K at full speed (CONFIRMED §2), it touches no Swift playback code
-  for Y'CbCr J2K, and the X'Y'Z' work is a contained colour feature that fits the existing source/picture-codes seam.
+  for Y'CbCr J2K, and the X'Y'Z' work is a contained color feature that fits the existing source/picture-codes seam.
   It also settles the one hard question, 4K real time, on real material before any package work is committed.
 - **Then Stage 2 (IMF) before Stage 3 (DCP)**: IMF is the larger client need for mastering review (UNKNOWN; your
   call), and the composition source and Swift reader built for it make DCP mostly a schema exercise.
@@ -727,7 +727,7 @@ or §8b.
 
 **Criteria a decoder must meet**
 
-1. **Licence**: BSD, MIT, Apache or LGPL. Never AGPL. Commercial only by explicit decision.
+1. **License**: BSD, MIT, Apache or LGPL. Never AGPL. Commercial only by explicit decision.
 2. **Platform**: native Apple silicon; Metal is a bonus only if it is measured faster.
 3. **API**: C or Swift-callable, decoding into caller buffers at native 12/16-bit.
 4. **Cinema profiles**: 4K, 12-bit DCI X'Y'Z' codestreams (Rsiz 3/4, CPRL + POC), and HTJ2K.
@@ -735,7 +735,7 @@ or §8b.
    not the feature DCP's 0.27).
 6. **Maturity**: maintained, versioned, a stable ABI, and used in production.
 
-| Decoder | 1 Licence | 2 Apple silicon / Metal | 3 API | 4a DCI 4K 12-bit | 4b HTJ2K | 5 4K 24 real time | 6 Maturity |
+| Decoder | 1 License | 2 Apple silicon / Metal | 3 API | 4a DCI 4K 12-bit | 4b HTJ2K | 5 4K 24 real time | 6 Maturity |
 |---|---|---|---|---|---|---|---|
 | **FFmpeg native** (n8.1.1) | ✔ LGPL 2.1+ | ✔ CPU / ✘ no Metal | ✔ already linked | ✔ decoded both DCPs here | ✔ in source; speed **?** | ½: light 4K 47 fps, heavy 25 fps (local copies, §2.0; 4K-cin 21 fps; 15 thr, decode only) | ✔ long-lived; HT fixes through 8.0.3 |
 | **OpenJPEG** 2.5.x | ✔ BSD-2 | ✔ CPU / ✘ | ✔ C | **?** not tested here | ✔ but "not suitable for playback" (ASWF) | **?**; slower than j2k on classic per j2k's own benchmark | ✔ long-lived |

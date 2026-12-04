@@ -25,15 +25,15 @@ Record any difference in the session's findings.
 
 Shared by every profile below unless stated otherwise:
 - Canvas and output: **1920×1080, 23.976 (24000/1001)**.
-- Video colour: **NV12 / Rec. 709 / Limited ("Partial")**, except HEVC SRT and HEVC SRT 422. SDR white level 300 and HDR
+- Video color: **NV12 / Rec. 709 / Limited ("Partial")**, except HEVC SRT and HEVC SRT 422. SDR white level 300 and HDR
   nominal peak 1000 are stored, but unused at Rec. 709.
 - Audio: **48 kHz stereo**.
 - Output mode: Advanced.
 
-| Profile | Purpose | Service / output | Video encoder and settings | Colour (format / space / range) | FPS | Audio encoder, bitrate, rate | Scene for tests |
+| Profile | Purpose | Service / output | Video encoder and settings | Color (format / space / range) | FPS | Audio encoder, bitrate, rate | Scene for tests |
 |---|---|---|---|---|---|---|---|
 | **SRT Local** | The local SRT path. Manifold's "Local SRT" bookmark dials OBS; the saved-advance sessions (§6.10, 0b-2a and v2) | Custom; SRT **listener** on all interfaces, passphrase set | Apple VT H.264 Hardware; CBR **6000**; keyframe **1 s**; profile **Main**; **B-frames off** | NV12 / 709 / Limited | 23.976 | CoreAudio AAC, **320** kb/s, 48 kHz stereo | SYNC |
-| **SRT Local 2** | SRT publish to the local MediaMTX (§6.9 OBS colour re-check) | Custom; SRT **caller** to local MediaMTX (`publish` stream id) | Apple VT H.264 Hardware; CBR **6000**; keyframe **1 s**; **Main**; **B-frames off** | NV12 / 709 / Limited | 23.976 | CoreAudio AAC, **320**, 48 kHz | SYNC |
+| **SRT Local 2** | SRT publish to the local MediaMTX (§6.9 OBS color re-check) | Custom; SRT **caller** to local MediaMTX (`publish` stream id) | Apple VT H.264 Hardware; CBR **6000**; keyframe **1 s**; **Main**; **B-frames off** | NV12 / 709 / Limited | 23.976 | CoreAudio AAC, **320**, 48 kHz | SYNC |
 | **SRT Cloudflare** | Cloudflare Stream Live over SRT. **Unified with the others from 2026-10-09** (below) | Custom; SRT **caller** to Cloudflare, passphrase set | **Apple VT H.264 Hardware; keyframe 1 s; Main; B-frames off** (verified ~22:00). Rate control and bitrate **not stored**, so OBS's defaults apply: CBR, and 6000 by the evidence below. ⚠️ Flag 2 | NV12 / 709 / Limited | 23.976 | CoreAudio AAC, **160**, 48 kHz | SYNC |
 | **HEVC SRT** | HDR over SRT: Stage 6 and any HDR session. Created 2026-10-09 21:53 | Custom; SRT **caller** to local MediaMTX, `publish` stream id (**the same path as SRT Local 2**: never stream both at once) | **Apple VT HEVC Hardware; Main 10; bitrate 10000** (was 12000 until 2026-10-11, below; rate control not stored: CBR by default); keyframe **1 s**; **B-frames off** | **P010 / Rec. 2100 (PQ) / Limited**; SDR white **203**, HDR peak **1000** | 23.976 | CoreAudio AAC, **320**, 48 kHz | SYNC |
 | **HEVC SRT 422** | §6.10 Stage 3b **S5** (the OBS 4:2:2 customer pass). Created 2026-10-11 17:01:50 as a duplicate of HEVC SRT; added here 2026-10-11 ~17:40, before its first session | Custom; SRT **caller** to local MediaMTX, `publish` stream id: `service.json` **byte-identical to HEVC SRT's** (the same path as HEVC SRT and SRT Local 2: never stream two at once) | **Apple VT HEVC Hardware; profile `main42210` (Main 4:2:2 10); bitrate 10000** (rate control not stored: CBR by default); keyframe **1 s**; **B-frames off** | **P216 / Rec. 2100 (PQ) / Limited**; SDR white **203**, HDR peak **1000** | 23.976 | CoreAudio AAC, **320**, 48 kHz | SYNC; **HDR wedge**; **Lines 422** (below) |
@@ -163,7 +163,7 @@ and the service type only, and from OBS's log `2026-10-11 17-01-32.txt`.
 | `basic.ini` | saved 17:01:50 (when the duplicate was made); contents match its row | saved 17:02:35. Differs from HEVC SRT's **only** in `Name`, `ColorFormat` (`P216`) and a missing `FFExtension=mp4` (the FFmpeg-output recording extension, unused) |
 | Encoder | `com.apple.videotoolbox.videoencoder.ave.hevc` | the same |
 | `streamEncoder.json` | `keyint_sec 1`, `bframes false`, `profile main10`, `bitrate 10000` (saved 12:30, unchanged) | `keyint_sec 1`, `bframes false`, `profile main42210`, `bitrate 10000` (saved 17:02:35) |
-| Colour | `P010`, `2100PQ`, `Partial`, SDR white 203, HDR peak 1000 | `P216`, `2100PQ`, `Partial`, 203, 1000 |
+| Color | `P010`, `2100PQ`, `Partial`, SDR white 203, HDR peak 1000 | `P216`, `2100PQ`, `Partial`, 203, 1000 |
 | Canvas / output / FPS | 1920×1080 / 1920×1080, `24 NTSC` | the same |
 | Audio | CoreAudio AAC, track 1 320, 48 kHz stereo | the same |
 | Service | `rtmp_custom` (OBS's type for a custom server, SRT included); `service.json` byte-identical between the two | — |
@@ -177,7 +177,7 @@ copy path, not as a texture. Neither profile has streamed yet.
 **Scenes for the session** (collection "Untitled", global to every profile):
 - **SYNC**: as above.
 - **HDR wedge**: one Media source, `docs/color-fixtures/wedge-pq-24track.mov` (ProRes 422 HQ, 1920×1080, **24.000**
-  fps, 4 s, PQ / BT.2020 / limited, tagged), looping. A synthetic grey wedge, not camera footage; it peaks at exactly
+  fps, 4 s, PQ / BT.2020 / limited, tagged), looping. A synthetic gray wedge, not camera footage; it peaks at exactly
   PQ 1.0 (10 000 nits).
 - **Lines 422**: one Media source, `build/chroma-fixtures/lines-422-prores422hq.mov` (ProRes 422 HQ, 1920×1080, 25
   fps, 10 s, untagged; Y 512, rows alternating Cb/Cr 724/300 and 300/724), looping, transform reset (1920×1080 at
@@ -212,7 +212,7 @@ service type only; both unchanged since 2026-10-09) and afterwards against OBS's
   FFmpeg libopus 160, stereo.
 - **New scene "Chroma 8"** in the collection "Untitled" (scenes are global; no profile touched): one Media source,
   "Media 4", `build/stream-chroma/chroma8-1080p2997.mov` (8-bit H.264 4:2:0, 1920×1080, 29.97, 60 s, BT.709 limited,
-  tagged: SMPTE HD bars, red/blue stripes at 4 / 8 / 16-row periods, fine coloured text, a frame counter; made by
+  tagged: SMPTE HD bars, red/blue stripes at 4 / 8 / 16-row periods, fine colored text, a frame counter; made by
   `build/stream-chroma/gen-clip.sh`), looping, transform reset. Played in the 23.976 canvas, so the counter skips.
 - The SRT push serves SRT readers only: MediaMTX 1.21.1 refuses a WebRTC (WHEP) reader of an AAC publish
   (`codecs not supported by client`). WHEP tests use MediaMTX Local (Opus).

@@ -2,10 +2,11 @@
 //  MarkerFileIO.swift — File ▸ Export Markers… and File ▸ Import Markers… (docs/MARKERS_PLAN.md §6, §7 v1).
 //
 //  Export: Resolve marker EDL, CSV, plain text, Premiere Pro XML, Avid Media Composer marker XML
-//  (docs/MARKER_EXPORT_PLAN.md §10), or a chapter list for ffmpeg or a YouTube description (docs/CHAPTER_MARKERS_PLAN.md
-//  §15), chosen in the save panel. Import: a Resolve marker EDL or Avid marker XML (§14 R1), merged into the window's
-//  markers (D9), with the whole-hour shift offered and never applied unasked (§6.4). Both imports share
-//  `ResolveEDL.place` and the merge.
+//  (docs/MARKER_EXPORT_PLAN.md §10), Final Cut Pro XML (§16), or a chapter list for ffmpeg or a YouTube description
+//  (docs/CHAPTER_MARKERS_PLAN.md §15), chosen in the save panel. Import: a Resolve marker EDL, Avid marker XML (§14 R1)
+//  or Final Cut Pro XML (§16.5), merged into the window's markers (D9). The EDL and Avid imports share `ResolveEDL.place`
+//  and offer the whole-hour shift, never applied unasked (§6.4); FCPXML places by exact source time, so it needs none.
+//  All three share the merge.
 //
 //  ⚠️ Logs through `MarkerLog` only (counts). The panels and alerts show the user's own words to the user; nothing
 //  here writes them anywhere else.
@@ -19,10 +20,9 @@ import UniformTypeIdentifiers
 enum MarkerFileIO {
 
     /// Stored by raw value in `formatKey`: NEW CASES GO AT THE END, so a saved choice keeps its meaning
-    /// (docs/MARKER_EXPORT_PLAN.md §5). The chapter lists took 4 and 5 (CHAPTER_MARKERS_PLAN §15), Avid 6; Final Cut takes
-    /// the next.
+    /// (docs/MARKER_EXPORT_PLAN.md §5). The chapter lists took 4 and 5 (CHAPTER_MARKERS_PLAN §15), Avid 6, Final Cut 7.
     enum Format: Int, CaseIterable {
-        case resolveEDL, csv, text, premiereXML, ffmeta, youtube, avidXML
+        case resolveEDL, csv, text, premiereXML, ffmeta, youtube, avidXML, fcpxml
         var title: String {
             switch self {
             case .resolveEDL: return "DaVinci Resolve Marker EDL (.edl)"
@@ -32,13 +32,16 @@ enum MarkerFileIO {
             case .ffmeta: return "Chapter List — ffmpeg (.ffmeta)"
             case .youtube: return "Chapter List — YouTube (.txt)"
             case .avidXML: return "Avid Media Composer (XML)"
+            case .fcpxml: return "Final Cut Pro (FCPXML)"
             }
         }
-        var ext: String { ["edl", "csv", "txt", "xml", "ffmeta", "txt", "xml"][rawValue] }
+        var ext: String { ["edl", "csv", "txt", "xml", "ffmeta", "txt", "xml", "fcpxml"][rawValue] }
         /// Uses the comment keywords checkbox (E2's rule) rather than the EDL's notes checkbox.
         var keywordsInComments: Bool { self == .premiereXML || self == .avidXML }
         var type: UTType {
             if self == .premiereXML || self == .avidXML { return .xml }
+            // FCP declares `com.apple.FinalCutPro.xml` (conforms to public.xml); without FCP the extension still names it.
+            if self == .fcpxml { return UTType(filenameExtension: ext, conformingTo: .xml) ?? .xml }
             // No system type claims .ffmeta: a dynamic one would grey out the name field's extension, so plain text, which
             // `nameFieldStringValue` then names .ffmeta.
             if self == .ffmeta { return UTType(filenameExtension: ext, conformingTo: .plainText) ?? .plainText }
@@ -156,6 +159,23 @@ enum MarkerFileIO {
                 NSLog("%@", MarkerLog.exported(avid: out.report, unconvertedFileMarkers: unconverted))
                 model.show(AvidMarkerXML.notice(out.report, start: AvidMarkerXML.timecode(0, basis),
                                                 unconvertedFileMarkers: unconverted))
+            case .fcpxml:
+                // User markers only (D-C5). One clip in an event, FCPXML 1.10 (§16.4); the media's path is in the file.
+                guard let media = model.premiereMedia else { NSSound.beep(); return }
+                let unconverted = model.unconvertedChapters.count
+                let out: (data: Data, report: FCPXMLMarkers.ExportReport)
+                do {
+                    out = try FCPXMLMarkers.export(markers: markers, media: media, basis: basis,
+                                                   eventName: "\(model.clipName) markers")
+                } catch {
+                    NSLog("%@", MarkerLog.exportRefusedRate(.fcpxml))
+                    model.show("Final Cut Pro XML can’t state this file’s frame rate (\(basis.rateLabel) fps). Nothing was written.")
+                    NSSound.beep()
+                    return
+                }
+                try out.data.write(to: url, options: .atomic)
+                NSLog("%@", MarkerLog.exported(fcpxml: out.report, unconvertedFileMarkers: unconverted))
+                model.show(FCPXMLMarkers.notice(out.report, unconvertedFileMarkers: unconverted))
             case .ffmeta, .youtube:
                 // Markers only, in elapsed time from the first frame (CHAPTER_MARKERS_PLAN §15.2-§15.3); the file's own
                 // chapters after Convert (D-C5). `lastFrame + 1` frames, as Premiere's media takes it.
@@ -191,8 +211,10 @@ enum MarkerFileIO {
         let panel = NSOpenPanel()
         panel.title = "Import Markers"
         panel.prompt = "Import"
-        panel.message = "Choose a DaVinci Resolve marker EDL (.edl) or an Avid Media Composer marker file (.xml)."
-        // ⚠️ NO `allowedContentTypes`: the panel enables files by EXTENSION through its delegate (`.edl`, `.xml`, any case), whatever
+        panel.message = "Choose a DaVinci Resolve marker EDL (.edl), an Avid Media Composer marker file (.xml) or a Final "
+            + "Cut Pro XML file (.fcpxml, .fcpxmld)."
+        // ⚠️ NO `allowedContentTypes`: the panel enables files by EXTENSION through its delegate (`.edl`, `.xml`, `.fcpxml`,
+        // `.fcpxmld`, any case), whatever
         // type macOS has given the file. With content types, Frame.io's EDL was greyed out while Resolve's own could be
         // chosen (Robbie, 2026-11-15; docs/MARKERS_PLAN.md §16). The parser decides whether it holds markers.
         panel.allowsMultipleSelection = false
@@ -212,6 +234,13 @@ enum MarkerFileIO {
 
     private static func read(_ url: URL, into model: MarkerModel, window: NSWindow?) {
         guard let basis = model.basis else { return }
+        // Final Cut's file by extension (a `.fcpxmld` bundle is a folder) or by content (an FCPXML saved as `.xml`).
+        let ext = url.pathExtension.lowercased()
+        if ext == "fcpxml" || ext == "fcpxmld"
+            || (try? Data(contentsOf: url)).map(FCPXMLMarkers.looksLikeFCPXML) == true {
+            readFCPXML(url, into: model, basis: basis, window: window)
+            return
+        }
         let parsed: ResolveEDL.Parsed
         // Avid's file is told apart by its content, not its extension: an `.xml` that isn't Avid's is refused below.
         var avid = false
@@ -227,8 +256,8 @@ enum MarkerFileIO {
         } catch {
             NSLog("%@", MarkerLog.importFailed(avid ? .avid : .edl))
             alert(window, "No markers in that file.",
-                  "Manifold imports Resolve marker EDLs (Timeline ▸ Export ▸ Timeline Markers to EDL) and Avid Media "
-                  + "Composer marker files (Markers window ▸ Export Markers, as XML).")
+                  "Manifold imports Resolve marker EDLs (Timeline ▸ Export ▸ Timeline Markers to EDL), Avid Media "
+                  + "Composer marker files (Markers window ▸ Export Markers, as XML) and Final Cut Pro XML (File ▸ Export XML).")
             return
         }
         var placement = ResolveEDL.place(parsed, basis: basis, lastFrame: model.lastFrame)
@@ -282,6 +311,63 @@ enum MarkerFileIO {
         }
     }
 
+    /// Final Cut Pro XML (docs/MARKER_EXPORT_PLAN.md §16.5, route A): the markers on every use of this file's clip, in the
+    /// browser or in a project, placed by source time. Types become colors (standard Blue, to-do Red, completed Green,
+    /// chapter Yellow + the "chapter" keyword).
+    private static func readFCPXML(_ url: URL, into model: MarkerModel, basis: TimecodeBasis, window: NSWindow?) {
+        let result: FCPXMLMarkers.ReadResult
+        do {
+            let data = try FCPXMLMarkers.document(at: url)
+            result = try FCPXMLMarkers.read(data, fileName: model.fileName, rate: basis.rate, lastFrame: model.lastFrame)
+        } catch FCPXMLMarkers.ReadError.noMatchingClip(let names) {
+            NSLog("%@", MarkerLog.importRefused(fcpxml: "no clip of this file (\(names.count) clips with markers)"))
+            let list = names.prefix(8).map { "“\($0)”" }.joined(separator: ", ")
+            alert(window, "None of the clips in that file is this file.",
+                  "It holds markers on \(list)\(names.count > 8 ? ", …" : ""). Open the file one of those clips uses, "
+                  + "then import again.")
+            return
+        } catch FCPXMLMarkers.ReadError.rateMismatch {
+            NSLog("%@", MarkerLog.importRefused(fcpxml: "frame rate differs"))
+            alert(window, "That clip’s frame rate isn’t this file’s.",
+                  "This file is \(basis.rateLabel) fps. Nothing was imported.")
+            return
+        } catch {
+            NSLog("%@", MarkerLog.importRefused(fcpxml: "not FCPXML"))
+            alert(window, "No markers in that file.",
+                  "Manifold imports Final Cut Pro XML exported with File ▸ Export XML (.fcpxml or .fcpxmld).")
+            return
+        }
+        let merged = model.importMarkers(result.markers)
+        NSLog("%@", MarkerLog.imported(fcpxml: result, added: merged.added.count, duplicates: merged.identical,
+                                       occupied: merged.occupied))
+        let added = merged.added.count
+        if result.markers.isEmpty && result.outside == 0 && result.retimed == 0 && result.repeated == 0 {
+            // B0: markers added in a project are on the project's clip, so a browser clip exported alone has none (§16.2).
+            alert(window, "No markers for this file in that file.",
+                  "Markers added to a clip in a Final Cut project belong to that project: export the project, not the "
+                  + "browser clip."
+                  + (result.elsewhere > 0 ? " \(result.elsewhere) marker\(result.elsewhere == 1 ? " is" : "s are") on other clips or items." : ""))
+            return
+        }
+        var lines = ["Imported \(added) marker\(added == 1 ? "" : "s") from Final Cut Pro."]
+        if result.match == .onlyAsset { lines.append("No clip in the file is named for this file; the only clip with markers was used.") }
+        if result.chapters > 0 { lines.append("Chapter markers are Yellow with the keyword “chapter”; to-dos are Red, completed to-dos Green.") }
+        if merged.identical > 0 { lines.append("\(merged.identical) already here, skipped.") }
+        if merged.occupied > 0 { lines.append("\(merged.occupied) skipped: frame already has a marker.") }
+        if result.outside > 0 { lines.append("\(result.outside) outside this file, skipped.") }
+        if result.rounded > 0 { lines.append("\(result.rounded) not on a frame, moved to the nearest.") }
+        if result.retimed > 0 { lines.append("\(result.retimed) on a retimed use of the clip, not read.") }
+        if result.elsewhere > 0 { lines.append("\(result.elsewhere) on other clips or items, not read.") }
+        if result.unreadKeywordRanges > 0 {
+            lines.append("\(result.unreadKeywordRanges) keyword range\(result.unreadKeywordRanges == 1 ? "" : "s") not at a marker, not read.")
+        }
+        if lines.count > 1 {
+            alert(window, lines[0], lines.dropFirst().joined(separator: "\n"))
+        } else {
+            model.show(lines[0])
+        }
+    }
+
     private static func alert(_ window: NSWindow?, _ title: String, _ text: String) {
         let a = NSAlert()
         a.messageText = title
@@ -303,6 +389,8 @@ private final class ExportAccessory: NSObject {
     private let avidCheckbox = NSButton(checkboxWithTitle: "Add keywords to comments", target: nil, action: nil)
     private let avidNote = NSTextField(labelWithString:
         "Import onto a sequence that starts at this file’s start timecode.")
+    private let fcpNote = NSTextField(labelWithString:
+        "Imports into Final Cut as a new event holding this clip. Final Cut has no marker colors.")
     var onChange: (() -> Void)?
 
     var format: MarkerFileIO.Format { MarkerFileIO.Format(rawValue: popup.indexOfSelectedItem) ?? .resolveEDL }
@@ -324,9 +412,11 @@ private final class ExportAccessory: NSObject {
         avidCheckbox.toolTip = "Avid markers have no keyword field. On: keywords are added to the end of the comment as [a, b]."
         avidNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         avidNote.textColor = .secondaryLabelColor
+        fcpNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        fcpNote.textColor = .secondaryLabelColor
         let row = NSStackView(views: [label, popup])
         row.orientation = .horizontal
-        let stack = NSStackView(views: [row, checkbox, premiereCheckbox, premiereNote, avidCheckbox, avidNote])
+        let stack = NSStackView(views: [row, checkbox, premiereCheckbox, premiereNote, avidCheckbox, avidNote, fcpNote])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.edgeInsets = NSEdgeInsets(top: 10, left: 20, bottom: 10, right: 20)
@@ -341,24 +431,30 @@ private final class ExportAccessory: NSObject {
         let premiere = format == .premiereXML
         let avid = format == .avidXML
         checkbox.isEnabled = format == .resolveEDL
-        checkbox.isHidden = format.keywordsInComments          // one keywords checkbox at a time
+        // One keywords checkbox at a time; Final Cut keeps keywords as keyword ranges, so it has none.
+        checkbox.isHidden = format.keywordsInComments || format == .fcpxml
         premiereCheckbox.isHidden = !premiere
         premiereNote.isHidden = !premiere
         avidCheckbox.isHidden = !avid
         avidNote.isHidden = !avid
+        fcpNote.isHidden = format != .fcpxml
         onChange?()
     }
 }
 
-/// Enables `.edl` and `.xml` files (any case) and folders in Import Markers…'s panel, by extension alone
-/// (`ResolveEDL.isImportCandidate`, or `.xml` for Avid). Which kind a file is, the reader decides.
+/// Enables `.edl`, `.xml`, `.fcpxml` and `.fcpxmld` files (any case) and folders in Import Markers…'s panel, by extension
+/// alone (`ResolveEDL.isImportCandidate`, `.xml` for Avid, the two FCPXML forms for Final Cut). Which kind a file is, the
+/// reader decides. A `.fcpxmld` is a package where Final Cut is installed, so it is chosen as a file; elsewhere it is a
+/// folder, opened to reach its `Info.fcpxml`.
 private final class EDLPanelFilter: NSObject, NSOpenSavePanelDelegate {
     func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
+        // Final Cut's bundle first: where FCP is installed it is a package, which the folder rule below would disable.
+        if url.pathExtension.lowercased() == "fcpxmld" { return true }
         if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
             // A folder can be opened; a package (an .app, a library) is a file here, and not an EDL.
             return !((try? url.resourceValues(forKeys: [.isPackageKey]).isPackage) ?? false)
         }
-        return ResolveEDL.isImportCandidate(url) || url.pathExtension.lowercased() == "xml"
+        return ResolveEDL.isImportCandidate(url) || ["xml", "fcpxml", "fcpxmld"].contains(url.pathExtension.lowercased())
     }
 }
 

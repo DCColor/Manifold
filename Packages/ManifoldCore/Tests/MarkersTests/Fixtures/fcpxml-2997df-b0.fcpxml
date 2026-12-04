@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+
+<fcpxml version="1.10">
+    <resources>
+        <format id="r1" frameDuration="1001/30000s" width="640" height="360"/>
+        <asset id="r2" name="mk-2997df-tc" start="107999892/30000s" duration="2100098/30000s" hasVideo="1" format="r1" videoSources="1">
+            <media-rep kind="original-media" src="file:///fixtures/markers/mk-2997df-tc.mov"/>
+        </asset>
+    </resources>
+    <event name="mk-2997df-tc markers">
+        <asset-clip ref="r2" name="mk-2997df-tc" start="107999892/30000s" duration="2100098/30000s" format="r1" tcFormat="DF">
+            <marker start="107999892/30000s" duration="1001/30000s" value="Standard é / test"/>
+            <marker start="108014907/30000s" duration="1001/30000s" value="To do item"/>
+            <marker start="108022915/30000s" duration="1001/30000s" value="Done item"/>
+            <chapter-marker start="108038931/30000s" duration="1001/30000s" value="Chapter one"/>
+            <marker start="109791682/30000s" duration="30030/30000s" value="Crosses 01:01:00;02" note="First line&#10;Second line"/>
+            <marker start="110098989/30000s" duration="1001/30000s" value=""/>
+        </asset-clip>
+    </event>
+</fcpxml>

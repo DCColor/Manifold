@@ -161,12 +161,12 @@ been reporting it all along as `"source %u ch, %u padded silent"`.
 ### What is actually wrong
 
 The design conclusion drawn from the false premises survives — and is stronger than the premises
-were. **A stereo downmix is legitimate and often exactly what a colourist wants**: not every room
+were. **A stereo downmix is legitimate and often exactly what a colorist wants**: not every room
 is a surround room, and a proper downmix is the right signal to send to a stereo one.
 
 The defect is that there is **no downmix at all, no way to choose one, and no statement of what is
-on the wire**. And the danger runs opposite to the intuition: a colourist in a **stereo** room
-monitoring a 5.1 track over SDI hears channels 1 and 2 only — **L and R, with the centre channel,
+on the wire**. And the danger runs opposite to the intuition: a colorist in a **stereo** room
+monitoring a 5.1 track over SDI hears channels 1 and 2 only — **L and R, with the center channel,
 and therefore the dialogue, absent**, because C sits discretely on SDI 3 with nothing folding it in.
 That sounds plausible rather than broken, which is what makes it worse than a silent downmix would
 have been.
@@ -188,7 +188,7 @@ Nothing in `AudioTapBuffer`, `DeckLinkService` or `DeckLinkBridge.mm` reads an `
 — `AudioTapBuffer.Format` carries `sampleRate`, `channelCount`, `deckLinkChannelCount`, `path` and
 no roles. So channels go to the wire in file order. **5.1 SMPTE is `L R C LFE Ls Rs`; 5.1 Film is
 `L C R Ls Rs LFE`.** A Film-ordered file therefore puts **C on SDI 2** (read as R) and **LFE on
-SDI 6** (read as Rs) — the centre channel in a surround speaker. SMPTE order happens to be correct,
+SDI 6** (read as Rs) — the center channel in a surround speaker. SMPTE order happens to be correct,
 which is why this has not bitten yet.
 
 **The desktop path is not affected by this**, and the asymmetry is worth understanding: the
@@ -243,7 +243,7 @@ guess never reads as a fact.
    start rather than degrading. It also passes `bmdVideoConnectionUnspecified`, so it cannot tell
    SDI (up to 16 channels) from HDMI (up to 8).
 
-**Undeclared files stay unfixable and must be labelled, not guessed:** a 6-channel track with no
+**Undeclared files stay unfixable and must be labeled, not guessed:** a 6-channel track with no
 `chan` atom yields no roles, gets `"5.1 (inferred)"` from the count alone, and can only honestly be
 sent in source order.
 

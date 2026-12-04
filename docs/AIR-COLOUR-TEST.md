@@ -1,9 +1,9 @@
-# MacBook Air — colour management test
+# MacBook Air — color management test
 
 ## The question this answers
 
 On the Studio, a γ2.4-tagged `CAMetalLayer` renders **exact 2.4 above code 0.15** and
-**identical to today's behaviour below code 0.06**. That floor sits exactly where
+**identical to today's behavior below code 0.06**. That floor sits exactly where
 Reference mode's value lives — the shadows — so if it's real, option (b) (tag the
 layer and let ColorSync convert) is dead and Reference has to be done in-shader.
 
@@ -55,7 +55,7 @@ Before anything else, dump its profile:
 python3 docs/color-fixtures/parse_icc.py <path to the Air's display profile>
 ```
 
-Find the profile via System Settings ▸ Displays ▸ Colour Profile, or in
+Find the profile via System Settings ▸ Displays ▸ Color Profile, or in
 `/Library/ColorSync/Profiles/Displays/` and `~/Library/ColorSync/Profiles/`.
 
 **This is the most important single number in the test.** Record its TRC — whether
@@ -65,7 +65,7 @@ it's a `curv` power law or a `para` piecewise curve, and what gamma. If it's nea
 ### 2. Run the sweep
 
 Same as the Studio: load the wedge, cycle through the three destinations (source
-CoreMedia709, `kCGColorSpaceITUR_709`, synthesised γ2.4), capture each with
+CoreMedia709, `kCGColorSpaceITUR_709`, synthesized γ2.4), capture each with
 `screencapture -l <windowID>`, decode raw samples from the PNG data provider —
 **not** through CoreGraphics, which would re-run the conversion under test and
 manufacture the effect.
@@ -75,7 +75,7 @@ Window must be exactly 1920×1080 so capture is 1:1 with the fixture.
 ### 3. Read the result
 
 The number that matters: **at what code value does the γ2.4 destination stop
-tracking 2.4 and collapse to today's behaviour?**
+tracking 2.4 and collapse to today's behavior?**
 
 - **Floor at ~0.06 again** → ColorSync has a genuine shadow floor. Option (b) is
   dead, Reference needs the in-shader path, and that's a much bigger arc.

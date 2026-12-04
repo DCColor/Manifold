@@ -206,12 +206,13 @@ esac
 ok "configuration: ${CONFIG}"
 
 # American English in every user-facing string (Robbie, 2026-11-15; docs/BUGS.md "American English — a RECURRING DRIFT").
-# A manual sweep did not hold, so the release refuses a British spelling. Exit 1 is a finding; any other non-zero exit
+# A manual sweep did not hold, so the release refuses a British spelling. The first run also covers the prose of every
+# Markdown file under docs/ (2026-12-03; quotes, code and names excepted, see the script's header). Exit 1 is a finding; any other non-zero exit
 # means the check itself did not run (exit 2: its self-check failed), and a check that did not run must not pass either.
 # Log text is checked by a second run, --logs (docs/BUGS.md "American English in log lines", FIXED 2026-11-20). Tests
 # and soak/report scripts match on log text: fix a finding together with every matcher of the old text.
 for SPELL_MODE in "" --logs; do
-    SPELL_WHAT="user-facing strings"; [[ -n "$SPELL_MODE" ]] && SPELL_WHAT="log text"
+    SPELL_WHAT="user-facing strings or docs/"; [[ -n "$SPELL_MODE" ]] && SPELL_WHAT="log text"
     SPELL_RC=0
     SPELL_OUT=$(python3 "${REPO_ROOT}/scripts/check-us-spelling.py" ${SPELL_MODE:+"$SPELL_MODE"} "${REPO_ROOT}" 2>&1) \
         || SPELL_RC=$?

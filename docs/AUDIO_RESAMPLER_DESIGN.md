@@ -5,7 +5,7 @@ Companion to `docs/LIVECLOCK_AUDIO_MIRROR_FINDINGS.md`, whose §11.11 is the con
 here answers to, and to `docs/AV_SYNC_FINDINGS.md`, which answers open questions 1, 2 and 4 of this
 document by measurement (2026-09-23) and adds three lip-sync defects the design has to account for. Written 2026-09-23.
 
-*Measured fact, inference and open question are labelled separately throughout, as in the findings
+*Measured fact, inference and open question are labeled separately throughout, as in the findings
 document. Where a number is carried over from there it is cited to its section rather than
 restated as new.*
 
@@ -29,7 +29,7 @@ buffer on the audio thread and fed through a slow PI loop (§2.2). The closed lo
 
 ⚠️ **REVISED 2026-09-25 from steps 2–3.** This paragraph used to make the ratio `1 / smoothedRate`
 plus a trim. Step 3 measured that `smoothedRate` is not the slope of the line the audio has to
-follow: +60…+130 ppm against +5 realised on SRT, and +1073 → −123 within one Cloudflare session
+follow: +60…+130 ppm against +5 realized on SRT, and +1073 → −123 within one Cloudflare session
 (11.2). It no longer reaches the ratio at all.
 
 A ratio change in a polyphase resampler is one addend in a phase accumulator. It is glitch-free
@@ -66,13 +66,13 @@ beside `LiveAudioSink`.** Not one per transport. Three reasons, and the third is
 matters:
 
 1. The error signal is the *same quantity* for all three — `synchronizer.currentTime()` against a
-   target — differing only in how the target is computed, which is already parameterised by
+   target — differing only in how the target is computed, which is already parameterized by
    `cushion` and by the mirror-versus-direct-anchor split.
 2. The state it needs (sample rate, channel count, format-change reset) is session state, and
    `beginLiveAudio` already owns exactly that lifecycle.
 3. ⚠️ **Per-transport copies of audio-path logic have diverged twice in this file's history and
    both times the divergence was invisible.** `LiveAudioSink`'s hardcoded `.whep` path label
-   mislabelled an entire SRT session; §9's PTS-grid defect was fixed in NDI on 2026-09-18 and
+   mislabeled an entire SRT session; §9's PTS-grid defect was fixed in NDI on 2026-09-18 and
    shipped again in SRT on 2026-09-21 because the two paths each had their own timestamp code.
    A second resampler is a second place for the phase accumulator to be written in the wrong
    representation.
@@ -132,7 +132,7 @@ does because nothing in this design writes LiveClock state.
 ### 2.1 The measurable, and how tightly it can be read
 
 §11.11 settled the reader question directly. Read tightly, `synchronizer.currentTime()` is good to
-**0.97 µs sd — 0.047 samples at 48 kHz** — and quantises at 0.062 samples. The 83 µs residual on
+**0.97 µs sd — 0.047 samples at 48 kHz** — and quantizes at 0.062 samples. The 83 µs residual on
 the 1 Hz series is *sampling* jitter (host read spread reaching 1.1 ms on a sleeping thread), not
 timebase noise.
 
@@ -198,7 +198,7 @@ and it is held across a coarse event (§2.4).
 **There is no feed-forward term.** The superseded law was
 `ratio = clamp(r_ff · (1 + k_p·e_f + i))` with `r_ff = 1 / smoothedRate`. Step 3 removed its premise:
 
-| | realised drift at ratio 1.0 (11.2) | `smoothedRate`: step 2 median / step 3 range |
+| | realized drift at ratio 1.0 (11.2) | `smoothedRate`: step 2 median / step 3 range |
 |---|---|---|
 | NDI | +7.1 ppm | none (no mapping) |
 | SRT local | +5 | +60 / +60 … +130 |
@@ -327,7 +327,7 @@ Three properties, all of which matter:
 * **No rate write.** The output axis never breaks, so §9's invariant holds and the renderer never
   mutes. ~~Cost is a few ms of cross-faded material, once, against today's 78 ms of digital
   silence.~~ **CORRECTED 2026-09-27 by measurement (§16.4):** a splice costs **the jump's size in
-  programme**, 200 ms dropped or replayed, and it is different content from what the picture drops,
+  program**, 200 ms dropped or replayed, and it is different content from what the picture drops,
   because the splice acts at the stage's input, one renderer queue ahead of what is heard. Until the
   splice is heard there are **~0.3–0.5 s of transient offset**. It still writes nothing to the
   renderer: splicing at the output would need a flush (silence until refilled) or a timebase write
@@ -456,7 +456,7 @@ parameters are needed:**
   (Cloudflare: 6 ms / √N). That is well under the 50 ms step trigger (§2.4), so the loop absorbs it
   as ordinary position error: a noisy fit costs a slow glide toward the new line, never a write.
 * **A WHEP sender that sends no SRs is a deviation from the standard** (RFC 3550 §6.4.1 requires
-  them of active senders). Fall back to the pre-existing behaviour, offset = 0 (today's rebased-axis
+  them of active senders). Fall back to the pre-existing behavior, offset = 0 (today's rebased-axis
   assumption), log the deviation once, and never branch on which server it is.
 
 **Three properties this buys, and one it does not:**
@@ -533,7 +533,7 @@ That run found Cloudflare's SRs carry OBS's slope (+69.2 ± 0.3 ppm, against +66
   bit-identical NTP in both SRs.
 - **Fall back to offset 0, with a logged line, if the fit is unstable.** "Unstable" means a residual
   or jump bound derived from the fit's own measured sd.
-- **Keyed on stream behaviour, never on the server.**
+- **Keyed on stream behavior, never on the server.**
 
 **For the post-4e soak: an unexplained ~15 ppm.** On the OBS → Cloudflare run, the audio lead
 drained at −84 ± 2 ppm, while the SR audio↔video slope was 69.2 ± 0.3.
@@ -623,7 +623,7 @@ discontinuity at exactly the moment we are trying to eliminate one. `primeMethod
 transparent.
 
 ⚠️ **AND IT WOULD BE THE §11.11 MISTAKE IN A NEW COSTUME.** A converter rebuild per ratio change,
-at 2 ppm/s with a sensible quantisation, is a few rebuilds per minute — the same cadence as today's
+at 2 ppm/s with a sensible quantization, is a few rebuilds per minute — the same cadence as today's
 rate writes, with a splice in place of a mute. The lever §11.11 identifies is *the number of
 discontinuities*, and this does not move it.
 
@@ -646,7 +646,7 @@ one Apple object that *can* take a changing ratio. Against it:
   unconditionally (`FrameEngine.swift:2551` is explicit that the live path *"consults neither
   `isReadyForMoreMediaData` nor `requestMediaDataWhenReady`"*). Inverting that at the one seam every
   live transport shares is a larger change than the resampler itself.
-* **Glitch-freeness would have to be measured, not reasoned about.** The AU's behaviour on a
+* **Glitch-freeness would have to be measured, not reasoned about.** The AU's behavior on a
   parameter change mid-render is not specified at the µs level this needs, so we would build the
   offline harness anyway — and then have a component we cannot reason about when it misbehaves at
   3am.
@@ -747,7 +747,7 @@ initial anchor and never changes, so it does not appear in the control loop at a
 
 **And it is testable without the app.** The prototype filter, the accumulator and the process loop
 are pure functions over arrays. Step 1 of the build plan measures all three properties above against
-synthesised material, offline, before a line of it is wired in — which is what §10 means by
+synthesized material, offline, before a line of it is wired in — which is what §10 means by
 verifying the instrument against a known-good case first.
 
 ### 3.7 What is explicitly NOT on the table
@@ -812,7 +812,7 @@ So there are three independent clocks in play and the resampler corrects exactly
 |---|---|
 | sender ↔ Mac audio device | **the resampler** (this design) |
 | sender ↔ DeckLink card | the card's own scheduled-playback machinery, reading the tap by source PTS |
-| Mac audio device ↔ DeckLink card | nothing, and nothing should — they are never both the programme output (`deckLinkOwnsAudio` makes them mutually exclusive) |
+| Mac audio device ↔ DeckLink card | nothing, and nothing should — they are never both the program output (`deckLinkOwnsAudio` makes them mutually exclusive) |
 
 ⚠️ **RESAMPLING FOR THE MAC'S AUDIO DEVICE AND THEN EMBEDDING THAT ON SDI WOULD BE ACTIVELY WRONG.**
 It would apply one machine's headphone-output crystal offset to a broadcast signal. The current
@@ -834,7 +834,7 @@ Everything else on the SDI side is untouched *because* the tap is untouched:
 `AudioMeterScope` reads the tap (`peaksOfNewest` on live paths, `peaks(endingAt:)` on file). Original
 audio, original levels, original clip detection. **Deliberately so:** a well-designed resampler can
 overshoot on intersample peaks by a few tenths of a dB, and `clipThresholdInt32` is a −0.1 dBFS
-threshold. Metering the resampler's output would turn a filter artefact into a clip indication on
+threshold. Metering the resampler's output would turn a filter artifact into a clip indication on
 material the source never clipped.
 
 The resampler's own output clamp (same clamp as `AudioTapBuffer.ingest`) must **count** its clamps
@@ -916,7 +916,7 @@ got where it is.
 | **WHEP audio SSRC vs video SSRC, via Cloudflare** | **no drift distinguishable from zero** (±25 ppm standard errors), but **~6 ms per-pair scatter** | `AV_SYNC_FINDINGS.md` §6.2, three sessions |
 
 ⚠️ **THE LAST TWO ROWS ARE A DIFFERENT PAIR FROM EVERY ROW ABOVE THEM, AND THAT IS THE POINT.**
-Everything else here is *sender against receiver* — one programme timeline against this machine's
+Everything else here is *sender against receiver* — one program timeline against this machine's
 clock. Those two are **one sender's audio clock against its own video clock**, which no instrument in
 this app could read until §6's probe existed, and which the resampler must absorb separately because
 it is not shared by the two streams it is trying to align.
@@ -938,7 +938,7 @@ the 10 s closed loop and the ±0.2% bound (§2.2).
 has no reorder and an excess of −12 ms median, flat over 30 min (§13.3). §11.8 measures `depth − count×D` at
 **+51 ms median, +135 ms p90, +152 ms max** on Cloudflare against **−8 ms median** locally. That is a
 position offset caused by reorder inflation, not a rate, and no resampler can or should absorb it:
-absorbing it would mean varispeeding the programme to chase a measurement artefact. It remains §7's
+absorbing it would mean varispeeding the program to chase a measurement artifact. It remains §7's
 open root cause. The resampler makes it stop producing mutes; it does not make it stop existing.
 
 ### 5.3 Steady-state A/V offset the loop should hold
@@ -1032,7 +1032,7 @@ analyser passes an injected-offset gate at **0 / +250 / −120 ms → −0.0 / +
 📌 **FROM 2026-09-28 THE ±20 ms IS GATED ON THE GRID-CORRECTED FIGURE** (decided by Robbie, §18.3).
 The 25p fixture rendered by a 23.976 sender reaches the stream up to one frame late, uniformly, so a
 live capture averaged over whole 41.7 s grid periods reads **20.0 ms** more audio-early than the
-file control (the mean delay of a caught 40 ms flash). "As written" includes that sender artefact;
+file control (the mean delay of a caught 40 ms flash). "As written" includes that sender artifact;
 grid-corrected (whole-period mean + 20.0 ms) does not. Both are reported; the corrected one gates.
 
 📌 **FROM 2026-09-29 THE SESSION'S DRIFT IS GATED FROM THE SESSION START** (decided by Robbie, §18.9).
@@ -1079,7 +1079,7 @@ Build the polyphase resampler as a standalone type in `ManifoldCore` with a comm
 `swift test` driver. Nothing calls it.
 
 **Measured:** passband ripple to 20 kHz; alias/image rejection; effective bit depth against a
-synthesised full-scale sweep; **continuity across a ratio change** (null a ramped-ratio pass against
+synthesized full-scale sweep; **continuity across a ratio change** (null a ramped-ratio pass against
 a reference built from the same warp, sample by sample — the residual must be at the arithmetic
 floor, not merely small); CPU in µs/frame at 1, 2, 8 and 16 channels; accumulator exactness over
 8.64e7 increments.
@@ -1152,7 +1152,7 @@ branch is already off.
 **Measured, 30 minutes per transport (local SRT, MediaMTX, Cloudflare WHEP, NDI):**
 - `e_f` p99 within §5.3's per-path bounds, with zero trend. It is now measured on content time,
   which is what §5.3 meant by `timebase − clock`.
-- **The integrator's settled value confirms the plant model:** about the realised drift of 11.2
+- **The integrator's settled value confirms the plant model:** about the realized drift of 11.2
   (SRT +5, MediaMTX −60, Cloudflare +14, NDI +7 ppm, with §2.2's sign). A different value means
   `target` or `actual` is wrong.
 - `setRate` rows with a non-zero rate: 1 + COARSE count.
@@ -1280,7 +1280,7 @@ MediaMTX WHEP, HLS, Cloudflare WHEP, Cloudflare SRT and the overnight run are to
    §5.2's ±0.1% bound by a factor of 140.
 
 3. **What A/V offset is acceptable for this tool?** §5.3 proposes ±15 ms p99 on the healthy paths
-   and ±60 ms on Cloudflare. That is a product judgement about what a colourist will accept, not a
+   and ±60 ms on Cloudflare. That is a product judgment about what a colorist will accept, not a
    measurement, and it sets `k_p`, the splice threshold and the pass/fail line for criterion 3. A
    tighter answer makes the loop faster and the ratio noisier; a looser one makes it gentler.
 
@@ -1422,7 +1422,7 @@ the same table and the same branch arithmetic in Double separates them:
 
 | floor | max | RMS | below signal |
 |---|---|---|---|
-| branch quantisation + linear inter-branch interpolation | 7.196e-07 | 1.383e-07 | 131.3 dB |
+| branch quantization + linear inter-branch interpolation | 7.196e-07 | 1.383e-07 | 131.3 dB |
 | Float arithmetic (64-tap dot product) | 2.017e-07 | 3.473e-08 | 143.3 dB |
 
 So the total residual sits **12 dB above** the arithmetic floor, and it is the static interpolation
@@ -1443,7 +1443,7 @@ algorithm*. The bound that means something is "indistinguishable at a change poi
 ### 9.3 ✅ Target 4 — resolved by P = 1024, after a measured miss at 512
 
 **The design's P = 512 missed the > 20-bit target at 19.6 bits.** It was reported as a miss rather
-than tuned around, characterised, and then fixed by a decision — which is the order that matters.
+than tuned around, characterized, and then fixed by a decision — which is the order that matters.
 
 The floor is the branch interpolation measured in §9.2, and it is a pure function of the branch
 count: linear interpolation between branches has an error falling as 1/P², i.e. **12 dB per
@@ -1483,7 +1483,7 @@ general rate conversion where the filter must also suppress what decimation woul
 resampler never decimates** — §5.2 bounds the ratio at ±500 ppm — so it is a fractional-delay
 interpolator and the cutoff belongs at Nyquist. At 0.45, two targets are unreachable for one
 arithmetic reason: a Kaiser design of length N has transition width Δf ≈ (A − 8)/(2.285·2π·N), which
-at N = 64 and A = 100 dB is 0.100 cycles/sample = **4.8 kHz**. Centred on 21.6 kHz that puts the
+at N = 64 and A = 100 dB is 0.100 cycles/sample = **4.8 kHz**. Centered on 21.6 kHz that puts the
 passband edge at **19.2 kHz**, so 20 kHz sits inside the transition band. Both measured:
 
 | | cutoff 0.50 | cutoff 0.45 |
@@ -1524,10 +1524,10 @@ sample agreeing is not the same as the two runs agreeing.
 ### 9.6 What step 1 does NOT establish
 
 * **Nothing has been heard.** §6's "NOT EARS" rule applies in both directions: these are offline
-  numbers against synthesised material, and they say nothing about the renderer, the tap, the
+  numbers against synthesized material, and they say nothing about the renderer, the tap, the
   meters or the SDI path.
 * **The ratio has only ever been driven by a test.** Step 4's control loop is untouched.
-* **No real programme material.** Sweeps and noise, not decoded Opus or AAC.
+* **No real program material.** Sweeps and noise, not decoded Opus or AAC.
 * **16 channels is a CPU figure, not a correctness one.** Channel handling at 16 has been timed,
   not audited against a real layout.
 
@@ -1606,7 +1606,7 @@ against its 0.250 target. LiveClock pinned the rate at **0.9950 — `maxSlew`, t
 for 16 seconds continuously**, and the τ=30 s filter dragged `smoothedRate` to −1776 ppm, recovering
 over ~60 s. `underruns=0`, no content lost, nothing audible.
 
-⚠️ **THIS IS THE ONE THAT MATTERS, BECAUSE IT IS NOT A STARTUP ARTEFACT AND CANNOT BE DESIGNED
+⚠️ **THIS IS THE ONE THAT MATTERS, BECAUSE IT IS NOT A STARTUP ARTIFACT AND CANNOT BE DESIGNED
 AWAY.** The rail is legitimate control action against a real buffer excursion. §5.2 says the rail
 must not be absorbed and "reaches the ratio only through the τ=30 s feed-forward, attenuated exactly
 as today" — but attenuated is not eliminated: 16 seconds of rail is 1.8× outside `B`.
@@ -1616,7 +1616,7 @@ as today" — but attenuated is not eliminated: 16 seconds of rail is 1.8× outs
 **No transport shows a resolved trend.** 10 minutes was sufficient everywhere, including NDI.
 
 ⚠️ **THE FIRST PASS REPORTED CLOUDFLARE AT −14.27 ± 2.87 ppm/min, 5.0σ, "RESOLVED". THAT WAS AN
-ARTEFACT OF MY OWN WINDOW SELECTION AND IT IS RETRACTED.** Steady state had been selected by VALUE
+ARTIFACT OF MY OWN WINDOW SELECTION AND IT IS RETRACTED.** Steady state had been selected by VALUE
 (`|smoothed| ≤ 300 ppm`) rather than by TIME, so the tail of the τ≈32 s startup decay — which
 crosses 300 ppm at ~90 s and keeps falling — was inside the "steady" set and looked exactly like a
 drift. Excluding by time instead:
@@ -1663,7 +1663,7 @@ are not alternatives:**
    the ramp; or size `B` for it (0.004). Choosing among them belongs to step 3/4.
 2. ⚠️ **`B` has to cover jitter recovery, and 0.001 does not.** Measured −1776 ppm from an
    ordinary 16 s rail on a loopback link. **Proposal: `B = 0.002`** — 1.1× the worst measured
-   excursion, and in pitch terms ±3.5 cents against ±1.7 at 0.001. Both are inaudible on programme.
+   excursion, and in pitch terms ±3.5 cents against ±1.7 at 0.001. Both are inaudible on program.
 
 ⚠️ **AND §6.3 CRITERION 7 HAS TO MOVE WITH IT, OR BE RESTATED.** It requires "ratio within ±0.1%",
 which is `B = 0.001` by another name. Steady state measures **±250 ppm = ±0.025%**, comfortably
@@ -1786,7 +1786,7 @@ first connect after app launch.
    τ ramp (τ = 2 s at the start) then follows almost in full.
 
 **SRT has the same mechanisms at smaller scale:** +18 ms with 6 frames already queued at the first
-tick, self-cancelling within ~1 s, so the relay ran two-sided and the mirror peaked at −290 ppm with
+tick, self-canceling within ~1 s, so the relay ran two-sided and the mirror peaked at −290 ppm with
 4 setRates in 2 min. n = 1.
 
 **Steady state is quiet on every WHEP run** — 0–1 setRate in 120–180 s — so nearly all of the 16–36
@@ -1843,7 +1843,7 @@ drops from +88.7 to −1.1 ms, setRates from 34 to 9, the peak from +3734 to +35
 all three WHEP cold runs (the pre-presentation arrival lead was +98.9 / +118.9 ms), and the realign
 absorbed it: +98.0 ms on MediaMTX, +78.7 + 19.6 ms on Cloudflare.
 
-✅ **THE STATED RISK DID NOT MATERIALISE.** No burst frame arrived after the first presentation on any
+✅ **THE STATED RISK DID NOT MATERIALIZE.** No burst frame arrived after the first presentation on any
 run. Arrival-lead growth over the 2 s after presentation was +1.9 / −0.3 / +2.8 ms (MediaMTX after),
 +3.4 / +1.8 ms (Cloudflare) and +11–15 ms (MediaMTX before, SRT). The before build's warm runs, which
 had no burst at all, set the jitter floor at +11–12 ms, and every figure is well under one frame
@@ -1940,9 +1940,9 @@ transports miss.** Against the physical clock pairs, all four match.
 
 With the rate pinned, `err` (timebase − mapping) is no longer a sawtooth (§10.1). It accumulates
 freely between position writes. So the change in its median across windows, excluding the first
-20 s and any window containing a write, is the realised drift:
+20 s and any window containing a write, is the realized drift:
 
-| | realised drift (step 3) | §10.2 `smoothed` median | independent clock figure |
+| | realized drift (step 3) | §10.2 `smoothed` median | independent clock figure |
 |---|---|---|---|
 | **NDI** | **+7.1 ppm** (both sessions, r² ≈ 0.85 per window) | n/a | **+6.680 ± 0.003 ppm**, device crystal vs mach (§10.4) |
 | **SRT local** | **+5 ppm** (+10 on the 50 s reconnect) | +60 | audio and video share one TS clock, so only the device term: **≈ +7** |
@@ -1956,7 +1956,7 @@ isolates it and reproduces §10.4 to within 0.4 ppm, and the pinned stage adds n
 the mirrored transports differ, the difference is in the reference, which step 3 does not touch.
 
 **So the plumbing passes, and the prediction was the wrong quantity.** On SRT the prediction was
-most clearly wrong: sender and receiver share a clock, the realised drift is +5 ppm, and `smoothed`
+most clearly wrong: sender and receiver share a clock, the realized drift is +5 ppm, and `smoothed`
 read +60 to +130 throughout. That is item 1 of 11.4, and it matters more for step 4 than anything
 else here.
 
@@ -1986,7 +1986,7 @@ renderer axis was exact either way, and the drift in 11.2 is a median over thous
 
 ### 11.4 For step 4 — four things this run established
 
-1. **`smoothed` is not a usable feed-forward ratio.** It disagreed with the realised drift on all
+1. **`smoothed` is not a usable feed-forward ratio.** It disagreed with the realized drift on all
    three mirrored transports (11.2 above): +60 to +130 against +5 on SRT, and a swing from +1073 to −123
    within one 3-minute Cloudflare session, still moving past the first minute. Driving the resampler
    with it would add tens of ppm of error rather than remove it. It is the τ = 30 s filter of
@@ -2011,7 +2011,7 @@ renderer axis was exact either way, and the drift in 11.2 is a median over thous
    build where no other mechanism was going to mask it.
 4. **SRT starts each connect with a different ±3–4 ms offset.** Session 1 settled at −1.7 to
    −2.5 ms and the reconnect at +3.8 to +4.2 ms, both inside the 10 ms branch, so nothing acted on
-   them. A closed loop with `k_p = 0.05` will null this in about 20 s. That is the right behaviour,
+   them. A closed loop with `k_p = 0.05` will null this in about 20 s. That is the right behavior,
    provided the offset is an error and not the startup depth being deliberately carried. Check
    which before step 4 treats it as something to null.
 
@@ -2049,7 +2049,7 @@ which begins 230 s into the reference.
 
 **The baselines, recomputed.** `summarise_runs.py` divides by the time of the *last event*, not the
 capture length. That overstates every §11.4 rate, and most of all on the quietest run. The same
-captures, divided by programme time with "first 15 s" counted from the first audible sample:
+captures, divided by program time with "first 15 s" counted from the first audible sample:
 
 | | §11.4 as published | recomputed |
 |---|---|---|
@@ -2251,7 +2251,7 @@ Logs: `~/Desktop/step4d-{mediamtx,cloudflare,ndi,srt}.log`.
 | | Local SRT | WHEP MediaMTX | WHEP Cloudflare | NDI (DistroAV "OBS PGM") |
 |---|---|---|---|---|
 | Session length | 193 s | 194 s | 192 s | 183 s |
-| **`i` at end** (realised drift, 11.2) | +8.4 ppm; wandered +1 … +65, ≈ +12 over the last 100 s (**+5**) | **−58.5 ppm**; −48 … −63 from 70 s (**−65**, −59 on the reconnect) ✅ | **−63.5 ppm**; −43 … −63 from 140 s (**+14**) ❌ | **+6.48 ppm**, settled by ~100 s (**+7.1**; §10.4 +6.68) ✅ |
+| **`i` at end** (realized drift, 11.2) | +8.4 ppm; wandered +1 … +65, ≈ +12 over the last 100 s (**+5**) | **−58.5 ppm**; −48 … −63 from 70 s (**−65**, −59 on the reconnect) ✅ | **−63.5 ppm**; −43 … −63 from 140 s (**+14**) ❌ | **+6.48 ppm**, settled by ~100 s (**+7.1**; §10.4 +6.68) ✅ |
 | `e` per 10 s window, whole session | −2.3 … +3.8 ms | −3.2 … +3.0 ms | −3.7 … +7.3 ms (first window); ±3.7 after | −0.16 … +0.07 ms |
 | §5.3 bound | ±15 ms ✅ | ±15 ms ✅ | ±15 ms ✅ | ±10 ms ✅ |
 | `e` p-p within a window | 2.3–4.7 ms | 1.9–3.6 ms | 1.9–9.0 ms (the 9 in the first window) | ≈ 0.03 ms |
@@ -2297,7 +2297,7 @@ first window.
 **Cause:**
 - The measured disturbance is the picture's own depth wobble. Within a window, `e` spans 2–4 ms on
   SRT and WHEP against 0.03 ms on NDI, which has no depth loop.
-- The simulation modelled that as a ±1.5 ms sawtooth at 1 Hz. The amplitude was about right, but
+- The simulation modeled that as a ±1.5 ms sawtooth at 1 Hz. The amplitude was about right, but
   the real wobble is slower and passes the τ_e = 2 s filter instead of being averaged out.
 - At `k_p` = 0.1 s⁻¹, each 1 ms of filtered error commands 100 ppm. The command then moves faster
   than 200 ppm/s, so the slew limit, not the gain, sets how fast ρ follows.
@@ -2341,7 +2341,7 @@ number to beat.
 
 ### 13.3 ✅ RESOLVED 2026-09-26 — Cloudflare's integrator settled near −60 ppm, not +14: a real audio↔video slope
 
-§7 step 4 says a settled integrator away from the realised drift "means `target` or `actual` is
+§7 step 4 says a settled integrator away from the realized drift "means `target` or `actual` is
 wrong". Cloudflare's `i` fell from +135 ppm (20 s) through 0 (60 s) to −43 … −63 ppm over the last
 50 s, and ended at −63.5. Step 3 measured +14 ppm on the same path (11.2).
 
@@ -2631,9 +2631,9 @@ under test, and HEAD fails it identically. **It was replaced by:**
    fields — pinned by the `RTCPWire` tests;
 2. **never refused** by `rtcSendMessage` (0 of 108);
 3. **arrival confirmed** on MediaMTX's reader counters;
-4. **downstream behaviour identical to HEAD** on both servers.
+4. **downstream behavior identical to HEAD** on both servers.
 
-A publisher that honours PLI (Chrome over WHIP is the untested candidate) is still needed to see a
+A publisher that honors PLI (Chrome over WHIP is the untested candidate) is still needed to see a
 PLI-driven IDR at all.
 
 ## 15. Step 4e-2 results — the WHEP SR line in the target, measured 2026-09-27
@@ -2657,7 +2657,7 @@ session, fitted fresh with no prior.
   - A test pins it: +69 ppm of Δ slope gives < 20 µs of audio↔video drift over 600 s, on a frozen
     line and through a 600 s SR outage; the opposite sign fails by > 80 ms.
   - The line is frozen in that test on purpose. While pairs arrive every second the offset is
-    re-levelled, so even the wrong sign would only saw-tooth by 138 ppm × 1 s.
+    re-leveled, so even the wrong sign would only saw-tooth by 138 ppm × 1 s.
 - **Absent, not neutral,** on SRT and NDI: no fit object is constructed. Every session logs one
   `[*-SRFIT] session:` line naming its case; HLS logs its line at connect.
 - **Logging:** a `[WHEP-SRFIT] window` line after every steering window, and a session summary on
@@ -2669,7 +2669,7 @@ session, fitted fresh with no prior.
 | | value | where it comes from |
 |---|---|---|
 | slope window / offset window | **600 s / 60 s** | "≥ 300 s" (§2.6); 60 s from Cloudflare's wander floor (§2.6) |
-| **slope SE bound** | **10 ppm**; released above 20; clamp ±150 ppm | The slope reaches lip-sync only by extrapolating the offset from its window's centre: ≤ 30 s plus one SR interval (≤ 7.5 s, RFC 3550 §6.3.1). 2σ × 10 ppm × 37.5 s = 0.75 ms, under half of Cloudflare's ~2 ms wander floor and 1/20 of §5.3's ±15 ms. Also §2.2's condition for a measured slope |
+| **slope SE bound** | **10 ppm**; released above 20; clamp ±150 ppm | The slope reaches lip-sync only by extrapolating the offset from its window's center: ≤ 30 s plus one SR interval (≤ 7.5 s, RFC 3550 §6.3.1). 2σ × 10 ppm × 37.5 s = 0.75 ms, under half of Cloudflare's ~2 ms wander floor and 1/20 of §5.3's ±15 ms. Also §2.2's condition for a measured slope |
 | slope SE | white-noise OLS SE × √v, v the batch-means ratio of the residuals in 30 s batches, ≥ 4 batches | Cloudflare's residual is not white (§2.6); a white-noise SE would claim precision the data does not have |
 | **outliers** | rejected beyond **5 × max(s, 1/48000 s)** once 10 pairs are in the fit; counted | Gaussian false rejection 5.7e-7 per pair, ~1 per 20 days at 1 pair/s. The floor is one audio sample |
 | a step in Δ | **8 consecutive** rejections whose own sd is within the bound → the fit restarts on the new level | |
@@ -2732,7 +2732,7 @@ disconnect, quit. Logs: `~/Desktop/step4e2-cloudflare.log` (run 1, 2225 s),
 - **The offset moved 157 ms (run 1) and 157 ms (run 2) over the session.** That is 67–68 ppm × ~2200 s:
   the lip-sync drift §13.3 found uncorrected, now carried in the target.
 - **The integrator now settles where the plant says.** With the SR line, `i = δd − ε_a − c`
-  (§13.3's decomposition with the video half cancelled). +4.8 and +6.3 ppm fall in the predicted
+  (§13.3's decomposition with the video half canceled). +4.8 and +6.3 ppm fall in the predicted
   +5 … +10, against −60 before.
 - **SDP CNAMEs differed on both runs** ("DIpWmpWy" / "TrzVKtzp", "SDGkBGCW" / "VwMYQWtN"). Logged
   once, applied anyway (§2.6 decision b).
@@ -2741,7 +2741,7 @@ disconnect, quit. Logs: `~/Desktop/step4e2-cloudflare.log` (run 1, 2225 s),
 - The absolute renderer depth, which uses no wall clock, drifts **0.78 and 0.53 ppm**.
 - The −84 ppm lead drain against the +69.2 ppm SR slope came from the lead *reconstructed* from
   wall-clock-timed frame counts. That reconstruction carries the Mac's NTP frequency correction.
-- So the ~15 ppm was most likely a wall-clock artefact of the old instrument, not something moving
+- So the ~15 ppm was most likely a wall-clock artifact of the old instrument, not something moving
   the queue. Inference: the depth figure removes the wall clock; it does not measure the correction.
 
 **Startup gate:**
@@ -2782,7 +2782,7 @@ LiveClock rail should reach the coarse branch.
 
 **Protocol (run 2):** the §1.2 recorder (OBS profile "Recorder", collection "AV Capture"), Display
 Capture + macOS Audio Capture scoped to Manifold, at **60 fps**. Two 120 s captures, started at about
-+6 min and +34 min, about 1700 s apart. Analysed with `avsync.py`; the two gates it does not print
++6 min and +34 min, about 1700 s apart. Analyzed with `avsync.py`; the two gates it does not print
 (one burst per beep, level between beeps) computed with its own functions. The analyser's
 injected-offset gate passed first: 0 / +250 / −120 ms → −0.0 / +250.0 / −120.0, sd 0.0.
 
@@ -2823,7 +2823,7 @@ same interval would have drifted about **−115 ms** (68 ppm × 1700 s, audio ga
 
 - **The integrator is noisier than before 4e-2.** Window-to-window sd of `i`: **31 ppm** (run 1,
   event excluded) and **18 ppm** (run 2), against about ±10 ppm on the pre-4e soak (§13.3).
-  - Cause, by inference: each re-levelling of the offset (median 0.35 ms per window) reaches the loop
+  - Cause, by inference: each re-leveling of the offset (median 0.35 ms per window) reaches the loop
     as error, and the integrator follows it.
   - Inaudible at these sizes. It is a tuning figure, alongside §13.2's slew binding, which rose from
     154 of 190 windows to 207–211 of ~220.
@@ -2885,8 +2885,8 @@ axis BREAK, which can step the error, so it is on record for matching.
 
 | decision | choice | why |
 |---|---|---|
-| what an insert contains | **replayed material**: the read position jumps back \|N\| and replays from history | Cross-faded silence at 50–300 ms is a run of digital zero up to 2.5× the 78 ms mute this step removes, and the §11.9 harness counts it as a mute. Replay keeps level and envelope; its cost is that \|N\| of programme is heard twice (a repeated syllable on speech at 200 ms). Time-stretching (WSOLA) was rejected: material-dependent, and not correct by construction |
-| fade | **10 ms equal-power** (cos/sin), 480 frames at 48 kHz | The long end of §2.4's 5–10 ms: half the edge slope of 5 ms. Its costs are small here: 10 ms of two positions overlapping, under the ~20 ms where an overlap reads as a doubled onset, and 10 ms of waiting for material before an insert, against a 250–520 ms renderer queue. Equal-power because at ≥ 50 ms the two positions are uncorrelated on programme; on a steady tone the fade can dip or rise up to +3 dB for its 10 ms |
+| what an insert contains | **replayed material**: the read position jumps back \|N\| and replays from history | Cross-faded silence at 50–300 ms is a run of digital zero up to 2.5× the 78 ms mute this step removes, and the §11.9 harness counts it as a mute. Replay keeps level and envelope; its cost is that \|N\| of program is heard twice (a repeated syllable on speech at 200 ms). Time-stretching (WSOLA) was rejected: material-dependent, and not correct by construction |
+| fade | **10 ms equal-power** (cos/sin), 480 frames at 48 kHz | The long end of §2.4's 5–10 ms: half the edge slope of 5 ms. Its costs are small here: 10 ms of two positions overlapping, under the ~20 ms where an overlap reads as a doubled onset, and 10 ms of waiting for material before an insert, against a 250–520 ms renderer queue. Equal-power because at ≥ 50 ms the two positions are uncorrelated on program; on a steady tone the fade can dip or rise up to +3 dB for its 10 ms |
 | too large: \|e\| > 1 s | **fall back to the step-4 re-anchor**, logged `COARSE RE-ANCHOR` and counted | A 1 s replay is a sentence heard twice. The same 1 s sizes the history (3.4 MB at 48 kHz × 16) |
 | too large: drop + fade + 50 ms > renderer queue | **fall back**, the same way | A drop feeds nothing while its material arrives, about its own length, and the renderer plays that out of its queue. If the queue runs dry, the output axis falls behind the timebase, every later buffer arrives late, and the loop, which reads what was enqueued, cannot see it. The events that cause drops over-fill the queue by the same amount, so this should not fire |
 
@@ -2960,11 +2960,11 @@ max |ρ−1| 104 ppm.
 ### 16.4 ⚠️ CORRECTED — what a splice costs
 
 §2.4 inferred that a splice costs "a few ms of cross-faded material". **Measured, it costs 200 ms of
-programme, and briefly the lip-sync:**
-- **The programme:** a 200 ms splice drops or replays 200 ms of sound. It is **different content
+program, and briefly the lip-sync:**
+- **The program:** a 200 ms splice drops or replays 200 ms of sound. It is **different content
   from what the picture drops**. The picture jumps at its playhead; the splice acts at the stage's
   input, one renderer queue ahead of what is being heard (317–322 ms at the inserts here, 518–525 ms
-  at the drops). Session B's FORWARD drop removed a beep whose flash the picture kept. On programme, a
+  at the drops). Session B's FORWARD drop removed a beep whose flash the picture kept. On program, a
   forward splice removes 200 ms of sound the picture did not remove, and a backward one repeats
   200 ms the picture merely held on.
 - **The lip-sync:** until the splice is heard, about one renderer queue later, the audio is still
@@ -3008,7 +3008,7 @@ samples (`adelay`, and `atrim` for a negative one). Both are in the §11.9 runbo
   - ρ sat at the −2000 ppm bound for ~20 s; `e` peaked at **+46.7 ms** (audio ahead);
   - `i` overshot to +386.6 ppm on release, and `e` was back inside ±5 ms ~50 s after onset.
   No coarse trigger, correctly. It was before the recording and unrelated to the splices. It is the
-  first case on a local, non-Cloudflare path, so it is not a Cloudflare delivery artefact. Session B
+  first case on a local, non-Cloudflare path, so it is not a Cloudflare delivery artifact. Session B
   had none (max |ρ−1| 104 ppm). Carried to the step 8 decision on B, S, and whether a sustained
   LiveClock rail should reach the coarse branch.
 - **Criterion 12: the absolute A/V figures disagree.** Local SRT read **−50 ms** here (audio early);
@@ -3021,7 +3021,7 @@ samples (`adelay`, and `atrim` for a negative one). Both are in the §11.9 runbo
 
 ## 17. Step 7 results — dead code out, the heartbeat re-derived, the tripwire re-pointed, 2026-09-27
 
-**No behaviour change on the loop.** `swift test` 77 of 77 (3 new). Profile and Release build; a
+**No behavior change on the loop.** `swift test` 77 of 77 (3 new). Profile and Release build; a
 clean Release build shows no new warnings.
 
 ### 17.1 Removed
@@ -3117,7 +3117,7 @@ and 20 min of reference noise at the device from +5:30 (Audio Hijack) for mutes 
   flash-beep fixture and `ref-1200s.wav`, with a README. The fixture is unchanged since 2026-09-23
   14:01, so every control since then played the same bytes.
 - **Grid correction (§6.3):** mean over the largest whole number of 41.7 s grid periods, + 20.0 ms.
-  The flash timing is a staircase quantised by the 60 Hz display, not a smooth sawtooth; a free-slope
+  The flash timing is a staircase quantized by the 60 Hz display, not a smooth sawtooth; a free-slope
   fit does not model it and was dropped.
 - **A file control has a few ms of loop-to-loop spread** (each loop of the 60 s fixture lands its 25p
   frames at a new phase against the display), so a control is the mean over its loops.
@@ -3134,7 +3134,7 @@ and 20 min of reference noise at the device from +5:30 (Audio Hijack) for mutes 
 1. **The 250 ms desktop audio lead was the lip-sync error** (§2.5; +252…+262 ms against a valid
    control). §2.5's "start the axis early" cannot be met on the audio side of a pull source —
    FrameSync hands out audio for NOW — so the PICTURE is held by the lead instead, while the desktop
-   plays the programme. Zero while DeckLink owns audio, so SDI is unchanged. Measured hold: 250.2–262.4
+   plays the program. Zero while DeckLink owns audio, so SDI is unchanged. Measured hold: 250.2–262.4
    ms pull → display, median 256.0, 0 skipped.
 2. **FrameSync's audio queue** (`framesync_audio_queue_depth`, 28–47 ms, different per connection)
    makes every pulled sample that much older than its stamp. The picture is held by `lead + mean
@@ -3499,7 +3499,7 @@ The SRs are right here, so the unforced run is the reference and the difference 
 
 **Found on the way: last night's live MediaMTX run on A did not engage, and fails.**
 `srfix-whep-mediamtx` ran 2026-09-28 21:51–22:20 on the §18.7 build, with staircase SRs, the fit at
-+62.3 ppm and 8 WARNINGs. The run reached 0.73 of A's sustain and broke. Device captures, analysed
++62.3 ppm and 8 WARNINGs. The run reached 0.73 of A's sustain and broke. Device captures, analyzed
 2026-09-29 (`c12.py`, all four gates pass):
 
 | | result | limit | |
@@ -3605,7 +3605,7 @@ first. It worked end to end. Log `~/Desktop/ruleA-srt-cloudflare.log`.
 
 **Cloudflare's SRT output is cleared** (2026-09-29 13:48–14:13). With Manifold not running, OBS
 streamed to Cloudflare SRT and ffmpeg recorded Cloudflare's playback with no re-encode and
-`-copyts`, 1424 s (`~/Desktop/manifold-soak/cfsrt-probe.ts`). Analysed on the file's own
+`-copyts`, 1424 s (`~/Desktop/manifold-soak/cfsrt-probe.ts`). Analyzed on the file's own
 timeline:
 
 | | result |
@@ -3615,7 +3615,7 @@ timeline:
 | **start → end** | **+0.03 ms**; trend over 34 whole grid periods **0.00 ppm** (each period +7.9…+8.3 ms) |
 | audio PTS vs the sample count | exact: +0.000 ms over 1424 s, every step 1920 ticks |
 | video PTS vs the frame count | within one frame over 1424 s; no rate error |
-| **video PTS grid** | **quantised to 1 ms**: steps alternate 3780 / 3690 ticks (42 / 41 ms), not 3753.75 |
+| **video PTS grid** | **quantized to 1 ms**: steps alternate 3780 / 3690 ticks (42 / 41 ms), not 3753.75 |
 
 - ⚠️ **CORRECTED by §18.11:** the local repro does not reproduce the lag, and restamping changes
   nothing, so the next two bullets are withdrawn as conclusions. They are kept as the reasoning that
@@ -3633,7 +3633,7 @@ timeline:
   - Frame-to-frame the 41/42 ms steps are ±1.2 % of rate, beyond LiveClock's ±0.5 % rail, which
     fits a clock that sits on a rail 92 % of the time.
   - How rail-bouncing becomes a steady picture lag is not established.
-  - A 1 ms PTS grid is legal MPEG-TS from any muxer or server, so the fix must handle quantised
+  - A 1 ms PTS grid is legal MPEG-TS from any muxer or server, so the fix must handle quantized
     timestamps generally (CLAUDE.md), not Cloudflare.
 - **Next: the local repro (§18.11)**, this file served to Manifold over local SRT with telemetry,
   as recorded and restamped to exact 41.708 ms steps.
@@ -3680,7 +3680,7 @@ glass (from the drawable's presented time).
 - Operator events: a desktop click at ~15:05 slid all windows off-screen for a moment. Two samples
   show one extra refresh to the glass (+20 ms tick → glass). The slopes are Theil–Sen, which ignores
   them.
-- **A repro artefact, and a real gap:** the first attempt served with ffmpeg's default MPEG-TS
+- **A repro artifact, and a real gap:** the first attempt served with ffmpeg's default MPEG-TS
   muxing, about six AAC frames per PES. Manifold's SRT audio decoded none of it (BUGS.md). That
   attempt is void.
 
@@ -3917,7 +3917,7 @@ decoded, 228 `[STARVE]` events. Void, redone with a −60 dBFS noise floor under
   glass still averages −14.8 ms (the other runs: −14.7), but spreads wider. It happens only where the
   audio is near-silent (tiny frames), so it is mostly inaudible, but it can
   clip the first frames when sound resumes. §18.14's options A / B cover it. A real ffmpeg sender with
-  programme audio packs ~6 frames (~130 ms) and is clean (row 1).
+  program audio packs ~6 frames (~130 ms) and is clean (row 1).
 - **One frame per PES, regression:** Cloudflare's capture replayed on this build: 0 undecodable,
   0 holes, 0 `[STARVE]`, decoded −68.78 ms and glass −84.69 ms (the old build: −68.78 / −84.93).
 - ~~**Not yet run:** OBS live over local SRT~~ (done below), and another real sender (vMix, Wirecast,
@@ -3926,7 +3926,7 @@ decoded, 228 `[STARVE]` events. Void, redone with a −60 dBFS noise floor under
 **OBS live over local SRT, regression A/B, 2026-09-29 22:12–22:36 (unattended, log-only).**
 - Setup:
   - OBS "SRT Local" (listener, AAC, 23.976) streamed the looping flash-beep fixture.
-  - Manifold dialled it through `MANIFOLD_SRT_DEBUG_URL` with the passphrase in the URL (no
+  - Manifold dialed it through `MANIFOLD_SRT_DEBUG_URL` with the passphrase in the URL (no
     keychain read), connected by ⌃⌥D, for 8 min per build.
   - Previous build `.build-cc/avcontent-Profile` (the same instruments, no ADTS walk), then
     `.build-cc/aacwalk-Profile`. Driven over obs-websocket.
@@ -4055,7 +4055,7 @@ never early. It is late by D at most, and D only shrinks.
 - **LiveClock.**
   - Nothing is written to it, and nothing new is read from it: the loop's target is its line, as
     before.
-  - Its underrun behaviour, snap, freeze guard and rails are unchanged. The picture is NOT held
+  - Its underrun behavior, snap, freeze guard and rails are unchanged. The picture is NOT held
     (out of scope; a pause of the picture would be a LiveClock change).
   - Rail events move the target, and the loop follows at ±B as before.
 - **WHEP's SR fit and fallback.** D sits on top of the SR offset. The cross-check's b_depth is a
@@ -4068,7 +4068,7 @@ never early. It is late by D at most, and D only shrinks.
   - Pinned mode (the back-out switch) never holds: it is step 3 exactly.
 - **Session hand-over.** A superseded session's steering is retired before the next one owns the
   synchronizer, so a stale deadline cannot hold the new session's timebase. Every write decision is
-  serialised with its write: anchor, per-buffer evaluation (resume, fallback) and the deadline
+  serialized with its write: anchor, per-buffer evaluation (resume, fallback) and the deadline
   (hold) share one lock.
 
 #### 3. Proof that the rate is written only during actual starvation
@@ -4154,7 +4154,7 @@ by itself.
   it from the server's identity. Calibration measures it from content and offers it; the user
   applies it.
 
-### 19.2 (a) Calibration mode — productising `[AV-CONTENT]`
+### 19.2 (a) Calibration mode — productizing `[AV-CONTENT]`
 
 - **Detectors:** `AVContentBeepDetector` on the sink's input (content time) and the renderer's
   flash detector (256 luma samples per new frame). Today they are DEBUG and run while the probe is
@@ -4467,7 +4467,7 @@ On top of stage A (`98d1f69`).
 | **the badge** | the same view, beside the menu | O ≠ 0 only: filled cyan capsule (sRGB 0.35 / 0.80 / 1.00), black "A/V +80 ms". Nothing at O = 0 |
 | **the title** | `WindowDeck.windowTitle`, case 5 | " — A/V +80 ms" before any " — Bypass", while this window owns a live source and O ≠ 0 |
 | **refusals** | `LiveAudioOffsetModel.set` → `engine.playbackNotice` | whole or not at all, in plain words, in the window's notice banner (auto-dismisses after 9 s) |
-| **HLS** | model `isAvailable`; the control; the sheet field | no offset: the control reads "A/V offset — not on HLS", greyed; the sheet field is disabled with "Not for HLS — Apple's player owns the audio."; a nudge says so |
+| **HLS** | model `isAvailable`; the control; the sheet field | no offset: the control reads "A/V offset — not on HLS", grayed; the sheet field is disabled with "Not for HLS — Apple's player owns the audio."; a nudge says so |
 | **⌃⌥D override** | `ContentView`, ⌃⌥D | no bookmark, so a session value only (the menu has no Save). ⌃⌥D's own bookmark path and ⌃⌥H pass their bookmark |
 | **stage A hooks removed** | `ManifoldApp.swift`, `FrameEngine` | `MANIFOLD_AUDIO_OFFSET_MS`, Debug ▸ Audio Offset, `liveAudioStartOffset`, `nudgeCurrentLiveAudioOffset` and the current-engine registry behind it |
 | **flaky test** | `docs/BUGS.md`, pre-ship | `testSteeringCallsItsCompanionWithoutReportingWindows`: the race and the fix written up; the test is not changed |
@@ -4488,7 +4488,7 @@ On top of stage A (`98d1f69`).
     keys);
   - no `CommandMenu` (Debug, Color, View, File) and no macOS standard menu item;
   - `TransportKeyMonitor` passes every ⌘/⌃/⌥ chord through.
-- **Nearest neighbours:** ⌃⌥[ / ⌃⌥] step LiveClock's target depth (`stepLiveTargetDepth`). They are
+- **Nearest neighbors:** ⌃⌥[ / ⌃⌥] step LiveClock's target depth (`stepLiveTargetDepth`). They are
   compiled only in the **Debug** configuration (`MANIFOLD_CONFIG_DEBUG`), not in Profile or
   Release, and carry ⌃, so they are different chords.
 - **Two hazards, avoided:**
@@ -4531,7 +4531,7 @@ On top of stage A (`98d1f69`).
 #### The UI, rendered — screenshots in `~/Desktop/manifold-shots/stageB/`
 
 Window captures (`screencapture -l`). The overlay HUD was woken with a pointer move. Pixel check:
-- **Cyan** = the badge's colour, any profile within tolerance (R < 140, G 165–230, B ≥ 225).
+- **Cyan** = the badge's color, any profile within tolerance (R < 140, G 165–230, B ≥ 225).
 - **Amber** = the banner's warning triangle and border. The window's own yellow traffic light alone
   gives 32.
 
@@ -4539,7 +4539,7 @@ Window captures (`screencapture -l`). The overlay HUD was woken with a pointer m
 |---|---|---|---|---|
 | A01 | WHEP, O = 0 | MediaMTX Whip - Locla | **0** | 32 |
 | A02 | ⌥] ⌥[ then ⇧⌥] ×8 → +80 | … **— A/V +80 ms** | **1253** (x 1250–1339, y 1032–1050: the control bar) | 32 |
-| A03 | the A/V menu after Save: Save and Revert greyed | … — A/V +80 ms | — (rect capture) | — |
+| A03 | the A/V menu after Save: Save and Revert grayed | … — A/V +80 ms | — (rect capture) | — |
 | A05 | ⇧⌥[ ×12 → −40 | … **— A/V −40 ms** | 1273 | 32 |
 | A06 | ⇧⌥] ×4 → 0 | MediaMTX Whip - Locla | **0** | 32 |
 | B02 | SRT (⌃⌥D override), −151 ms, advance refused, banner | SRT debug URL — A/V −151 ms | 1317 | **113** |
@@ -4547,9 +4547,9 @@ Window captures (`screencapture -l`). The overlay HUD was woken with a pointer m
 | B04 | +500, then ⌥] refused: "The audio offset can be set from −250 to +500 ms. It stays at +500 ms." | … — A/V +500 ms | 1351 | 113 |
 | D01 | SRT, **"Can move sound earlier by at most 1 ms on this stream right now. It stays at −160 ms."** | … — A/V −160 ms | 1335 | 113 |
 | C01 | sheet, editing MediaMTX: field 80, hint; the row shows "A/V +80 ms" | — | — | — |
-| C02 | sheet, editing MTX HLS: field greyed, "Not for HLS — Apple's player owns the audio." | — | — | — |
+| C02 | sheet, editing MTX HLS: field grayed, "Not for HLS — Apple's player owns the audio." | — | — | — |
 | C03 | sheet, 600 typed, Save Changes: red "The audio offset must be between -250 and +500 ms."; nothing saved | — | — | — |
-| C04 | HLS connected: "A/V offset — not on HLS", greyed; no badge | MTX HLS | 0 | 32 |
+| C04 | HLS connected: "A/V offset — not on HLS", grayed; no badge | MTX HLS | 0 | 32 |
 | C05 | HLS, ⌥]: banner "No audio offset on HLS — Apple's player owns the audio." | MTX HLS | 0 | 113 |
 
 - **Every change was one splice and no write.** A (WHEP): 26 changes, 1 timebase write, 0 coarse
@@ -4737,7 +4737,7 @@ repeat its step 3 on MediaMTX WHEP: OBS profile `MediaMTX Local`, Start Streamin
 `MediaMTX Whip` bookmark.
 
 **4. The UI review (≈ 15 min)**
-- The badge's place: right of the display-transform control. Its colour (cyan, distinct from Bypass
+- The badge's place: right of the display-transform control. Its color (cyan, distinct from Bypass
   amber). And question 1 above: the badge hides with the overlay HUD.
 - The keys under the fingers, including holding one down (auto-repeat makes one change per repeat,
   and each is a splice).
@@ -4854,7 +4854,7 @@ allows, a second on NDI (D1) after its Apply: the NDI question in §19.10
 |---|---|
 | rates | 23.976, 24, 25, 29.97, 30, 50, 59.94 (exact rationals: 24000/1001 …) |
 | length | 60 × round(rate) frames: 60 s, or 60.06 s at the 1001 rates. Every clip is a whole number of frames AND of samples (e.g. 1440 × 2002 = 2 882 880) |
-| picture | black (Y 16 / 64); each event frame full-white (235 / 940); a burned-in grey label: "Manifold sync clip 23.976p · code 23-29-31-37 x1 · frame 000024" |
+| picture | black (Y 16 / 64); each event frame full-white (235 / 940); a burned-in gray label: "Manifold sync clip 23.976p · code 23-29-31-37 x1 · frame 000024" |
 | sound | 1 kHz at −20 dBFS peak, exactly one frame period, phase 0 at the frame's exact boundary, 5 ms raised-cosine edges; a −60 dBFS RMS white-noise floor throughout (independent per channel) |
 | code | events at frame F0 + unit × {0, 23, 52, 83} + unit × 120 × c, with F0 = round(rate) ≈ 1 s. Intervals 23 / 29 / 31 / 37 steps, repeating |
 | containers | `.mov`: ProRes 422 (prores_ks profile 2, `apl0`), yuv422p10le, PCM s24le. `.mp4`: H.264 High yuv420p CRF 16, AAC-LC 256k, faststart. Both 1920×1080, bt709 / bt709 / bt709 / limited range in the stream and the `colr` atom, 48 kHz stereo |
@@ -4901,7 +4901,7 @@ allows, a second on NDI (D1) after its Apply: the NDI question in §19.10
 #### Every clip, both containers — `verify.py` (all 14 PASS)
 
 ffprobe read-back, on every file:
-- **Video:** 1920×1080; frame count = the recipe's; r_frame_rate as the recipe; colour tags
+- **Video:** 1920×1080; frame count = the recipe's; r_frame_rate as the recipe; color tags
   bt709 / bt709 / bt709 / tv.
 - **Codecs:** `.mov` is prores Standard yuv422p10le + pcm_s24le; `.mp4` is h264 High yuv420p + aac.
 - **Audio:** 48 kHz, 2 channels.
@@ -4920,9 +4920,9 @@ frame's pts, both channels.
 | 59.94p | 3600 / 60.060 s | 60 | 0.000 µs | 0.396 / 0.552 µs | 0.0997–0.1002 | 60 · 60 · +1.67 / +1.68 ms |
 
 - **0.0 ms on every event: worst 0.55 µs.**
-  - The MP4's AAC priming is compensated by its edit list (ffmpeg honours it): the MP4 worst is the
+  - The MP4's AAC priming is compensated by its edit list (ffmpeg honors it): the MP4 worst is the
     MOV worst + < 0.2 µs.
-  - Measured on the decoded stream, as a player honouring the edit list hears it.
+  - Measured on the decoded stream, as a player honoring the edit list hears it.
 - **Also on every file:**
   - c12's other gates hold: `g_count` True, `doubled` 0;
   - no burst outside a tone;
@@ -4958,7 +4958,7 @@ The test, per clip:
 
 | rate | cycle / shortest interval | recovery, worst (508 offsets) | with ±10 ms jitter | wrong-pairing margin | one-interval mispair (δ = +1 interval) |
 |---|---|---|---|---|---|
-| 23.976 | 5005.0 / 959.3 ms | 0.006–0.010 µs | 4.87 ms | 41.7 ms | coded +959.3 ms ✓ · nearest-neighbour −250.3 ms ✗ |
+| 23.976 | 5005.0 / 959.3 ms | 0.006–0.010 µs | 4.87 ms | 41.7 ms | coded +959.3 ms ✓ · nearest-neighbor −250.3 ms ✗ |
 | 24 | 5000.0 / 958.3 ms | 0.010–0.024 µs | 4.87 ms | 41.7 ms | +958.3 ✓ · −250.0 ✗ |
 | 25 | 4800.0 / 920.0 ms | 0.022 µs | 5.25 ms | 160.0 ms | +920.0 ✓ · −240.0 ✗ |
 | 29.97 | 4004.0 / 767.4 ms | 0.006–0.013 µs | 4.97 ms | 33.4 ms | +767.4 ✓ · −200.2 ✗ |
@@ -4968,7 +4968,7 @@ The test, per clip:
 
 - **Recovered, every time; no alias anywhere inside ±½ cycle; 0 failures** in 7 112 recoveries
   (14 clips × 508), and 0 with jitter.
-- **Every one-interval mispair (all 8 per clip) came back as injected.** Nearest-neighbour pairing,
+- **Every one-interval mispair (all 8 per clip) came back as injected.** Nearest-neighbor pairing,
   shown alongside, got every one wrong, by up to ±333 ms.
 - ⚠️ **For stage D (now a requirement, see "Decisions"): the margin is ONE code step at some rates** (41.7 ms at 24, 33.4 ms at 29.97 /
   59.94), not the four steps the interval spread suggests.
@@ -5027,7 +5027,7 @@ The test, per clip:
 4. **Accepted:** the two-frame steps at 50 and 59.94 (deviation 1), and the `recipes.tsv` `unit`
    column that restores the literal frame code.
 5. **STAGE D REQUIREMENT: the matcher's score is MEAN-based**, the mean absolute deviation of the
-   pair offsets from their centre.
+   pair offsets from their center.
    - With the median-based score of `pairing_check.py` the wrong-pairing margin is one code step at
      24, 29.97 and 59.94 (33–42 ms).
    - With the mean, every wrong shift scores about four code steps (≈ 133–167 ms at ≤ 30 fps), which
@@ -5055,7 +5055,7 @@ calibration; the MP4 set is bundled by the build, not committed.
 | **the flash detector** | `FlashDetector` (replaces the renderer's `avContentMeanLuma`) | the 16 × 16 luma grid, a flash above half scale, once per new frame; the event time is the frame's PTS |
 | **off = zero work** | `CalibrationBeepTap` (`FrameEngine.calibrationBeepTap`, handed to every `LiveAudioSink`); `MetalVideoRenderer.calibrationFlash` | both EMPTY unless a run is on: one lock and a nil test per audio buffer and per display tick. No detector object, buffer or timer exists until Start, none after a result, Stop, Cancel, closing the sheet or a disconnect |
 | **the counters** | `SyncCalibrationCounters` | buffers scanned, frames sampled, tones and flashes found, since launch. Logged at each run's start and stop and at every live-audio session's end (`[CALIBRATION] live audio session end — detector work this launch: …`). The DEBUG probe's scans are counted apart |
-| **the matcher** | `CodedMatcher` | pairing_check.py's `match`, ported, score = the MEAN \|d − centre\| (centre = median d); `.median` kept for the comparison |
+| **the matcher** | `CodedMatcher` | pairing_check.py's `match`, ported, score = the MEAN \|d − center\| (center = median d); `.median` kept for the comparison |
 | **one run** | `CalibrationMeasurement` | heard A/V per pair = b − (f + h) (header). LOCK: the coded matcher over the latest ≤ 16 flashes and the beeps around them, accepted at score ≤ 10 ms with every wrong candidate ≥ 40 ms. PAIR: each flash takes the beep nearest f + h + d* within ± half the shortest interval (§19.2's rule), so a missed event leaves a flash unpaired, never mispaired. The FIGURE, its p10–p90, the stability test and the walk guard are taken over the most recent 10 pairs (choices 2–4 below) |
 | **the offer** | `CalibrationProposal` | current − measured, rounded, clamped (said so); an advance is applicable only up to `FrameEngine.liveAudioAvailableAdvance()` |
 | **the advance figure** | `LiveAudioResampleSteering.availableAdvanceSeconds()` | READ-ONLY: the very figure a refusal states (the queue's 10 s low point − keep − fade − margin). `setUserOffset`'s computation moved into one helper both call; the arithmetic is unchanged |
@@ -5063,7 +5063,7 @@ calibration; the MP4 set is bundled by the build, not committed.
 | **the run, per window** | `SyncCalibrationModel` (`WindowDeck.calibration`) | Start installs both taps; events hop to main; a change of O during a run restarts it ("The audio offset changed — measuring again"); a result stops the detectors; the arbiter ends a run whose live source has gone |
 | **the sheet** | `CalibrationSheet`, hosted by `CalibrationSheetHost` (a `.background` in ContentView: its body is at the type-checker's limit) | Start / Stop; progress (pairs found of 10, spread, why it is waiting) and never a number; the result ("Sound is heard 80 ms late", the measured figure over the last 10 pairs, "Current offset 0 ms → proposed −80 ms", not applicable with the available figure, clamped); Apply and Save (the default; a line above it names the saved stream), Apply for Session, Cancel, Measure Again. NDI and connects without a saved stream: Apply for Session only. HLS: the offset control's note, Start disabled. After Apply: "Start again to check: it should read close to 0 ms." |
 | **the clips** | `SyncClipLibrary` | Get Sync Clip… / Save Sync Clip…: a save panel naming the stream's rate ("This stream is 60 fps: there is no 60 fps clip, 59.94p is the nearest.") with a rate menu preselected. Not bundled: "Sync clips aren't included in this build." with the download link; calibration still runs on a clip from anywhere |
-| **the menus** | `AudioOffsetControl`; `ManifoldApp` | A/V: Calibrate…, Save Sync Clip…, Download ProRes Sync Clips… under the offset items. On HLS the greyed "A/V offset — not on HLS" is now a MENU (the note, then the same three items). Help: Download Sync Clips… |
+| **the menus** | `AudioOffsetControl`; `ManifoldApp` | A/V: Calibrate…, Save Sync Clip…, Download ProRes Sync Clips… under the offset items. On HLS the grayed "A/V offset — not on HLS" is now a MENU (the note, then the same three items). Help: Download Sync Clips… |
 | **the URL** | `SyncClipLibrary.downloadURL` | `https://releases.graviton.tools/manifold/manifold-sync-clips-v1.zip`, marked ⚠️ ROBBIE: CONFIRM BEFORE RELEASE in the source and listed in BUGS.md's pre-ship items |
 | **bundling** | `project.yml` "Bundle sync clips" (postBuildScripts); `scripts/release-mac.sh` steps 3b and 6c; `generate.sh` `SYNCCLIPS_FORMATS=mp4` | every build copies `build/syncclips/manifold-sync-<label>p.mp4` (labels from `recipes.tsv`) into `Contents/Resources/SyncClips`, rebuilt each time, before signing. The release generates the MP4 set first (3b), and fails if any clip is missing from the exported app or differs from what 3b made (6c). Preflight requires ffmpeg and the label font |
 | **logs** | `[CALIBRATION]` | sheet opened (availability, frame interval), START (O, frame, counters), each tone (time, level, width) and flash (pts, heard − clock), the code's pairing (offset, score, margin), each pair, RESULT, APPLIED (by the user), detectors off (counters) |
@@ -5108,7 +5108,7 @@ its own zip.
    PTS, h the heard − clock at the tick that showed it. Manifold's own render path (frame choice,
    tick → glass, ≈ −16 ms, §18.13) is left out, per §19.2's "what it does not measure". So the
    figure equals the old `[AV-CONTENT]` "glass" figure less that constant.
-8. **The HLS control is now a menu** (greyed label, the same note, then Calibrate… / Save Sync
+8. **The HLS control is now a menu** (grayed label, the same note, then Calibrate… / Save Sync
    Clip… / Download ProRes Sync Clips…), so the clips and calibration's own HLS note are reachable on
    HLS. Stage B's C04 had it as plain text.
 9. **After Apply the sheet stays open**, says "Start again to check: it should read close to 0 ms",
@@ -5129,7 +5129,7 @@ final tree, with no errors and no new warnings in any file touched; the no-clips
 
 **The four pairing checks, ported, with the MEAN score** (`PairingCheckTests`). On each clip's exact
 timeline, 508 injected offsets plain and 508 with ±10 ms jitter, 0 failures at every rate. Every
-one-interval mispair came back as injected; nearest-neighbour got each wrong.
+one-interval mispair came back as injected; nearest-neighbor got each wrong.
 
 | rate | code step | wrong-pairing margin, MEAN score | with ±10 ms jitter | margin, median score (pairing_check.py's) |
 |---|---|---|---|---|
@@ -5157,7 +5157,7 @@ one-interval mispair came back as injected; nearest-neighbour got each wrong.
   are empty.
 
 **Detector truth: the in-app detectors offline over every bundled MP4, against verify.py.**
-- A scratch harness decodes each MP4 with AVFoundation (the edit list honoured) into the
+- A scratch harness decodes each MP4 with AVFoundation (the edit list honored) into the
   CMSampleBuffers and NV12 CVPixelBuffers a transport hands on. It runs the shipped
   `AVContentBeepDetector` (calibration mode) and `FlashDetector` on them, and compares with
   `verify.py --json`'s exact event times.
@@ -5191,7 +5191,7 @@ one-interval mispair came back as injected; nearest-neighbour got each wrong.
   - (b) ffmpeg → MediaMTX (the running `mediamtx-soak-abs.yml`, `useAbsoluteTimestamp: true`) →
     WHEP: the TS published over RTSP with the audio as Opus, Manifold on the `MediaMTX Whip`
     bookmark.
-- **Each run:** connect, 10 s, A/V ▸ Calibrate… ▸ Start, the result, **Apply for Session** (labelled "Apply for This Session" in passes 1–3; relabelled after, same action), 4 s,
+- **Each run:** connect, 10 s, A/V ▸ Calibrate… ▸ Start, the result, **Apply for Session** (labeled "Apply for This Session" in passes 1–3; relabeled after, same action), 4 s,
   Start again, Cancel. Driven by UI scripting, Profile build. Logs:
   `~/Desktop/manifold-soak/stageD/stageD-<srv>-<rate>p-inj<ms>.*`.
 - **Never Apply and Save:** `streamBookmarks` was not written (read-only hash before and after:
@@ -5369,7 +5369,7 @@ prediction says, even though (b) did not scatter.
   - `streamBookmarks` was hashed read-only before and after: identical. No `defaults` was written.
 
 **NDI (an extra, not in the brief's live list): the SDK sender.**
-- A scratch sender built on the NDI SDK (`scratchpad/ndi/ndisync.cpp`) synthesises the 23.976 clip
+- A scratch sender built on the NDI SDK (`scratchpad/ndi/ndisync.cpp`) synthesizes the 23.976 clip
   exactly as generate.sh does. Audio and video go out per frame from one thread, at 24000/1001, with
   no injection.
 - Manifold on ⌃⌥N. Four runs, each: calibrate, Apply for Session, re-check:
@@ -5430,7 +5430,7 @@ prediction says, even though (b) did not scatter.
 | S2-whep5994-01 … 05 | WHEP from a bookmark: the same five, with **Apply and Save** offered and the line naming "MediaMTX Whip - Locla" (not pressed) |
 | X01-result-not-applicable | +250 injected on SRT: proposed −250 (clamped from −252), "Not applicable … At most N ms is available on this stream right now", Apply disabled |
 | N01, N02, N03 | **NDI: session only** — "NDI: a result applies to this session only.", only Apply for Session; re-check |
-| H01-hls-av-menu, H02-sheet-hls-disabled | **HLS**: the greyed control's menu; the sheet "No audio offset on HLS — Apple's player owns the audio." / "Calibration isn't available on HLS.", Start disabled |
+| H01-hls-av-menu, H02-sheet-hls-disabled | **HLS**: the grayed control's menu; the sheet "No audio offset on HLS — Apple's player owns the audio." / "Calibration isn't available on HLS.", Start disabled |
 | C01, C02 | **clips not bundled**: the note and the download link; a run on that build |
 | M01-av-menu, M02-help-menu | **the menu items**: A/V ▸ Calibrate… / Save Sync Clip… / Download ProRes Sync Clips…; Help ▸ Download Sync Clips… |
 
@@ -5659,7 +5659,7 @@ the listener's.**
 - **Most negative O clean on SDI: −30 ms**, against the renderer's limit of −80 ms in this session.
   The tap's lead is ~50 ms shorter than the renderer's, as §19.8 block 2 suspected.
 - **Against the prediction:** no silence-then-re-anchor. Instead, a persistent deficit in the log
-  that sounded off by ear. The verdict is deferred with the rest of item 2; the log behaviour is the
+  that sounded off by ear. The verdict is deferred with the rest of item 2; the log behavior is the
   thing to re-check on the Resolve workstation.
 - **Process note:** the script brought Manifold to the front before every press, which kept Robbie
   out of the menus. Later steps leave focus to him.
@@ -5733,7 +5733,7 @@ a starvation hold then added its debt.**
 - **Run 2, measure only (Start 13:49:26, Cancel):** heard **+61.44 ms** (25 pairs, p10…p90
   +59.53…+62.84), proposed −61 · NOT APPLICABLE (0.0 ms).
   - **+34.7 ms later than run 1, about the hold's 36 ms.**
-  - ~~**The hold's debt went into lip-sync and has not been repaid**, as §18.22 modelled (the
+  - ~~**The hold's debt went into lip-sync and has not been repaid**, as §18.22 modeled (the
     catch-up needs the whole debt queued, which this queue never has).~~ **WRONG, corrected the same
     day** ("Two findings re-examined" below).
     - The log has the debt repaid: `RECOVERY DROP #1 (WHOLE DEBT)` 26.2 of 26.2 ms, "RECOVERED 0.3 s
@@ -5867,7 +5867,7 @@ measure-only calibrations, 40 s apart, at O = +47 (Cancel, no apply).
     - ship / recommend the ProRes `.mov` for OBS;
     - make each MP4's audio a whole number of AAC frames (e.g. 23.976: a multiple of 512 frames,
       since 2002 × N must be a multiple of 1024);
-    - or carry the end trim in a form OBS honours.
+    - or carry the end trim in a form OBS honors.
   - Whether a length change is a "v2" under the pattern-version rule is Robbie's call. The code,
     unit, tone and flash would not change.
 - **What it does to today's readings:**
@@ -5899,7 +5899,7 @@ verbatim. There is no pass/fail band; it is a review. Never Apply and Save (no `
 2. **X01, not applicable:** seen live on Cloudflare SRT in item 3 (Robbie read the wording out). Noted
    from that.
 3. **NDI** (⌃⌥N): N01–N03, session only (the NDI note; only Apply for Session).
-4. **HLS** (`MTX HLS`): H01, the greyed control's menu; H02, the sheet's HLS note with Start
+4. **HLS** (`MTX HLS`): H01, the grayed control's menu; H02, the sheet's HLS note with Start
    disabled.
 5. **Clips not bundled** (`.build-cc/stageD-noclips-Profile`): C01, the note and the download link.
    It needs a relaunch, so it comes last and is optional.
@@ -5934,13 +5934,13 @@ verbatim. There is no pass/fail band; it is a review. Never Apply and Save (no `
 
 #### Two findings re-examined: SDI file underruns and the SRT hold debt — 2026-10-05 afternoon (unattended; no app change)
 
-**The question:** is each a regression since b35a810 (before Stage A), pre-existing, or an artefact
+**The question:** is each a regression since b35a810 (before Stage A), pre-existing, or an artifact
 of the MP4 loop drift?
 
 **Predictions (Robbie, written before the investigation):**
 - SDI underruns are pre-existing in file playback and unrelated to Stage A, since the tap read
   applies O only during live sessions.
-- The unrepaid debt is an artefact of the clip stepping +14.7 ms per loop under the recovery; with
+- The unrepaid debt is an artifact of the clip stepping +14.7 ms per loop under the recovery; with
   a loop-free sender, D repays to within ±5 ms.
 
 **Which held:**
@@ -6084,14 +6084,14 @@ continuous 300 s file with trimmed joins, so no per-loop step):
 | option | loops exactly? | bundled set | why not / why |
 |---|---|---|---|
 | AAC MP4, 60 s (as shipped) | ❌ one AAC pad a loop | 22 MB | the defect |
-| AAC with the audio a multiple of 1024 samples | only if every player honours the priming skip, and the encoder's flush adds no frame | — | needs lcm(1024-sample frames, 120-frame cycles): 1920 frames = 80 s at 23.976. Fragile and lossy |
+| AAC with the audio a multiple of 1024 samples | only if every player honors the priming skip, and the encoder's flush adds no frame | — | needs lcm(1024-sample frames, 120-frame cycles): 1920 frames = 80 s at 23.976. Fragile and lossy |
 | ALAC in `.mov` | yes in principle (a short last frame) | ~15–20 MB | one more codec path, untested in OBS; PCM fits the budget |
 | PCM in `.mp4` | yes | — | poor support (QuickTime, the mp4 muxer's ipcm) |
 | ProRes, shortened | yes | ~25–55 MB a clip | too large to bundle |
 | **H.264 + PCM in `.mov`, 60 s** | yes | ~80 MB | over the 50 MB budget; and 60 s is 12.5 cycles at 25 / 50, so the code breaks at the seam |
 | **H.264 + PCM s16le in `.mov`, 4 whole code cycles — CHOSEN** | **yes, by construction** | **27.1 MB** | PCM has no codec padding; whole cycles are whole frames AND samples at every rate; the code runs on across the seam |
 
-- **PCM 16-bit, not 24:** the clip's floor is −60 dBFS. 16-bit quantisation (−98 dBFS) is far below
+- **PCM 16-bit, not 24:** the clip's floor is −60 dBFS. 16-bit quantization (−98 dBFS) is far below
   it, and the tone's timing does not depend on the word length. 24-bit would be ~42 MB.
 - **No B-frames** (`-bf 0`): no composition offset, so the video's edit list starts at media time 0,
   like the audio's (checked: both `media time: 0`, full duration).
@@ -6137,7 +6137,7 @@ continuous 300 s file with trimmed joins, so no per-loop step):
 | `SyncClips.swift` | `loopCycles`; `frameCount` = the bundled clip's; `durationSeconds`; `mp4Name` → `bundledName` |
 | `CalibrationMode.swift` (Save Sync Clip…) | the bundled `.mov` name, the panel's type `.quickTimeMovie`. Wording unchanged (reviewed by Robbie, §19.10) |
 | `obs-scene-collection.json` | the seven sources play `-h264.mov` |
-| `SyncCalibrationTests` | the catalogue (16 events; 480 / 960 frames; whole samples; the seam interval); the measurement tests feed the LOOPED clip over the same 60 / 120 s spans as before |
+| `SyncCalibrationTests` | the catalog (16 events; 480 / 960 frames; whole samples; the seam interval); the measurement tests feed the LOOPED clip over the same 60 / 120 s spans as before |
 | `scripts/syncclips/README.md` | both kinds of clip, the loop test, why not MP4 |
 
 #### Verification
@@ -6189,7 +6189,7 @@ control.
 - **The constant −50.3 ms is OBS's own A/V in its recording** (sound early). It is the same on every
   loop, so it is not the clip. Not investigated. OBS's audio buffering was 42 ms that launch.
 
-**`swift test`: 173 / 173.** The same count as before: the catalogue test was rewritten, no test was
+**`swift test`: 173 / 173.** The same count as before: the catalog test was rewritten, no test was
 added or removed.
 
 **Profile build** (`.build-cc/syncloop-Profile`): 0 errors, no new warnings in the touched files.
@@ -6311,10 +6311,10 @@ own counters, with no listening.
   - The source audio under the gap is skipped for good, not delayed.
   - Example: `base-mp4-1` at srcT 7.147 s, three callbacks (1573 + 923 + 995 frames).
     - The wire carries 73 ms of silence.
-    - The read resumes at 7.229 s, so 82 ms of programme is lost.
+    - The read resumes at 7.229 s, so 82 ms of program is lost.
   - Not a repeat, and not a short buffer. The short-read path (`0 < got < want`) puts nothing
     wrong on the wire: it schedules what exists and the 200 ms card buffer covers the rest.
-  - **This is audible on SDI by construction:** a 20–100 ms hole in the programme.
+  - **This is audible on SDI by construction:** a 20–100 ms hole in the program.
 - **The `underruns=` counter counts callbacks, not events.** `base-mp4-1`: 45 callbacks, 20 events,
   1158 ms of silence in 60 s.
 
@@ -6334,7 +6334,7 @@ own counters, with no listening.
   - `base-mov-1`: min −148, median +15, max +477 ms.
 - The card's cursor reads at **sync − 53…−54 ms** (median, every baseline run):
   `ideal = stagedPts + audioDepth − videoDepth`, i.e. ~180 ms − 5 × 41.7 ms, minus the staged
-  frame's quantisation.
+  frame's quantization.
 - Every wake whose head has fallen below ~sync − 54 ms ends in an underrun just before the wake.
 
 **Unmuted control** (no DeckLink, the renderer audible, MP4, 40 s, `nodl-mp4-1`):
@@ -6352,7 +6352,7 @@ own counters, with no listening.
   - Here: one at srcT 0.034 in each `d221-mp4` run.
 
 **After seeks: not measured.** These runs have no seeks. A seek calls `reset()`, and the bridge's
-post-seek silence is designed behaviour (`got <= 0`, "post-seek gap").
+post-seek silence is designed behavior (`got <= 0`, "post-seek gap").
 
 #### Q3. Why AAC has more than PCM
 
@@ -6389,7 +6389,7 @@ post-seek silence is designed behaviour (`got <= 0`, "post-seek gap").
 | look-ahead **0.25 s**, window 2 s | 3 + 3 | 1 or 0, all **at start**: 23–27 cbs, ~0.5 s | 184–265 ms | −53 ms | 163–172 ms | mid-file fixed, but the head reaches 2.47 s before play, so the start is overrun |
 | **look-ahead 0.25 s + window 4 s** | **4 + 3** | **0 (all 7)** | **232–275 ms** | **−53.0…−54.0 ms** | **158–172 ms** | ✅ |
 | renderer volume 0 not `isMuted`, window 2 s | 2 + 1 | **83–88** (16.5–17.9 s of silence) | — | −45 ms | — | the unmuted renderer runs ~1.5 s ahead and overruns a 2 s ring at every wake |
-| renderer volume 0 not `isMuted`, window 4 s | 2 + 1 | **0 (all 3)** | 561–573 ms (max 2.43 s, over a 2 s ring) | −53.3…−53.7 ms | 162–172 ms | ✅ also, but rests on undocumented renderer behaviour |
+| renderer volume 0 not `isMuted`, window 4 s | 2 + 1 | **0 (all 3)** | 561–573 ms (max 2.43 s, over a 2 s ring) | −53.3…−53.7 ms | 162–172 ms | ✅ also, but rests on undocumented renderer behavior |
 
 - **The look-ahead + 4 s window costs no latency.**
   - The bridge is untouched: same cursor − sync, vq = 4, same depth target.
@@ -6515,14 +6515,14 @@ button, `open -a` of the `.mov` into the window). Same script on the pre-fix bui
 - What remains is one silence per discontinuity: the time from the seek to the new reader's first
   audio reaching the tap. The card keeps reading through it.
   - It is not stale audio: the tap holds nothing from before the seek.
-  - It is not a dropout inside continuous programme.
+  - It is not a dropout inside continuous program.
   - Pre-fix, the same gap was 1–2 s, because the renderer's ~2 s prefill overran the 2 s ring after
     every seek: §19.12's start-of-play mechanism.
-- **Not relabelled.** Gating the card while the new arm is empty would print gate silence instead of
+- **Not relabeled.** Gating the card while the new arm is empty would print gate silence instead of
   an underrun, with the same zeros on the wire. That hides the gap, it does not remove it.
   - Removing it needs the card to hold the last picture's audio position until the new reader has
     primed, or to delay the post-seek picture on SDI by the same ~100 ms. **Decided: accepted as
-    designed behaviour** (see "Decisions" below).
+    designed behavior** (see "Decisions" below).
 - **Separately, a pre-existing oddity:** each slider click first stages a scrub frame at **pts 0** on
   SDI (`[V210] drag … SDI frontPts 0.000`). The card's anchor briefly reads srcT −0.03 s, which is
   where one of the 1–2 events per seek begins. That is the scrub producer's pts on the SDI staging
@@ -6577,14 +6577,14 @@ button, `open -a` of the `.mov` into the window). Same script on the pre-fix bui
 
 #### Decisions (Robbie, 2026-10-05) — recorded; no code changed
 
-1. **The gap at a seek, scrub release or loop seam: ACCEPTED as designed behaviour.**
+1. **The gap at a seek, scrub release or loop seam: ACCEPTED as designed behavior.**
    - What it is: 20–140 ms of digital silence on SDI at the jump. MEASURED on the fixed build:
      - seeks while playing: 1–2 events per seek, 20–100 ms each;
      - a scrub release: 139 ms;
      - the loop seam: 109 ms.
    - It is the time from the jump to the new reader's first audio reaching the tap. The tap holds
      nothing from before the jump, so it is silence at the cut, not stale audio and not a dropout
-     inside continuous programme.
+     inside continuous program.
    - The same as any player or NLE at a cut. Pre-fix the same gap was 1–2 s.
    - **Rejected: holding the card's audio position until the new reader has primed.**
      - The post-seek picture is already on SDI by then, so the audio after the cut would start late
@@ -6595,7 +6595,7 @@ button, `open -a` of the `.mov` into the window). Same script on the pre-fix bui
      - It adds up to ~140 ms of transport latency to the reference picture at every jump.
      - SDI would trail the desktop after each one.
      - That is new machinery and a slower reference output, to remove a silence every player has at a cut.
-   - **Not relabelled either:** gating the card during the gap would print gate silence instead of
+   - **Not relabeled either:** gating the card during the gap would print gate silence instead of
      underrun events, with the same zeros on the wire. The event counter therefore logs one line per
      jump, and that is expected.
 2. **The pts-0 scrub frame on SDI: kept open as its own BUGS.md entry, "check before release".**
@@ -6619,7 +6619,7 @@ button, `open -a` of the `.mov` into the window). Same script on the pre-fix bui
 - Where does the ~70 ms enter?
 
 **Hypotheses (Robbie, written before the investigation):**
-- **H1, sender artefact:** the sender's own stamps are ~70 ms apart.
+- **H1, sender artifact:** the sender's own stamps are ~70 ms apart.
 - **H2, measurement only:** the heard figure mis-accounts the hold. What is heard is in sync, and
   the device reads ~0.
 - **H3, real:** the hold is wrong, and the device reads the error.
@@ -6644,7 +6644,7 @@ button, `open -a` of the `.mov` into the window). Same script on the pre-fix bui
     frame), then video frame k. Explicit timecodes on one content axis (tc = content time).
     `clock_video` is off.
   - **legacy:** Stage D's order: audio chunk k, then the clocked `send_video`. Timecodes are
-    synthesised by the SDK.
+    synthesized by the SDK.
   - It logs every submission (mach), each flash frame's timecode, and each beep onset's timecode
     (found in the bytes it sends).
 - **Manifold:** scratch build `wt-ndi/.build-cc/ndi1913-Profile` (HEAD `109cfc3`, Profile).
@@ -6678,7 +6678,7 @@ button, `open -a` of the `.mov` into the window). Same script on the pre-fix bui
     The call then blocks 41.72 ms (median) before it returns.
   - So the timestamps say audio and video left together, while the video reached FrameSync a frame
     after its audio.
-  - Its synthesised timecodes disagree with the content too (below).
+  - Its synthesized timecodes disagree with the content too (below).
 
 #### 2. Manifold's figures on one timeline (paced sender, the shipped hold)
 
@@ -6749,7 +6749,7 @@ was submitted (≈ +3.9 / +2.5 ms submission latency).
 - **✅ All 12 within −2.2…+3.3 ms** (±1 frame is ±41.7 / ±16.7). The skew settles at 27–30 ms
   (23.976) and 19–20 ms (59.94). In each session it equals the trace's stamp-axis figure within 1–2 ms.
 - **The legacy sender on the fix** (`fl23-1`) reads **−25.42 / −23.07**. That is now the sender's own
-  statement: its synthesised timecodes put audio and video that far apart against what it sent. The
+  statement: its synthesized timecodes put audio and video that far apart against what it sent. The
   calibration offer would correct it.
 - **What the fix does not touch:**
   - SDI: the hold is zero while the card owns audio, unchanged. SDI still carries FrameSync's term,
@@ -6880,7 +6880,7 @@ warnings in touched files). The UI-scripted driver of §19.13. Logs:
 
 - **✅ In sync, both rates, 3 reconnects: 12 / 12 within −2.63…+2.47 ms** (±1 frame = ±41.7 /
   ±16.7). The scratch build read −2.2…+3.3.
-- **✅ The fallback is today's behaviour.** On a sender whose timecodes keep no time, the shipped
+- **✅ The fallback is today's behavior.** On a sender whose timecodes keep no time, the shipped
   build's hold read −25.6 / −28.4 (23.976) and −12.3 / −14.2 (59.94), §19.13. The fallback reads
   −27.2 / −25.9 and −14.6 / −13.4. **Per stream:** one stream without timecodes is enough
   (−25.0 / −27.4).
@@ -6957,7 +6957,7 @@ Media source `manifold-sync-23.976p-h264.mov` looping):
   - Changing OBS's output rate moved DistroAV's audio-to-video timing by ~25 ms in the skew, and the
     heard figure by ~85 ms (+12 / −4 → −77).
   - On the old depth hold this sender would read ≈ −66 ms (the hold ~10 ms shorter).
-  - Both are sender behaviour; nothing in Manifold changed between the two runs.
+  - Both are sender behavior; nothing in Manifold changed between the two runs.
 - **For the sheet** (BUGS.md, a small UI item; not built): the 60 fps run shows what a rate mismatch
   costs. When a stream's rate matches no clip exactly, the sheet should say so and recommend
   matching the sender's output to the clip's rate.
@@ -7216,7 +7216,7 @@ proposal is its negative. **−** = sound heard **early**.
   `preflight.*`, and `srt-0-whip-ingest-nobytes.manifold.log`. The drivers are in the session
   scratchpad (`run1914*.sh`, `lib.sh`).
 - ⚠️ **Driver bug, caught live:** `ensure_window` assigned a global `n`, which overwrote the connection
-  number inside the driver. Every WHEP connection was labelled "1" in `run.driver.log`, and the Apply on
+  number inside the driver. Every WHEP connection was labeled "1" in `run.driver.log`, and the Apply on
   the third would have been skipped.
   - The driver was stopped during WHEP-3's second calibration. Manifold kept running, and a fixed driver
     resumed it. The log file names were always right.
@@ -7707,7 +7707,7 @@ file):
 - **Files:**
   - `cap1`: `~/Movies/2026-10-06 17-57-57.mov`, `~/Music/Audio Hijack/20261006 1757 Recording.wav`.
   - `cap2`: `~/Movies/2026-10-06 18-11-28.mov`, `~/Music/Audio Hijack/20261006 1811 Recording.wav`.
-  - c12 ran on the recorder's file. The Audio Hijack files are kept, not analysed.
+  - c12 ran on the recorder's file. The Audio Hijack files are kept, not analyzed.
   - Segments and logs: `~/Desktop/manifold-soak/cf1916/cap{1,2}*`.
 
 **What changes:**
@@ -8018,17 +8018,17 @@ is late by nearly as much.
 #### The device check (`devcheck-2`, 2026-09-30 15:41–15:48, recut3) and option 2 — ✅ CLOSED
 
 **Device check:** local SRT with stalls of 300 / 400 / 1000 / 300 ms, recorded by Audio Hijack and the
-OBS recorder, analysed with `scripts/soak/analysis/devicecheck.py`. That script reads the content
+OBS recorder, analyzed with `scripts/soak/analysis/devicecheck.py`. That script reads the content
 lost or repeated in each beep gap, as the gap − its exact-zero time − 1000 ms.
 - **Cuts and residual splices are clean on both recorders.** All 12 were heard at their logged sizes,
   none with zeros, and nothing unexplained anywhere in the capture.
-- **The hold write loses no programme.**
+- **The hold write loses no program.**
   - The writes returned 28–35 ms after the decision, longer than the 20 ms margin. The renderer
     played exactly its queue: audio stops +20.0…20.6 ms past the held point, i.e. the 19.4–19.7 ms
     still queued.
   - Then it idled inside the silence. M stays 20 ms.
 - **The restart write mutes, per Audio Hijack.** Audio returned 55–79 ms after the logged restart
-  point: 35–59 ms of programme lost per stall.
+  point: 35–59 ms of program lost per stall.
   - The OBS recorder read −17…+11 ms at the same restarts, but it also shortened the held silences
     by 10–25 ms (AV_SYNC_FINDINGS.md §1.2 records both recorders' limits).
   - **Decided by Robbie:** §11.11 is settled (each rate write mutes ~50 ms), and the restart write's
@@ -8371,7 +8371,7 @@ capture A.**
      excursion or an excluded window, and a line jump shifts the candidates.
 3. **An open research item:** the 88 ms swing, and whether the queue invariant holds on MediaMTX.
    - Next instrument: `go.sh mediamtx --diag`, a 135 s sender probe at capture A and at capture B,
-     aligned with them, analysed into `<SOAK_OUT>/soak-<label>-diag/`.
+     aligned with them, analyzed into `<SOAK_OUT>/soak-<label>-diag/`.
    - Relaunch the sender OBS first (AV_SYNC_FINDINGS.md §1.2).
 4. MediaMTX with OBS over WHEP is a known limitation this release (BUGS.md).
 
@@ -8409,7 +8409,7 @@ AV_SYNC_FINDINGS.md §6.8 carries the short form.
   **−1.3 ms** (−72.6 → −73.9 ms). Sep 28 `srfix-whep-mediamtx`: +75.3 ms of SR movement.
 - **The signature, in all three MediaMTX sessions** (this run, `srfix-whep-mediamtx`,
   `step8-whep-soak`): every change in Δ arrives on a video SR and is upward, i.e. the video anchor
-  stepping earlier. There are 46 / 55 / 63 steps of 0.1–5 ms, totalling +57 / +88 / +72 ms. Audio SRs
+  stepping earlier. There are 46 / 55 / 63 steps of 0.1–5 ms, totaling +57 / +88 / +72 ms. Audio SRs
   never moved Δ.
 - **Not issue #5593** (mixed RTP domains when WebRTC egress rewrites audio timestamps). It was fixed
   in PR #5597 (merged 2026-03-21), which v1.21.1 contains. One residual path remains: an incoming
@@ -8454,7 +8454,7 @@ AV_SYNC_FINDINGS.md §6.8 carries the short form.
 
 ### 18.22 Offset lock — replay of every logged WHEP session (no app change) — 2026-09-30 evening
 
-**Hypothesis.** On MediaMTX the SR offset's steps are artefacts of the relay's arrival anchor ratcheting
+**Hypothesis.** On MediaMTX the SR offset's steps are artifacts of the relay's arrival anchor ratcheting
 (§18.21), not A/V changes, so following them walks lip-sync. **Candidate: the offset lock.**
 - Take the SR offset once, at the reference span.
 - After that, only the slope comes from the SRs, and the offset never re-levels on a step.

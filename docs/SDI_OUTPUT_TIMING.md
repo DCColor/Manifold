@@ -118,7 +118,7 @@ each begin and end. The 20-file export set is byte-identical to `d8fc945`; `swif
 **The full fix (only if a case above is shown to fail, or for 1.1):** the card's clock requests the frame due for each
 slot, and the same conversion code runs off-screen, independent of the window.
 - **What it touches.** A render-for-output path in `MetalVideoRenderer` that encodes the existing offscreen pass and the
-  existing v210 kernels into a command buffer with no drawable. The colour state, placement, scaler and kernels stay as
+  existing v210 kernels into a command buffer with no drawable. The color state, placement, scaler and kernels stay as
   they are. It is driven from the card's completion callback (or a card-clock timer) with "the frame due at slot n",
   chosen from the decode queue by the same rule `9aaff2d` applies to the ring. The window keeps its own render for
   display only.

@@ -1415,7 +1415,7 @@ applied to x_ref only once the eighth tick set it.
 ## 15. Option C A/B night (run 2026-11-17/18): **FAIL**
 
 Started by hand at 20:37 on 2026-11-17 (`soak.sh main`). The first block began at 20:49:54 and the last ended at 03:58:46, and
-`ENDED` was written at 03:58. All 9 blocks ran to the end (`"ended": "done"` in every `<label>.json`) and none was skipped. Analysed
+`ENDED` was written at 03:58. All 9 blocks ran to the end (`"ended": "done"` in every `<label>.json`) and none was skipped. Analyzed
 2026-11-18 with `ab-check.py` against `RIG.md`'s criteria, which were written before the run. Re-running it on the logs gives output
 byte-identical to the night's own `ab.report`. Paths below are relative to `~/Code/_scratch/manifold-pacerphase-ab/`. Host times are
 converted to wall times through each block's `<label>.defout` (host, UTC) pair, to about ±1 s.
@@ -1602,7 +1602,7 @@ only in the verdict line's label. The second judges option C on crossings and cr
 
 Started by hand (`soak.sh main > soak.out 2>&1`). The slots were set at 13:19:52. The first block began at 13:30:24, after the
 10 min idle wait, and the last ended at 18:36:03. `ENDED` was written at 18:36 and there is no `STOP` file. All 5 blocks ran to the
-end (`"ended": "done"` in every `<label>.json`, `block … exit 0` in `soak.out`), and none was skipped. Analysed 2026-11-18 with
+end (`"ended": "done"` in every `<label>.json`, `block … exit 0` in `soak.out`), and none was skipped. Analyzed 2026-11-18 with
 `ab-check.py` against `RIG.md`'s criteria, which were written before the run. Re-run on the logs (through symlinks, so the night's
 `present.report` was not overwritten), `ab-check.py`, `present.report` and `rc-soak-report.py`'s output are byte-identical to the
 night's `ab.report`, `present.report` and `soak.report`. Paths below are relative to `~/Code/_scratch/manifold-pacerphase-ab3/`.
@@ -1839,7 +1839,7 @@ Pooled per rate, off against on (two-sample Kolmogorov–Smirnov over segment me
   C holds x where Play put it, as §7 C intended.
 - **The lead is fixed by A and x** (17.3). Per segment with the card on the newest frame, lead = A − x − c, where c is 0.74–0.76 ms at
   59.94, 0.82–0.83 at 23.976 and 0.92–0.94 at 25: the tick → ring time. The spread q05–q95 is within 0.1 ms at 23.976 and 25, and within
-  0.45 ms at 59.94. CONFIRMED on all 11 blocks. A modelled lead (A − x − c < P) reproduces the measured exposed segments exactly at
+  0.45 ms at 59.94. CONFIRMED on all 11 blocks. A modeled lead (A − x − c < P) reproduces the measured exposed segments exactly at
   23.976 and 25 (21, 26, 25; 20, 16, 18), and within 3 segments at 59.94.
 
 ### 17.2 Every pacer late swap against its own lead

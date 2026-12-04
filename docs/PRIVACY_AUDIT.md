@@ -5,7 +5,7 @@ committed as `14e1ea5`; results are in `docs/BUGS.md`, *PRE-SHIP: privacy harden
 **Stage P2 (stream secrets) built and tested unattended:** 2026-10-23, on `9bedbe6`, committed `3c5526d`. The
 real install has NOT been migrated: that is an attended step (`docs/BUGS.md`, same entry, *P2*).
 
-This is the input to the privacy policy. **The policy may describe only behaviour that has
+This is the input to the privacy policy. **The policy may describe only behavior that has
 shipped.** Each finding below is marked:
 - **P1** — changed in stage P1;
 - **P2** — changed in stage P2;
@@ -75,14 +75,14 @@ per bookmark keyed by its stable id; deleting a bookmark deletes its item, renam
   holds the bookmark's whole secret, `{"kind":"manifold.stream-secret","v":1,"url":…,"passphrase":…}`
   (`StreamSecret`, Packages/ManifoldCore/Sources/StreamBookmarkModel/StreamSecrets.swift). A value
   that is not that shape is read as a pre-P2 passphrase.
-- **"The Stage D IDs."** Stage D's `storageID` is the colour-override preset id
+- **"The Stage D IDs."** Stage D's `storageID` is the color-override preset id
   (`StreamBookmark.colorOverride`), not a bookmark id. The stable per-bookmark id is
   `StreamBookmark.id` (a UUID), already the Keychain account. That is what P2 uses.
 - **What is secret.** The whole URL, not a chosen part: a WHEP or HLS path can be the stream key, an
   SRT `streamid` can be one, a query can carry a token, the user part of a URL a password, and no
   rule can tell which path segment is the key. The plist keeps `address` (`scheme://host[:port]`,
   which the list shows and §2 already logs) and `secretRef` (the account). `urlString` is written
-  empty, so an older build cannot dial a migrated entry at all, rather than dialling the bare host,
+  empty, so an older build cannot dial a migrated entry at all, rather than dialing the bare host,
   which would be a different stream.
 - **WHEP/WHIP bearer tokens:** none exist. Manifold sends no Authorization header (§5) and does not
   publish (no WHIP). **NDI:** nothing is saved; NDI sources are not bookmarks.
@@ -273,7 +273,7 @@ About 70 other keys hold UI preferences only. AppKit adds `NSWindow Frame …` k
   - MXF, timecode and `stsd` are parsed from headers only;
   - embedded creator, author and software metadata is read into memory only;
   - **a still's metadata (0.9.2)** is read into memory only, by ImageIO, when the still opens (`StillImageReader.swift`). Manifold uses
-    its pixel size, orientation, colour profile name, bit depth and HDR details, and one date: EXIF `DateTimeOriginal`, else TIFF
+    its pixel size, orientation, color profile name, bit depth and HDR details, and one date: EXIF `DateTimeOriginal`, else TIFF
     `DateTime`, shown as the Inspector's Capture Date. ImageIO's answer can also hold GPS, camera serial and owner tags; nothing reads,
     shows or logs them. Nothing from a still's metadata is stored: it lasts while the still is open, and only the file's path joins
     Recent Files, as for any file. The one log line (`[STILL]`, `FrameEngine.swift`) holds the file name, format, dimensions, HDR type and
@@ -314,7 +314,7 @@ About 70 other keys hold UI preferences only. AppKit adds `NSWindow Frame …` k
     30 s at launch, with or without a file open. Opening "Connect Stream…" alone loads nothing.
     If the submenu cannot be watched (a future macOS), discovery falls back to starting when
     "Connect Stream…" opens, and logs a FALLBACK line (`NDIMenuOpenWatcher`).
-  - Opening Settings loads and initialises the runtime (no discovery).
+  - Opening Settings loads and initializes the runtime (no discovery).
 - **SRT:** caller only (`SRTSession.m:702-705`); no listener or rendezvous.
 - **WHEP:**
   - libdatachannel 0.24.5 (libjuice, libsrtp2, usrsctp, Mbed TLS 3.6.7).

@@ -1,9 +1,9 @@
-# Settings window redesign and the highlight colour (2026-10-27)
+# Settings window redesign and the highlight color (2026-10-27)
 
 **Brief (Robbie, 2026-10-27):** match the Keyboard Shortcuts window's style and fix the tall, narrow, non-resizable
 layout (`SHORTCUTS_UI_REVIEW_2026-10-24.md`: "a tall, skinny window that can't be resized feels wrong"). A toolbar-tabbed
-Settings window, resizable within bounds, each pane sized to its content. A new **Highlight colour** setting drives every
-use of the app yellow, with the playhead colour as an override. Every other key, default and behaviour unchanged.
+Settings window, resizable within bounds, each pane sized to its content. A new **Highlight color** setting drives every
+use of the app yellow, with the playhead color as an override. Every other key, default and behavior unchanged.
 
 Base: `a0474e2` (plus that commit's hash filled into BUGS.md and RELEASE_NOTES.md). Built and run unattended
 2026-10-27, Profile. Predictions were written and hashed before any code change:
@@ -32,7 +32,7 @@ The tree's file is `App/SettingsView.swift`; HEAD's view was `App/Preferences.sw
 | | SDI output modes | segmented | `manifold.decklink.outputModeSet` | HD/UHD only | `DeckLinkService.swift:716` | DeckLink Output |
 | Interface Options | Controls | inline picker | `controlDisplayMode` | overlay | `WindowChrome.swift:240, 273` | General |
 | | Playhead | segmented | `manifold.playhead.style` | Line | `TransportScrubber.swift:25` | Playback |
-| | Playhead line color (Line only) | colour well | `manifold.playhead.lineColor` | FFE600 | `TransportScrubber.swift` | Playback, **as the override** (§4) |
+| | Playhead line color (Line only) | color well | `manifold.playhead.lineColor` | FFE600 | `TransportScrubber.swift` | Playback, **as the override** (§4) |
 | | Autoplay on open | toggle | `autoplayOnLoad` | off | `WindowDeck.swift:529` | Playback |
 | | Open files in | menu | `manifold.open.destination` | This window | `WindowDeck.swift:955` | Files |
 | | Raster size for new windows | menu | `manifold.raster.size` | Automatic | `WindowChrome.swift:235` | General |
@@ -56,7 +56,7 @@ read-only): Debug menu, DeckLink audio trim (the Live audio WAV capture row went
 | Debug menu gate | `defaults` / `MANIFOLD_DEBUG_MENU` only | `manifold.debugMenu` | **Shown read-only in Advanced.** A toggle would be a new way to write a launch-latched switch whose log line already tells the user how to turn it off |
 | ~~Live audio WAV capture gate~~ | — | `manifold.captureLiveAudioWAV` | **Removed 2026-12-03** with the capture (test-hook batch A). The app no longer reads the key |
 | DeckLink audio trim | `defaults write` only | `manifold.decklink.audioTrimSeconds` | Read-only in Advanced: a calibration value documented as a `defaults write`; no UI had it |
-| Each scope's intensity, trace colour, monochrome, graticule, reference lines, targets | the scope's header in the tray | `waveformIntensity`, `waveformTraceColor`, `paradeMonochrome`, `yrgbIntensity` (0.9.5), `manifold.vectorscope.*`, `manifold.waveform.line*` … | **Stay.** They are set while looking at the trace; a caption under Master scope intensity says where they are |
+| Each scope's intensity, trace color, monochrome, graticule, reference lines, targets | the scope's header in the tray | `waveformIntensity`, `waveformTraceColor`, `paradeMonochrome`, `yrgbIntensity` (0.9.5), `manifold.vectorscope.*`, `manifold.waveform.line*` … | **Stay.** They are set while looking at the trace; a caption under Master scope intensity says where they are |
 | CIE options, meter marker, caption position | the scope or overlay's own menu | `manifold.cie.*`, `manifold.meters.marker.*`, `manifold.caption.positionPreset` | Stay, same reason |
 | Guide mode, aspect, social and broadcast percentages | the framing guides popover | `guideMode`, `guideAspect`, `broadcastActionPct` … | Stay: framing decisions, not styling (HEAD's own note) |
 | LUT interpolation | the Color control's Interpretation menu | `lutInterpolation` | Stays: chosen with the LUT |
@@ -88,8 +88,8 @@ own rows when that pane is chosen.
 |---|---|---|
 | General | **General**: Appearance (highlight), Windows (Controls, Raster size), Keyboard | |
 | — | **Files**: Opening Files (Open files in, default apps), Frame Export | General with these was 1 017 pt tall (measured, first run): taller than a pane should open. They are the file in, frame out cluster |
-| Playback | **Playback**: Autoplay, Playhead style and colour | |
-| Color & Display | **Scopes & Guides**: Scopes, Framing guides, Broadcast safe zones (since 2026-10-29: Scopes, Broadcast safe zones, Frame guide, Social safe zones, the guides popover's order and names; BUGS.md) | No colour-management setting is app-wide: colour is per window in the Color menu by design. A tab called Color & Display would promise settings that are not there |
+| Playback | **Playback**: Autoplay, Playhead style and color | |
+| Color & Display | **Scopes & Guides**: Scopes, Framing guides, Broadcast safe zones (since 2026-10-29: Scopes, Broadcast safe zones, Frame guide, Social safe zones, the guides popover's order and names; BUGS.md) | No color-management setting is app-wide: color is per window in the Color menu by design. A tab called Color & Display would promise settings that are not there |
 | DeckLink Output | **DeckLink Output**: device status, output settings | The DeckLink status row moved here from I/O and Runtimes |
 | Streams | **Sources**: NDI Runtime, Pro Video Formats | No stream setting is app-wide (bookmarks are their own sheet, overrides are per bookmark). What is left is what makes sources available |
 | Privacy & License | **License** | No privacy setting is stored (Include file names is per export, by design). "License": the app's strings are American English (BUGS.md pre-ship checklist) |
@@ -100,13 +100,13 @@ Spelling: the brief says "Highlight colour" and "Playhead colour"; the UI says *
 **Size.** Opens 640 pt wide (Keyboard Shortcuts' class; it is 640–700), resizable 560–1000 pt wide and from the pane's
 minimum up to the screen in height. Each pane opens at its own content's height; the width is the user's and is kept
 across panes. **Visual language** taken from Keyboard Shortcuts: system body text for rows, caption-size secondary text
-under the row it explains, section headers, colour only for the highlight and the orange "you can fix this" status.
+under the row it explains, section headers, color only for the highlight and the orange "you can fix this" status.
 The panes stay grouped Forms (the standard macOS Settings look; a plain List cannot host these controls well).
 
 **The selected pane is in memory** (`SettingsNavigation`), not a preference, so browsing writes nothing; Settings opens on
 the pane last shown in this launch. Manifold ▸ License… selects License, then opens Settings.
 
-## 4. The highlight colour
+## 4. The highlight color
 
 - **Stored** as `manifold.highlightColor` (6-digit hex, the app's usual `ScopeColorCodec` form). Absent or malformed means
   #FFE600. Written only by General ▸ Highlight color and *Use Default Highlight*, and only when the value changes.
@@ -119,17 +119,17 @@ the pane last shown in this launch. Manifold ▸ License… selects License, the
   `StreamBookmarksSheet.swift:201`, Keyboard Shortcuts' customised dot `KeyboardShortcutsView.swift:121`), 2 text sites
   through `assertion` (`DisplayTransformControl.swift:283, 339`, now computed), and the playhead (`TransportScrubber`).
   No literal #FFE600 remains outside the default constant. `safeLineColor`'s FFFF00 is the social safe zones' own
-  default colour, not the app yellow, and is unchanged.
+  default color, not the app yellow, and is unchanged.
 - **Green is not affected**: live states use `Color.green` (`ContentView.swift:2054, 2198`), which no setting touches.
 - **The playhead.** *Playhead color: Same as highlight | Custom* (`manifold.playhead.followsHighlight`, written only when
   the user picks one). Until it is written, the choice is inferred and nothing is migrated: no stored
-  `manifold.playhead.lineColor`, or the old default #FFE600, follows the highlight; any other stored colour is the user's
-  customisation and stays the playhead's (`PlayheadStyle.followsHighlight`). Choosing Same as highlight keeps the stored
-  colour, so Custom brings it back. This install: `manifold.playhead.lineColor` absent, so it follows.
+  `manifold.playhead.lineColor`, or the old default #FFE600, follows the highlight; any other stored color is the user's
+  customization and stays the playhead's (`PlayheadStyle.followsHighlight`). Choosing Same as highlight keeps the stored
+  color, so Custom brings it back. This install: `manifold.playhead.lineColor` absent, so it follows.
 - **Light-appearance text** (the chain readout's override and LUT words, and the Settings window, which follows the
-  system appearance: any highlight-coloured text added there uses `Color.appYellowText`; none is drawn there today): the rule replaces the hand-picked value. Keep the
+  system appearance: any highlight-colored text added there uses `Color.appYellowText`; none is drawn there today): the rule replaces the hand-picked value. Keep the
   hue and scale the three sRGB channels down together, 1/255 of the largest at a time, to the first value with ≥ 4.5:1
-  against #D0D0D0 (the darkest light background it is drawn on); a colour already that dark is kept. For #FFE600 this gives
+  against #D0D0D0 (the darkest light background it is drawn on); a color already that dark is kept. For #FFE600 this gives
   #645A00, the value it replaces, so a default install draws exactly what it drew (`AppYellow.textOnLight`).
 - **Near the live green**: hue 100°–170° (the system green is ~130°–135°) with saturation and brightness ≥ 0.3. General
   then shows "Live states (DeckLink output, a connected stream) also use green." (`AppYellow.isNearLiveGreen`).
@@ -148,7 +148,7 @@ the pane last shown in this launch. Manifold ▸ License… selects License, the
    it was redacted from every stored dump and the driver now redacts before writing. Not in this record.
 3. **Reopening keeps the size and pane.** Closed at 820 × 700 on Files and reopened: Files, 820 × 700 (measured). The
    opening width of 640 applies to the first open of a launch only; the height is not re-fitted on reopen. That is the
-   usual macOS behaviour, so it was left as it is (decision 4).
+   usual macOS behavior, so it was left as it is (decision 4).
 
 ## 6. Predictions (copied from `build/settings-redesign/predictions.md`, written before any code change)
 
@@ -159,7 +159,7 @@ the pane last shown in this launch. Manifold ▸ License… selects License, the
 | S3 | Resizable; never below 560 pt wide; at least 4 distinct pane heights; every pane 300–820 pt at the opening width; HEAD 440 pt wide, not resizable | as stated | otherwise |
 | S4 | Opening and browsing every pane, changing nothing: only `NSWindow Frame` keys differ, on both builds | 0 non-frame differences | any |
 | S5 | One accessor for every use of the yellow: 17 sites; no literal FFE600 outside the default. Near-green note with `-manifold.highlightColor 30D158`, none by default | as stated | otherwise |
-| S6 | Playhead resolver (unit test): absent or FFE600 follows; other stored colour is the override; an explicit choice wins. This install opens on Same as highlight | as stated | otherwise |
+| S6 | Playhead resolver (unit test): absent or FFE600 follows; other stored color is the override; an explicit choice wins. This install opens on Same as highlight | as stated | otherwise |
 | S7 | The text rule gives #645A00 for #FFE600 and ≥ 4.5:1 on #D0D0D0 over a sweep | as stated | any |
 | S8 | 24-file control set, HEAD vs tree: `.rgba16f`, `.v210`, `.v210.json`, PNG, display read-back and three scope images byte-identical; also with `-manifold.highlightColor 00A0FF` on 4 files | every byte | any byte |
 | S9 | SDI loop, paused, 2 interlaced fixtures in Weave: read-back = HEAD's, every received frame = the read-back, late = 0 dropped = 0 | 0 different | any |
@@ -181,9 +181,9 @@ read-back and scope dumps. No keystrokes; every quit a Quit event to the built a
 | S2 | **7 tabs**, not 6: General, Files, Playback, Scopes & Guides, DeckLink Output, Sources, License; + Advanced with `-manifold.debugMenu YES` (read-only rows as designed). Title follows the tab. Files was split from General after the first run measured General at 1 017 pt (§3). Manifold ▸ License… opens on License | **FAIL as predicted** (6); changed by design during the run |
 | S3 | HEAD: 440 × 552, every AX resize refused. Tree: opens 640 wide; heights General 559, Files 645, Playback 364, Scopes & Guides **830**, DeckLink Output 545, Sources 493, License 328 (7 distinct). Resize 900 × 900 accepted, 300 × 200 clamped to 560 × 328, 700 × 600 accepted; switching panes keeps the width (700) and re-fits the height. First build: every pane 900 × 450 and no resize (finding 1) | **FAIL on the band** (Scopes & Guides 10 pt over 820); the rest PASS |
 | S4 | HEAD: 1 key added (the player window's frame), 0 non-frame. Tree, every run (default, near-green, custom playhead, debug gate, License…): only `NSWindow Frame` keys added or changed, 0 non-frame. No toolbar or tab key written | **PASS** |
-| S5 | 18 drawing sites, all through `AppHighlight` (§4); the prediction's count of 17 was a miscount, no site is missed. No literal FFE600 outside the default constant. `-manifold.highlightColor 30D158`: the well reads rgb 0.188 0.820 0.345, the near-green note and *Use Default Highlight* shown; default: neither. **Not measured:** the colour on screen of the other 17 sites (no screenshots; Accessibility does not expose colour). Checklist item 5 | **PASS** (code and AX); on-screen colour by hand |
+| S5 | 18 drawing sites, all through `AppHighlight` (§4); the prediction's count of 17 was a miscount, no site is missed. No literal FFE600 outside the default constant. `-manifold.highlightColor 30D158`: the well reads rgb 0.188 0.820 0.345, the near-green note and *Use Default Highlight* shown; default: neither. **Not measured:** the color on screen of the other 17 sites (no screenshots; Accessibility does not expose color). Checklist item 5 | **PASS** (code and AX); on-screen color by hand |
 | S6 | 7 resolver cases pass (`testPlayheadFollowsHighlight`); this install opens on Same as highlight | **PASS** |
-| S7 | #FFE600 → #645A00 exactly; 216-colour sweep all ≥ 4.5:1 on #D0D0D0, never lighter, same hue (`testTextOnLightRule`) | **PASS** |
+| S7 | #FFE600 → #645A00 exactly; 216-color sweep all ≥ 4.5:1 on #D0D0D0, never lighter, same hue (`testTextOnLightRule`) | **PASS** |
 | S8 | 216 / 216 files byte-identical, HEAD vs tree (24 each of PNG, `.rgba16f`, `.v210`, `.v210.json`; 48 display read-back files; 72 scope images). With `-manifold.highlightColor 00A0FF`, 36 / 36 identical to HEAD on 4 files | **PASS** |
 | S9 | TFF and BFF fixtures: read-backs byte-identical to HEAD's (4 / 4 files); 130 and 131 received frames = the read-back, 0 different, on both builds; late = 0 dropped = 0; probe read SDI after | **PASS** |
 | G | `swift test` **647 / 647** (642 + 5). Clean Profile builds: the same warnings as HEAD's, 13 locations by line and column (the I4 record's 12 counted differently) | **PASS** |
@@ -197,24 +197,24 @@ rebuilt and the Settings run repeated on it (same sizes, same panes).
    Streams; License with no privacy rows.
 2. Width: opens 640, 560–1000. Scopes & Guides opens 830 tall; splitting it (Scopes / Guides) would bring it near 400 each.
 3. The near-green note's wording, its orange, and the hue band (100°–170°); the 4.5:1 rule for the light text variant,
-   which applies to the Settings window too (Robbie, 2026-10-27): it follows the system appearance, so highlight-coloured
+   which applies to the Settings window too (Robbie, 2026-10-27): it follows the system appearance, so highlight-colored
    text there must use the text variant. None is drawn there today (the near-green note is the system orange).
 4. Reopening Settings keeps the size and pane you left (finding 3), rather than snapping back to 640.
 5. The playhead inference: a stored #FFE600 counts as "never customised" and follows the highlight.
 
 ## 8. By-hand checklist for Robbie (about 15 minutes, on the LG)
 
-Build: the tree's Profile build (`.build-cc`). Clicking a colour well opens the system colour panel, which saves its own
+Build: the tree's Profile build (`.build-cc`). Clicking a color well opens the system color panel, which saves its own
 window position (an `NSColorPanel` key), as it did before.
 
 1. **Open Settings (⌘,).** Toolbar tabs: General, Files, Playback, Scopes & Guides, DeckLink Output, Sources, License.
    Click through them: each tab's height fits what it holds, nothing is cut off, no tab needs scrolling at its opening size.
-   Does it read like the Keyboard Shortcuts window (text sizes, grey captions, spacing)?
+   Does it read like the Keyboard Shortcuts window (text sizes, gray captions, spacing)?
 2. **Resize** by the edges and corners: it stops at 560 pt wide and 1000 pt wide; switching tabs keeps your width and fits
    the height. Close and reopen: it opens on the last tab you used, at the size you left it (finding 3).
 3. **Manifold ▸ License…** opens Settings on the License tab.
 4. **Everything you had set is still set**: Controls, raster size, Open files in, export folder, autoplay, playhead style,
-   scope scale and intensity, guide and safe-zone colours, DeckLink output options.
+   scope scale and intensity, guide and safe-zone colors, DeckLink output options.
 5. **Highlight color** (General): pick a blue. Without closing Settings, check that each of these turns blue:
    the playhead (Line style), Loop when on, the pin when pinned, Scopes when open, Captions when on, the file-changed
    reload button, the Color control and the chain readout's override words with an override set, the hold-to-compare
@@ -267,8 +267,8 @@ stream sheet; see decision 6). **The olive text rule, re-checked:** the light te
 by the chain readout, which is now always dark. So it draws the highlight itself, and olive is drawn nowhere today. The
 rule stays for any highlight text on a surface that is really light (`SettingsView.swift`'s note).
 
-**4. The customised-shortcut dot.** It is drawn in the highlight colour (`Color.appYellow`); it was the system accent
-colour, orange on this Mac, until 2026-10-25, which is what the 2026-10-24 notes describe. The legend now reads
+**4. The customised-shortcut dot.** It is drawn in the highlight color (`Color.appYellow`); it was the system accent
+color, orange on this Mac, until 2026-10-25, which is what the 2026-10-24 notes describe. The legend now reads
 "Customized (the dot, in the highlight color): differs from Manifold's default. The arrow resets it." The dot's tooltip
 and Accessibility label now read "Customized: differs from Manifold's default."
 
@@ -303,7 +303,7 @@ reached it, and no window had opened. The probe now logs the app's appearance at
 3. System Settings ▸ Appearance ▸ Light: the control bar, its pulldowns (display transform, Fields on an interlaced file),
    the chain readout and the guides panel stay dark, and their yellow is #FFE600; Settings, Keyboard Shortcuts and About
    turn light. Is the stream sheet right dark (decision 6)?
-4. Keyboard Shortcuts, one shortcut changed: the dot is the highlight colour, its tooltip and the legend read as above. In
+4. Keyboard Shortcuts, one shortcut changed: the dot is the highlight color, its tooltip and the legend read as above. In
    light, a yellow dot on white is faint (about 1.3:1): say if it should use the darker text variant there.
    **Decided 2026-10-28 (Robbie): yes.** The dot is `Color.appYellowText` (BUGS.md, *Small fixes*).
 

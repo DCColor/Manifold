@@ -2,7 +2,7 @@
 
 **Audited 2026-10-09 (read-only; no app code changed). Decisions: Robbie, 2026-10-09.**
 
-*Measured fact, inference and prediction are labelled separately. Line references were checked on
+*Measured fact, inference and prediction are labeled separately. Line references were checked on
 2026-10-09 against `b1602a9`; they rot, so re-read the source before acting on one.*
 
 Interlaced (1080i59.94 US, 1080i50 Europe) is a standard broadcast deliverable, and checking an
@@ -25,7 +25,7 @@ with opposite needs:
   premise ("the decode path is progressive"): the decode path is scan-agnostic.
 - **The pipeline already keeps fields apart in luma,** all the way to the wire. The SDK schedules
   interlaced modes per woven frame, so the scheduler, audio and the A/V anchor need no change.
-- **The real fidelity gap is colour.** Every decode is forced to 10-bit 4:2:0 (`x420`). On interlaced
+- **The real fidelity gap is color.** Every decode is forced to 10-bit 4:2:0 (`x420`). On interlaced
   4:2:2 masters that blends field 1's chroma into field 2's, in the frame the scopes and SDI read.
 
 ---
@@ -46,7 +46,7 @@ display copy — reads the same offscreen ring (`MetalVideoRenderer.swift:158-16
 holds the woven frame at source raster. The luma path into it is 1:1, and the clean-aperture crop is on
 an even grid, so line parity survives (`PassthroughShader.metal:62-76`).
 
-**The colour gap.** The decode contract is `x420` throughout (`FrameEngine.swift:435`,
+**The color gap.** The decode contract is `x420` throughout (`FrameEngine.swift:435`,
 `FileFrameSource.swift:40`), and `passthroughFragment` upsamples chroma bilinearly as if progressive
 (`PassthroughShader.metal:122-125`). Progressive 4:2:2 loses vertical chroma detail — already recorded
 (BUGS.md, *feed the scrub gesture from `AVPlayerItemVideoOutput`*, "TWO LOSSES ARE REAL"). On interlaced
@@ -86,7 +86,7 @@ material it also mixes the two fields' chroma. The renderer already accepts `x42
 - **True bob (field rate), after 1.0:** two presents per source frame; `performDisplayTick`
   (`MetalVideoRenderer.swift:2125`) renders each frame once, so it needs new scheduling. The ring's other
   entry holds the previous frame for a motion-adaptive variant.
-- **The control:** modelled on OS/Bypass — per window, not saved (`WindowChrome.swift:173`), one mutator
+- **The control:** modeled on OS/Bypass — per window, not saved (`WindowChrome.swift:173`), one mutator
   (`WindowDeck.swift:716-730`), a pulldown beside `DisplayTransformControl`, a Color-menu entry, a
   window-title suffix when not Weave. No shortcut until the shortcut registry.
 
@@ -126,16 +126,16 @@ Source: `testsrc2` at 60000/1001 (or 50) with a moving `drawtext` counter of `%{
   maps the `fiel` atom (09 for TFF, 0e for BFF). The decoder flag and the picture are right. Read field
   order from the bitstream and check it against the picture.
 - DNxHR has no interlaced profile: interlaced DNx is classic DNxHD.
-- Field-rate-labelled H.264 timing already exists as SRT fixtures (`i5994_field`, §6.10 Stage 4).
+- Field-rate-labeled H.264 timing already exists as SRT fixtures (`i5994_field`, §6.10 Stage 4).
 - **No free tool makes PAFF.** OBS cannot send real interlaced: its canvas is progressive, so x264's
   interlaced option yields two fields from the same instant.
 - Still to make: a static "field 1 solid red, field 2 solid blue" fixture for P6.
 
 ## 7. Decisions (Robbie, 2026-10-09)
 
-1. **Field-correct colour is in 1.0.** The 4:2:2 file half merges with HEVC Stage 3b into one
+1. **Field-correct color is in 1.0.** The 4:2:2 file half merges with HEVC Stage 3b into one
    **"4:2:2 end to end"** stage in the HEVC 3b slot (`COLOR_MANAGEMENT_FINDINGS.md` §6.10), so the renderer
-   and scope work is done and measured once. Per-field 4:2:0 colour stays here, as I3.
+   and scope work is done and measured once. Per-field 4:2:0 color stays here, as I3.
 2. **BFF HD files: sent untouched, with a warning.** The judder on the monitor is the defect QC should see.
 3. **An interlaced 50 / 59.94 / 60 frame rate is halved** to 25 / 29.97 / 30, logged.
 4. **On-screen deinterlace for 1.0 is I4 only** (Weave, Field 1 / 2, frame-rate deinterlace). True bob
@@ -156,12 +156,12 @@ Named I1–I6 so they cannot be confused with the HEVC stages in §6.10.
 | **HEVC 3b — 4:2:2 end to end** (§6.10) | HEVC Main 4:2:2 10 over SRT, **and** 4:2:2 file sources decoded to `x422` (AVFoundation via VT; libav via sws to P210; the DNx VT decoder), scrub and playback changed together so they stay byte-identical. Renderer, scopes, DeckLink measured once. | M | Yes |
 | **I1 — detect (files)** | `scan` (progressive / TFF / BFF / unknown) in `VideoMetadata`. libav: `field_order`, confirmed by the first frame's flags; the bitstream wins, disagreements logged. AVFoundation: FieldCount / FieldDetail. Inspector Scan row. | S, ~1 day | Yes |
 | **I2 — SDI 1080i (files)** | 1080i rows in `standardRates` and `BMDModeForFamilyRate`; the halving rule; the label from field dominance; three 1080i modes in the picker; the BFF warning through `sourceAdvisory`; unit tests for `resolveOutputMode`. | S–M, 1–2 days | Yes |
-| **I3 — per-field 4:2:0 colour** | `passthroughFragment` reconstructs 4:2:0 chroma from the same field when the source is interlaced. | S | Yes |
+| **I3 — per-field 4:2:0 color** | `passthroughFragment` reconstructs 4:2:0 chroma from the same field when the source is interlaced. | S | Yes |
 | **I4 — display options** | The control, readout rows, Weave, Field 1 / Field 2, deinterlace at frame rate. | M, 2–3 days | Yes |
 | **I5 — true bob** | Field-rate presents; optionally motion-adaptive. | M–L, 3–5 days | After 1.0 |
 | **I6 — streams** | H.264 `pic_struct` and slice field flags, PAFF field pairing, HEVC `general_interlaced_source_flag`, NDI `allow_video_fields` + `frame_format_type`; scan into `LiveVideoFormat`. Needs a PAFF fixture. | L | After 1.0 |
 
-Order in the release scope: the colour work (which now includes HEVC 3b — 4:2:2 end to end), then
+Order in the release scope: the color work (which now includes HEVC 3b — 4:2:2 end to end), then
 I1 → I2 → I3 → I4, then the shortcut registry.
 
 ## 9. Predictions (pass / fail bands)
@@ -246,7 +246,7 @@ disagreeing ProRes files made from the TFF one by rewriting only its `fiel` (to 
 | Q11 | Every fixture: the reader matches `showinfo`'s decoder flags (`i:T` / `i:B` / `i:P`) on the first frame, and `ffmpeg -i` / `mediainfo` on the container (reading `fiel` 09 as TFF despite "(swapped)") | all | any difference not explained by §6's trap |
 | E | Control set exports (⌃⌥E through the Export frame button): `.rgba16f`, `.v210`, `.v210.json` byte-identical to HEAD; PNG pixels and ICC equal. The window is not measured (no screenshots this session); no file in the display, export or SDI path changes, which `git diff --stat` shows | 20 / 20 | any byte |
 | L | Log lines: every existing tag's lines identical to HEAD's on the control set; the only addition is one `[SCAN]` line per file, plus its probe time ≤ 20 ms | as stated | any other change |
-| G | `swift test`: all pass, HEAD's count plus the new tests. Profile build with HEAD's warning set (sorted, paths normalised) | as stated | any failure or new warning |
+| G | `swift test`: all pass, HEAD's count plus the new tests. Profile build with HEAD's warning set (sorted, paths normalized) | as stated | any failure or new warning |
 | D | `com.graviton.manifold` defaults dictionary-equal to the snapshot after the runs (restored first if a run wrote window state), `streamBookmarks` hash unchanged | equal | any difference |
 
 ### 10.6 Results (built and run unattended 2026-10-23, committed `c9f0c97`)
@@ -311,7 +311,7 @@ H.264 High 4:2:2 Intra) does not open: `libav open failed … noDecoder`, the kn
 7. **A frame of the previous file is presented after the source is cleared at quit** (pre-existing; HEAD shows it
    too): `[EDR] colour state installed … AFTER a frame was already on screen`, then a `[MATRIX]` line describing that
    frame against the cleared state (`⚠️ DISAGREE` when the last file was not 709). Seen in 2 of 5 runs, at quit
-   only. The late-colour-state diagnostic is already described in BUGS.md (*two producers, one destination*); this
+   only. The late-color-state diagnostic is already described in BUGS.md (*two producers, one destination*); this
    quit-time case is recorded in the I1 entry there.
 8. **Two misses of mine, fixed before the final build:** I1's MXF header read first copied the short span (finding 1),
    then omitted the fill, so build 1 and 2 read no container on FFmpeg MXF (the real ones were fine); and the
@@ -321,7 +321,7 @@ H.264 High 4:2:2 Intra) does not open: `libav open failed … noDecoder`, the kn
 **What changed.** `Packages/ManifoldCore/Sources/FileScan/` (new leaf target: `SourceScan.swift`, the model and
 rule; `ScanReaders.swift`, `fiel`, MXF, ProRes, DNx, H.264, HEVC); `SPSColor/SPSScan.swift` (H.264 SPS-to-VUI-HRD,
 PPS, slice header and picture-timing SEI readers; the HEVC SEI reader); `H264SPSColor.swift` (the walk records the
-fields a slice header needs; colour results unchanged); `HEVCSPSColor.swift` (the PTL source flags; `scan(nal:)`);
+fields a slice header needs; color results unchanged); `HEVCSPSColor.swift` (the PTL source flags; `scan(nal:)`);
 `ManifoldCore/FileScanProbe.swift` (the CoreMedia / MXF / libav glue); `VideoMetadata.scan`, filled by
 `MediaInspector.metadata` and `FrameEngine.applyLibavMetadata`; the Inspector's Scan row; `SCAN` in the
 diagnostics tag list; `Package.swift`; `Tests/FileScanTests/` (15 tests). Scripts: `scripts/interlaced/generate.sh`,
@@ -350,7 +350,7 @@ timestamped). Results follow. Nothing above this section was changed by I2.
 
 ### 11.2 What changed
 
-- **`SDIOutputMode.swift`:** `SDIModeFamily.i1080` (offered at the frame rates 25 / 29.97 / 30, labelled by the field rate
+- **`SDIOutputMode.swift`:** `SDIModeFamily.i1080` (offered at the frame rates 25 / 29.97 / 30, labeled by the field rate
   through `SDIStandardRate.fieldToken`); `SDIOutputMode.interlacedTable`, kept out of `table` so D1–D9 are unchanged;
   `select(…, interlaced:)` and `interlacedMode(height:frameRate:)`; `SDIPlacement.fit(…, interlaced:)` and `fieldsKept`
   (rows 1:1, even row, width resampled only); `SDIResampleTaps.identity`.
@@ -391,11 +391,11 @@ screenshots; every quit by a Quit event to the bundle path. Runs: `build/interla
 | T1 | TFF 1080i59.94 marker playing: SDI 450 fields, HDMI 452 — fields in temporal order, **0 swapped, 0 repeated, 0 skipped**. DNxHD MXF (452 / 456) and the 1440×1080i file (450 / 452) the same. H.264 MBAFF: SDI 454 fields clean; HDMI 448 fields, 0 swapped, **5 whole frames repeated and 5 skipped**, all in the first 0.8 s after Play | **PASS** on field order; one run's start-up repeats (below) |
 | T2 | BFF marker: every frame arrives untouched, **top N+1, bottom N**, 0 frames broken (SDI 454, HDMI 450 fields); advisory up. SDI run: 2 whole frames repeated and 2 skipped | **PASS** (judder as decided); the repeats as T1 |
 | T3 | 1080i50 marker (SDI 376, HDMI 374 fields) and 1080i60 (450 / 452): 0 swapped, 0 repeated, 0 skipped | **PASS** |
-| S1 | 1440×1080i (pasp 4:3): `desqueezed to 1920×1080, fields kept`, scaler `taps V 1 · H 7 · C 11`; markers in order (T1). Its first frame is byte-identical to HEAD's 1080p29.97 one (HEAD's Lanczos-3 at ratio 1 read the neighbouring rows with ~1e-17 weights, which change no code) | **PASS** |
+| S1 | 1440×1080i (pasp 4:3): `desqueezed to 1920×1080, fields kept`, scaler `taps V 1 · H 7 · C 11`; markers in order (T1). Its first frame is byte-identical to HEAD's 1080p29.97 one (HEAD's Lanczos-3 at ratio 1 read the neighboring rows with ~1e-17 weights, which change no code) | **PASS** |
 | S2 | HEVC field sequence (1920×540 at 59.94): 1080p59.94 (as HEAD), `source 1920×540 1:1, letterboxed, fields kept`, advisory; bytes as HEAD's | **PASS** |
 | C1 | Frame-0 signal on all 16 files identical to HEAD's (`Rec.709 · EOTF 0 · HDR flag clear`); no signal line changed | **PASS** |
 | E | 20-file control set (I1's), Export Frame for Support on HEAD and tree: `.rgba16f`, `.v210`, `.v210.json` **60 / 60 byte-identical**; PNG pixels and ICC equal 20 / 20 | **PASS** |
-| G | `swift test` **623 / 623** (HEAD 612, plus 11). Profile warnings: the same 11 as HEAD's clean build (paths and lines normalised) | **PASS** |
+| G | `swift test` **623 / 623** (HEAD 612, plus 11). Profile warnings: the same 11 as HEAD's clean build (paths and lines normalized) | **PASS** |
 | D | After the runs: 54 keys added, all `NSWindow Frame …`; each read, then deleted, stopping at the first failure. Final domain dictionary-equal to the snapshot; `streamBookmarks` hash unchanged; license keys never in a snapshot (presence only, untouched) | **PASS** |
 
 **Findings.**
@@ -422,7 +422,7 @@ screenshots; every quit by a Quit event to the bundle path. Runs: `build/interla
 
 ---
 
-## 12. I3 — per-field 4:2:0 colour (files): scope, predictions, results
+## 12. I3 — per-field 4:2:0 color (files): scope, predictions, results
 
 **Written 2026-10-26 15:36 EDT, before any code change or build, against `d8fc945`** (plus the uncommitted Stage 0 sleep
 assertion, which touches no pixel path). Predictions with their timestamp and hash: `build/interlaced-i3/predictions.md`,
@@ -441,10 +441,10 @@ assertion, which touches no pixel path). Predictions with their timestamp and ha
 - **The filter** (`InterlacedChroma.taps`, FileScan; restated in `PassthroughShader.metal`, `sampleChromaOwnField`). 4:2:0
   chroma row c belongs to field c mod 2 (top field = even rows, whatever the temporal order) and sits at frame line
   2c + 0.5. That is MPEG-2's interlaced siting, and it is where the progressive sample already puts it, so only the
-  neighbours change. Line y of field f interpolates the two nearest chroma rows of its own field: t = (y − 2f − 0.5) / 4,
+  neighbors change. Line y of field f interpolates the two nearest chroma rows of its own field: t = (y − 2f − 0.5) / 4,
   rows 2⌊t⌋+f and 2⌊t⌋+2+f, weight frac(t). The taps are 5/8·3/8 and 1/8·7/8 on the top field, 7/8·1/8 and 3/8·5/8 on
   the bottom, clamped within the field at the edges. Horizontally each row is sampled as before (8-bit-flagged buffers
-  through the same quantised-texel filter).
+  through the same quantized-texel filter).
 - **The rule** (`InterlacedChroma.perField`): woven interlaced only (`isInterlaced && !picturesAreFields`). The renderer
   applies it per frame to **x420 buffers only** (`ColorParams.fieldChroma`); x422 and x444 have a chroma row per line.
 - **Plumbing:** `FrameEngine.onSourceScan` is published on the geometry's edges (AVFoundation: same format description,
@@ -461,7 +461,7 @@ assertion, which touches no pixel path). Predictions with their timestamp and ha
 **The sharp fixture** (`build/interlaced-fixtures/i3/`). It is written directly as Y'CbCr, with the raw input tagged
 BT.709 limited so FFmpeg converts nothing. (Untagged, FFmpeg read the input as 601 and rematrixed it on the way to the
 encoder; the first encode was thrown away for that.) Luma is constant (128 / 512). Field 1 and field 2 always carry
-opposite colours, A (Cb 352, Cr 672) and B (672, 352), in three regions: uniform (x < 960, y < 540), 64-line bands
+opposite colors, A (Cb 352, Cr 672) and B (672, 352), in three regions: uniform (x < 960, y < 540), 64-line bands
 (x < 960, y ≥ 540) and 64-pixel bars (x ≥ 960). It is made as H.264 MBAFF TFF and BFF, MPEG-2 TFF, ProRes 422 HQ TFF,
 ProRes 4444 TFF and DNxHD 185x MXF TFF. FFmpeg's decode of each equals the written picture (H.264 exactly; the others
 within 1 code).
@@ -570,13 +570,13 @@ carry the same filter** (route `vt`); they are not changed (BUGS.md, *8-bit H.26
 - `FileChromaResolver.carrier(for:eightBitSource:)`: 8-bit 4:2:0 by the SPS → `420v`
   (`ChromaSubsampling.eightBitCarrier420`); every other file keeps its 10-bit carrier. One answer for scrub and playback.
 - The renderer samples `420v` as r8 / rg8 and always through the 8-bit path of `3c911fb`: `exactTimes4` of n/255 is
-  floor(n·(1 + 1/256) + 1/1024) = n, so 4n exactly, for every n ≤ 255. The I3 per-field sample reads quantised texels
+  floor(n·(1 + 1/256) + 1/1024) = n, so 4n exactly, for every n ≤ 255. The I3 per-field sample reads quantized texels
   the same way. No shader arithmetic changed.
 - `ChromaSubsampling(sampledFormat:)` / `sampledBitDepth`: the renderer (I3's `fieldChroma`, the v210 mode, the 4:2:2
   shift), the chain readout (`4:2:0 8-bit (420v) — native`) and `[CHROMA-FILE]` name `420v`. `init?(pixelFormat:)`
   is unchanged, so the live promotes decide as before.
 - `FrameEngine.chromaFallback`: a decoder that refuses `420v` falls back to x420 for both decoders, with a banner that
-  says vertical colour detail is softer. Not seen in any run.
+  says vertical color detail is softer. Not seen in any run.
 - Tests: `testEightBitFourTwoZeroDecodesToTheEightBitCarrier`, `testTheEightBitCarrierIsSampledAsFourTwoZero`.
 
 ### 13.3 Results
@@ -669,7 +669,7 @@ outside the app.
 | W1 | **Weave, the default**, every interlaced fixture: `.rgba16f`, `.v210`, `.v210.json` byte-identical to HEAD; PNG pixels and ICC equal; the display read-back equals the `.rgba16f` (the display copy samples the offscreen itself); no field pass runs (no `[FIELDS]` line at load) | every file, every byte | any byte |
 | F1 | **Field 1 / Field 2**: the display read-back equals the per-field reference, byte for byte, every offered fixture | 100 % of bytes | any byte |
 | F2 | **Which field, by the markers** (TFF, BFF, 50, 60, DNxHD, H.264, 1440): in Field 1 every row of the band reads picture N with a valid check pattern, in Field 2 N + 1; on the BFF file Field 1 comes from the odd (bottom) rows. Deinterlace reads N on every row | every row, every file | any row |
-| F3 | **Deinterlace**: the kept field's rows byte-identical to the woven frame; the filled rows within 1 half-float ULP of the float32 mean of their two neighbours | max ≤ 1 ULP; ≥ 99.99 % exact | otherwise |
+| F3 | **Deinterlace**: the kept field's rows byte-identical to the woven frame; the filled rows within 1 half-float ULP of the float32 mean of their two neighbors | max ≤ 1 ULP; ≥ 99.99 % exact | otherwise |
 | F4 | **Labels**, per view, read by Accessibility and the log: badge, title suffix, Color menu check, chain `[CHAIN] Fields:` line, Inspector Window View row; Weave shows no badge and no suffix | exact words | any miss |
 | R1 | **Chain Source row** begins "1080i59.94 TFF" / "1080i59.94 BFF" / "1080i50 TFF" / "1080i60 TFF"; the 1440 file reads "1080i59.94 TFF"; the halved file "1080i59.94 TFF"; the HEVC field sequence "field sequence, TFF". Inspector Scan rows as I1/I2 | exact | any miss |
 | S1 | **Output untouched by the view**: in Field 1, Field 2 and Deinterlace, every fixture's `.rgba16f`, `.v210`, `.v210.json` and PNG byte-identical to its own Weave export and to HEAD's | every file, every view | any byte |
@@ -681,7 +681,7 @@ outside the app.
 | T | **Playback** (window, no output), marker TFF in each view, 10 s: Manifold's `[RENDER-PERF]` late and dropped counts 0, the same as Weave | 0 | any |
 | I | **Cost**: paused and idle for 30 s in Field 1, the display link stops as in Weave; CPU within 0.5 points of Weave. Playing, the GPU time per frame rises by ≤ 0.05 ms (one 1080 compute pass); scope publishes per second equal to Weave's (±1). Weave: no change from HEAD | as stated | otherwise |
 | L | **Logs**: on the progressive set every line identical to HEAD's, apart from launch and quit timing as in §10.6 L; on interlaced files the only additions are `[FIELDS]` lines, `[CHAIN] Fields` lines and the "1080i…" prefix on `[CHAIN] Source` | as stated | any other change |
-| G | `swift test`: all pass, 633 plus the new tests. Profile warnings: the same 11 as HEAD (clean builds, paths and lines normalised) | as stated | any failure or new warning |
+| G | `swift test`: all pass, 633 plus the new tests. Profile warnings: the same 11 as HEAD (clean builds, paths and lines normalized) | as stated | any failure or new warning |
 | D | Defaults: the domain dictionary-equal to the snapshot after the runs (window-frame keys read, then deleted, stopping at the first failure); `streamBookmarks` hash unchanged; license keys stripped from the snapshot (presence only), never written | equal | any difference |
 
 ### 14.4 Results
@@ -707,8 +707,8 @@ no screenshots. Analysis: `build/interlaced-i4/analyze.py` (`an-interlaced.txt`,
 | C2 | HEVC field sequence: not offered (items disabled, no control, badge or suffix, display = woven); exports = HEAD; chain "field sequence, TFF" and Fields "each picture is one field — shown as stored (no field views)" | **PASS** |
 | T | Window playback, marker TFF, 10 s per view, one launch per view: 30–31 frames presented every second in all four (as Weave and HEAD), tick max ≤ 9.36 ms while playing. `[RENDER-PERF]` has no late / dropped counter on the window path, so the prediction's metric does not exist; judged on frames presented, and on the card's late = 0 dropped = 0 (S2, S3) | **PASS** (metric restated) |
 | I | Paused: the display link stops ~62 ticks after a view change, as after a Weave redraw; CPU 0.03 / 0.04 / 0.13 / 0.04 % (Weave / Field 1 / Field 2 / Deinterlace; HEAD Weave 0.05 %). Playing: GPU 0.087 / 0.116 / 0.113 / 0.114 ms a frame (HEAD Weave 0.085): **+0.03 ms**; scope publishes 30 / 30 / 30 a second in every view (vectorscope 29 once in Deinterlace) | **PASS** |
-| L | Logs, normalised for timing, window numbers and pids: no line other than `[FIELDS]`, `[CHAIN] Fields` and the Source prefix differs from HEAD's. The `CVDisplayLinkStart → -6660` recovery appears in both builds' runs (BUGS.md, known) | **PASS** |
-| G | `swift test` **641 / 641** (633 + 8). Clean Profile builds: **12** warnings on HEAD and on the tree after normalising, identical sets (the prediction's "11" was taken from the I3 record; which line is new since then was not traced) | **PASS** (count restated) |
+| L | Logs, normalized for timing, window numbers and pids: no line other than `[FIELDS]`, `[CHAIN] Fields` and the Source prefix differs from HEAD's. The `CVDisplayLinkStart → -6660` recovery appears in both builds' runs (BUGS.md, known) | **PASS** |
+| G | `swift test` **641 / 641** (633 + 8). Clean Profile builds: **12** warnings on HEAD and on the tree after normalizing, identical sets (the prediction's "11" was taken from the I3 record; which line is new since then was not traced) | **PASS** (count restated) |
 | D | Defaults: 46 `NSWindow Frame` keys added by the runs, each read then deleted (`set -e`); the domain is then dictionary-equal to the snapshot; `streamBookmarks` 18c6da5dbe73c5e4 unchanged; license keys present before and after (3, values never read out), never written; `showTray` false throughout (launch argument only) | **PASS** |
 
 ### 14.5 Findings
@@ -720,7 +720,7 @@ no screenshots. Analysis: `build/interlaced-i4/analyze.py` (`an-interlaced.txt`,
 2. **The GPU rounds toward zero** storing float to half (F3). The deinterlace is exact against that rounding; nothing to fix.
 3. **A view change re-publishes the scopes once** (P7), with identical images.
 4. **The renderer logged Weave at every load** (W1) and **the chain said "0i TFF" for a moment** (R1); both fixed and re-run.
-5. **SwiftUI's submenu AXEnabled** stays true while its items are disabled; the items are what grey out. The checklist asks
+5. **SwiftUI's submenu AXEnabled** stays true while its items are disabled; the items are what gray out. The checklist asks
    Robbie to confirm it reads as disabled.
 6. **`predictions.md` says "Written … 14:25"**; its hash and `predictions.timestamp` (14:19:26) were taken before any change,
    and this document's header was corrected to 14:19. The copy was left as hashed.
@@ -734,7 +734,7 @@ Unattended runs read the view's texture, not the screen. These checks need eyes.
 **LG**, and use the ASUS only for pixel values. Fixtures: `build/interlaced-fixtures/i2/` (markers) and `i3/` (sharp).
 
 1. **Open `mark-prores-1080i5994-tff.mov`.** The control bar shows a second pulldown, **Weave**, beside the display-transform
-   one. Open a progressive file: the pulldown is gone, and Color ▸ Fields' items are greyed. (Their submenu is not greyed;
+   one. Open a progressive file: the pulldown is gone, and Color ▸ Fields' items are grayed. (Their submenu is not grayed;
    finding 5. Is that acceptable?)
 2. **Field 1, then Field 2** (from the pulldown, or Color ▸ Fields). The yellow badge reads "FIELD 1 · DISPLAY ONLY". At 100 %
    the counter's edges show stair-steps two lines tall (line repeat), with no comb. Field 2 shows the next picture number

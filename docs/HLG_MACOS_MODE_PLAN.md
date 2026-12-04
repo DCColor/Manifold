@@ -12,7 +12,7 @@ SDR-mode display is far too bright* (2026-10-29), and `BUGS.md`, *OPEN 2026-10-2
 
 ---
 
-## 1. Where the layer's colour state is set or changed
+## 1. Where the layer's color state is set or changed
 
 ### 1.1 The three properties
 
@@ -105,7 +105,7 @@ The `[EDR]` log (`logLayerState`, `MetalVideoRenderer.swift:2007-2026`) and the 
   no grounds for expecting it to apply. **Plan as if `.never` blocks it, and measure (§3.6, T1).**
 - **Prior evidence does not decide it.** `.never` was measured as ignored on a CGImage-contents `CALayer` (`BUGS.md`, DECISION
   2026-08-28: *"`.never` is not honoured for a CALayer with assigned CGImage `contents`"*). That was a different layer type and
-  content path. Whether a `CAMetalLayer` honours it is unmeasured (`MetalVideoRenderer.swift:1170-1174` says so).
+  content path. Whether a `CAMetalLayer` honors it is unmeasured (`MetalVideoRenderer.swift:1170-1174` says so).
 - **What macOS mode needs:** `toneMapMode` must not be `.never` while `HLGMetadata` is set. There are two candidates.
   `.ifSupported` is the only value whose header text names HLG and `CAMetalLayer` (`CALayer.h:52-54`), so it is the explicit
   request. `.automatic` is the default and leaves the decision to the OS (`:44`). **Recommendation: `.ifSupported`.** Measure
@@ -135,7 +135,7 @@ The two new properties follow **mode × picture transfer code**:
 | Reference | any | `nil` | `.never` | unchanged |
 | Bypass | any | `nil` | `.never` | unchanged |
 
-The **picture** transfer code drives it, not the source code. It describes the picture handed to the layer (CLAUDE.md, colour
+The **picture** transfer code drives it, not the source code. It describes the picture handed to the layer (CLAUDE.md, color
 codes rule). So an HLG source under a LUT stated as Rec.709 gets no HLG metadata, and a LUT stated as HLG does.
 
 ### 3.2 Exact changes
@@ -154,7 +154,7 @@ codes rule). So an HLG source under a LUT stated as Rec.709 gets no HLG metadata
    `nextDrawable()` (`:3708`, `:4003`), which `CAMetalLayer.h:132` requires (*"Must be set before calling nextDrawable"*). Read
    both back and log them, as `docs/color-fixtures/edr_bypass_probe.swift:214-220` does for colorspace and EDR. A silent
    rejection must show in the log.
-4. **Construction** (`:1178`): keep `metalLayer.toneMapMode = .never` as the initial state, because no colour state exists yet.
+4. **Construction** (`:1178`): keep `metalLayer.toneMapMode = .never` as the initial state, because no color state exists yet.
    Rewrite the comment block (`:1146-1177`). It now says "This does not vary" and "NOT in the per-source colour block". Under
    Option B it varies by mode and is written by the install block as well. State the new rule and point here.
 5. **`.os` guarantee comment** (`:1895-1902`, "`.os` MUST STAY BYTE-IDENTICAL…"): narrow it to "byte-identical for every
@@ -226,7 +226,7 @@ DeckLink, export.
 
 ### 3.6 Verification plan (for the build session; tell Robbie before any launch; guard before and after)
 
-Fixture: a generated HLG grey ramp (0–100 % in 5 % steps, plus 75 % = code 721), Rec.2020 · HLG · 2020 NCL, written to the
+Fixture: a generated HLG gray ramp (0–100 % in 5 % steps, plus 75 % = code 721), Rec.2020 · HLG · 2020 NCL, written to the
 scratchpad with ffmpeg. Also `/Volumes/DCCOLOR/IMG_5070_noDV.mov`, read-only in place. **Pixel values on the ASUS only**,
 window-only capture by window ID. **By-eye and HDR checks on the LG only.** A temporary DEBUG-only env switch
 (`MANIFOLD_HLG_TONEMAP=never|automatic|ifSupported|off`, removed before commit) runs T1–T4 from one build.
@@ -253,7 +253,7 @@ launch per condition, quit by PID, guard clean before and after each. Fixture: a
 tagged 9-18-9 limited, 21 bars at Y′ 64 + 43.8·n (`64, 107, … 721, … 940`; 75 % = code 721), with `colr` checked through
 AVFoundation. As macOS Shows It. The window was on the **ASUS PA147** (SDR, current = potential = 1.0; `[CHAIN] Headroom: display
 is in SDR mode on "ASUS PA147"`), at 1011 × 520. Window-only capture by window ID; the PNGs carry the ASUS profile. G channel at
-each bar centre, middle row. The captures were deleted after this table was written; the logs are kept in the session scratchpad.
+each bar center, middle row. The captures were deleted after this table was written; the logs are kept in the session scratchpad.
 
 | HLG % | 0 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 | 65 | 70 | **75** | 80 | 85 | 90 | 95 | 100 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -325,7 +325,7 @@ HDR on. Log (`t5.log`, scratchpad): `layer read-back: EDRMetadata HLG · toneMap
 potential 8.97**, constant for the whole session.
 
 - **As macOS Shows It vs QuickTime Player, same frame, side by side: identical by eye** (Robbie). This is a by-eye sanity check
-  on the LG, not a reference judgement.
+  on the LG, not a reference judgment.
   Robbie's qualifier: *if Manifold was brighter, it was hard to tell given the content.* That fits the ASUS numbers at headroom
   1.0, where Manifold's adjusted HLG 75 % is 187 against AVFoundation `.forceSDR`'s 154 (§3.6a, finding 5). A small mid-tone
   difference is plausible and not resolved by eye on this clip.
@@ -392,7 +392,7 @@ AVFoundation's result is the same with and without the HDR10 metadata (the ProRe
    headroom > 1 is UNTESTED.
 3. **Not run:** headroom > 1 (LG, HDR on) for any PQ condition. Other `opticalOutputScale` values. `.automatic` for PQ.
 
-**Decision (Robbie, 2026-10-30): `.ifSupported` is NOT adopted for PQ.** Today's PQ behaviour is kept for now. The
+**Decision (Robbie, 2026-10-30): `.ifSupported` is NOT adopted for PQ.** Today's PQ behavior is kept for now. The
 `MANIFOLD_PQ_TONEMAP` switch is removed. **Priority raised:** a MacBook Air is always at headroom 1.0, so Air users see PQ in
 As macOS Shows It ~2× too bright and clipping against QuickTime (`BUGS.md`, the PQ entry).
 
@@ -404,7 +404,7 @@ macOS 26.5 SDK): **macOS 15.0, equal to the deployment target** (`project.yml`, 
 **Method.** No app was launched. The input is the frame at 1 s of `pq_ramp_14_hdr10.mov` (§3.8 fixture, MaxCLL 1000, mastering peak
 1000), fed in two ways: an `AVAssetImageGenerator` `.matchSource` CGImage (`ITUR_2100_PQ`), and a decoded 10-bit pixel buffer with
 the file's attachments. The filter ran with `targetHeadroom` 1.0. Output rendered by a `CIContext` (RGBAh working format) into the
-ASUS profile, 8-bit, G at each bar centre. The two input paths agree within ±1 in every row.
+ASUS profile, 8-bit, G at each bar center. The two input paths agree within ±1 in every row.
 
 | PQ nits | 0 | 1 | 10 | 50 | **100** | 150 | **203** | 300 | 400 | 600 | **1000** | 2000+ |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -434,7 +434,7 @@ ASUS profile, 8-bit, G at each bar centre. The two input paths agree within ±1 
 **Scope.** Measure only. No app was launched, and no app code was changed. Bench code and fixtures are in this session's scratchpad
 (`/private/tmp/claude-501/-Users-robbiecarman-Nextcloud-Vibe-Code-Output-Manifold-Manifold/7300a3ea-f2c5-480d-8352-2d5ac099fe3b/scratchpad/`,
 `bench/` and `fix/`): `ciprobe.swift` (synthetic patches: Q1, Q2, Q3, LUT bake), `filecurve.swift` and `hevcvar.swift` (metadata
-variants as real files), `colourfile.swift` (colour patches through AVFoundation), and `perf.swift` (Q4). Mac Studio M4 Max, macOS
+variants as real files), `colourfile.swift` (color patches through AVFoundation), and `perf.swift` (Q4). Mac Studio M4 Max, macOS
 26.7.1, 26.5 SDK. Unless stated, the output is read as float, **linear Rec.2020, non-extended (an SDR destination)**, G channel, with
 1.0 = SDR white. Error figures are max |Δ| in 8-bit γ2.2 codes. The ASUS 8-bit row reproduces §3.9's no-filter row (`0 15 63 136 186
 213 229 243 250 254 255 …`; 50 nits 136 against 137, the earlier ±1). "CI" is a plain `CIContext` render with no filter (§3.9 finding
@@ -444,12 +444,12 @@ variants as real files), `colourfile.swift` (colour patches through AVFoundation
 
 | input | `contentHeadroom` reported | 0 | 1 | 10 | 50 | **100** | 150 | **203** | 300 | 400 | 600 | **1000** | 2000+ |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| bitmap (float32), PQ colourspace | 4.9261 | 0 | .0049 | .0493 | .2463 | **.4894** | .6662 | **.7835** | .8990 | .9538 | .9917 | **1.0000** | 1.0000 |
+| bitmap (float32), PQ colorspace | 4.9261 | 0 | .0049 | .0493 | .2463 | **.4894** | .6662 | **.7835** | .8990 | .9538 | .9917 | **1.0000** | 1.0000 |
 | CVPixelBuffer, no mdcv / clli | 4.9261 | 0 | .0049 | .0493 | .2461 | .4905 | .6663 | .7830 | .8994 | .9534 | .9917 | 1.0000 | 1.0000 |
 | CVPixelBuffer, mdcv 4000 + MaxCLL 4000 | **19.7044** | *same as the row above, to 4 decimals* |||||||||||||
 | CVPixelBuffer, mdcv 10000 + MaxCLL 10000 | **49.2611** | *same* |||||||||||||
 
-- **Synthetic, all identical to 4 decimals** (the half-float inputs differ from float32 by ≤ 0.0011, which is quantisation): nine
+- **Synthetic, all identical to 4 decimals** (the half-float inputs differ from float32 by ≤ 0.0011, which is quantization): nine
   CVPixelBuffer attachment sets (none, 1000/1000, 4000/4000, 1000/4000, 4000/1000, mdcv only, MaxCLL only 1000 and 4000,
   10000/10000), an `MTLTexture` (rgba16F, `.colorSpace` PQ), `settingContentHeadroom` 0 / 1 / 2 / 4.93 / 10 / 19.7 / 49.3, and the
   `.contentHeadroom` creation option 2 and 19.7. **The SDR destination does not matter either**: ITUR_2020 SDR, sRGB and ITUR_709,
@@ -465,26 +465,26 @@ variants as real files), `colourfile.swift` (colour patches through AVFoundation
   The header defines that method as *"tone mapping based on ITU-R specifications for HDR-to-SDR … **assuming mastering peak of
   1000 nits**"* (`CGToneMapping.h:28`), and says headroom values are ignored for it (`CGColorConversionInfo.h:63`). So the curve
   is fixed by design. `kCGToneMappingDefault` and `referenceWhiteBased` drew nothing into these contexts (the fill showed through),
-  so they were not characterised.
+  so they were not characterized.
 - **Consequence:** everything from about 1000 nits up is SDR white. A 4000-nit grade loses 1000–4000 nits on an SDR display, in
-  AV exactly as in CI. That is the system's behaviour, not a Manifold defect.
+  AV exactly as in CI. That is the system's behavior, not a Manifold defect.
 
 **Answer 1: the same curve, whatever the metadata, through both CI and AVFoundation.**
 
 #### Q2. Per channel or luminance: AVFoundation scales by luminance, and Core Image does neither
 
-Colour patches were PQ Rec.2020, written as ProRes 4444 (`fix/pq_colour_patches.mov`: 14 neutrals, R / G / B / skin (1, .706, .490) /
-orange (1, .45, .05) / cyan (.05, .8, 1) at luminance 5–2000 nits, and 450 seeded random colours up to PQ 0.8 ≈ 1500 nits). Each
+Color patches were PQ Rec.2020, written as ProRes 4444 (`fix/pq_colour_patches.mov`: 14 neutrals, R / G / B / skin (1, .706, .490) /
+orange (1, .45, .05) / cyan (.05, .8, 1) at luminance 5–2000 nits, and 450 seeded random colors up to PQ 0.8 ≈ 1500 nits). Each
 was read back through AV and through CI from the decoded buffer. The three hypotheses use the measured neutral curve f, in nits on
 the 203 = 1.0 scale: **per channel** `f(R), f(G), f(B)`; **luminance** `in · f(Y)/Y`, with Y from BT.2020 weights; **max(RGB)**
 `in · f(max)/max`. All three are clipped at 1.0 in Rec.2020.
 
 | fit, median / p99 / max (codes) | per channel | **luminance** | max(RGB) |
 |---|---|---|---|
-| **AV `.forceSDR`**, 498 colour patches | 7.5 / 106 / 136 | **0.06 / 0.46 / 2.25** | 12.9 / 103 / 137 |
-| CI no filter, 498 colour patches | 48.7 / 154 / 158 | 48.2 / 154 / 159 | 49.8 / 155 / 160 |
+| **AV `.forceSDR`**, 498 color patches | 7.5 / 106 / 136 | **0.06 / 0.46 / 2.25** | 12.9 / 103 / 137 |
+| CI no filter, 498 color patches | 48.7 / 154 / 158 | 48.2 / 154 / 159 | 49.8 / 155 / 160 |
 | CI no filter, the 77 inside Rec.709 | 8.7 / 101 / 101 | 1.0 / 61 / 61 | 7.2 / 105 / 105 |
-| **AV against CI directly** | neutrals 0.04 / 0.33 / 0.33 · Q2 colours 61 / 154 / 154 · random 47 / 154 / 159 |||
+| **AV against CI directly** | neutrals 0.04 / 0.33 / 0.33 · Q2 colors 61 / 154 / 154 · random 47 / 154 / 159 |||
 
 | patch (nits R, G, B) | AV (linear 2020) | CI (linear 2020) |
 |---|---|---|
@@ -497,13 +497,13 @@ the 203 = 1.0 scale: **per channel** `f(R), f(G), f(B)`; **luminance** `in · f(
 
 1. **AV `.forceSDR` is a luminance tone map**: `out = min(in · f(Y)/Y, 1)` in Rec.2020 (BT.2020 weights), with f the neutral curve.
    It fits 498 patches within 2.25 codes (median 0.06), and hue and channel ratios are kept until a channel clips. Its output
-   colourspace is `QuickTime 'nclc' Video (9,1,9)`, so it stays in Rec.2020 primaries.
-2. **CI is not the same operation on colour.** It maps every colour into the **BT.709 gamut** (a Rec.2020 primary comes out as the 709
-   primary at every level). A Rec.2020 working colourspace (`.workingColorSpace` extended linear 2020) changes nothing. Inside 709 it
+   colorspace is `QuickTime 'nclc' Video (9,1,9)`, so it stays in Rec.2020 primaries.
+2. **CI is not the same operation on color.** It maps every color into the **BT.709 gamut** (a Rec.2020 primary comes out as the 709
+   primary at every level). A Rec.2020 working colorspace (`.workingColorSpace` extended linear 2020) changes nothing. Inside 709 it
    also desaturates toward white as the level rises (skin G/R 0.706 → 0.805 at Y 203 → 0.944 at 2000). Neither per-channel nor
    luminance scaling describes it. Clipping to 709 first and then a lattice does not describe it either (p99 15 codes outside 709).
    So it is a gamut map plus a chroma-dependent tone map.
-3. **§3.9 finding 3 holds for neutrals only.** On colour, CI per frame differs from QuickTime's path by a median of 47 and up to 159
+3. **§3.9 finding 3 holds for neutrals only.** On color, CI per frame differs from QuickTime's path by a median of 47 and up to 159
    codes.
 
 **Bake check** (5000 random PQ R′G′B′ in [0, 0.85]³, ≈ 0–4000 nits, against CI itself):
@@ -511,7 +511,7 @@ the 203 = 1.0 scale: **per channel** `f(R), f(G), f(B)`; **luminance** `in · f(
 | bake of the CI render | median | p99 | max |
 |---|---|---|---|
 | 1D, 1024 entries, neutrals | 0.00 | 0.01 | 0.01 |
-| 1D, 1024 entries, random colours | 50.9 | 154 | 162 |
+| 1D, 1024 entries, random colors | 50.9 | 154 | 162 |
 | 3D 33³, tetrahedral | 0.27 | 5.5 | 14.5 |
 | 3D 65³, trilinear / tetrahedral | 0.09 / 0.05 | 2.8 / 2.35 | 7.9 / 7.6 |
 
@@ -562,7 +562,7 @@ tone-maps (100 / 203 / 1000 nits → 0.4902 / 0.7827 / 1.0000). Budget at 60 fps
 - **Every path costs the same as a copy.** The work is memory-bound, about 1.6 % of a 60 fps frame. CI fuses the conversion into one
   pass.
 - **CI's extra costs are elsewhere.** CPU per `startTask` is 0.038 ms (p50), 0.082 ms (p99) and 0.38 ms (max). **A new
-  source/destination colourspace pair costs about 45 ms once**, the kernel compile (44.6 ms, measured in-process after warm-up). That
+  source/destination colorspace pair costs about 45 ms once**, the kernel compile (44.6 ms, measured in-process after warm-up). That
   is three 60 Hz frames, at the first PQ frame and again after a display or tag change. CI also needs its own pass and destination,
   where a shader step folds into the existing display pass. These are bench figures. Contention with Manifold's other GPU work was
   not measured.
@@ -576,15 +576,15 @@ For a PQ **picture** in As macOS Shows It at granted headroom 1.0: linearise, co
 `out = min(in · f(Y)/Y, 1)`, and write SDR. f is a 1D table of the neutral curve (1.0 = SDR white; 100 → 0.489, 203 → 0.784,
 1000 → 1.0).
 
-1. **It is the only option measured to match QuickTime's path on colour as well as neutrals** (≤ 2.25 codes over 498 patches). (a), CI
-   per frame, matches on neutrals but is up to 159 codes off on saturated colour (709 gamut mapping, desaturation). A 3D LUT baked
+1. **It is the only option measured to match QuickTime's path on color as well as neutrals** (≤ 2.25 codes over 498 patches). (a), CI
+   per frame, matches on neutrals but is up to 159 codes off on saturated color (709 gamut mapping, desaturation). A 3D LUT baked
    from CI would reproduce CI, and so inherit that error.
 2. **f is one fixed curve.** Metadata, MaxCLL and content headroom do not move it (Q1), so a single table serves every file and live
    source. It is ColorSync's `kCGToneMappingITURecommended`, which is available at the 15.0 floor. The table can be **sampled at
    launch** from that API (a one-off draw of a neutral strip), so it follows the OS, or pinned as a constant with a unit test.
    Robbie's call.
 3. **Cost does not decide it** (Q4). The shader avoids CI's ≈ 45 ms compile hitch and its second pass.
-4. **(c) for headroom > 1: keep today's behaviour until it is measured.** No offline evidence says what QuickTime does there (Q3).
+4. **(c) for headroom > 1: keep today's behavior until it is measured.** No offline evidence says what QuickTime does there (Q3).
 
 **Open before implementing (not measured here):**
 - **QuickTime on screen = `.forceSDR`** is still an assumption (§3.6a finding 5). An attended by-eye check on the ASUS, QuickTime
@@ -592,7 +592,7 @@ For a PQ **picture** in As macOS Shows It at granted headroom 1.0: linearise, co
   OK under the screenshot rule.
 - **PQ with non-2020 primaries** (e.g. P3-D65 PQ): which weights AV uses is untested.
 - **How the shader output reaches the layer:** an SDR-tagged layer, or PQ re-encoded at 100 nits = 1.0 under today's PQ tag (the
-  composite anchor measured in §3.6b). Untested on screen. Either way it keys on the picture transfer (CLAUDE.md, colour codes rule),
+  composite anchor measured in §3.6b). Untested on screen. Either way it keys on the picture transfer (CLAUDE.md, color codes rule),
   is display-stage only, and leaves scopes, SDI, HDMI and export alone (§6.5).
 - **Headroom > 1** (LG, HDR on): QuickTime against Manifold by eye, before any change there.
 
@@ -603,11 +603,11 @@ was already running with no documents. Only the two fixtures were opened, moved 
 and paused: the §3.6b ProRes ramp (`pq_ramp_14.mov`, no HDR10 metadata) at 1 s, and §3.10's `pq_colour_patches.mov` (ProRes
 4444, no HDR10 metadata) at 0.5 s. Both were opened with `open -a` and driven by AppleScript (`pause`, `current time`, `bounds`),
 with no keystrokes. The video was scaled into a 1840 × 505 window (ramp bars 70 px, patches ≈ 31.6 px). Values are the mean of a box
-at each bar or patch centre, raw 8-bit in the capture's ASUS profile, with ±1 dither. AV and CI were drawn into the same profile.
+at each bar or patch center, raw 8-bit in the capture's ASUS profile, with ±1 dither. AV and CI were drawn into the same profile.
 Both captures were deleted after recording. Both documents were closed, and QuickTime was left running as found. Manifold was not
 launched, and the guard was clean before and after.
 
-**Greys** (G; the ramp at three heights, 150 / 260 / 400 px, agreed within 0.1; the colour file's grey patches gave the same row):
+**Grays** (G; the ramp at three heights, 150 / 260 / 400 px, agreed within 0.1; the color file's gray patches gave the same row):
 
 | nits | 0 | 1 | 10 | 50 | **100** | 150 | **203** | 300 | 400 | 600 | **1000+** |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -616,7 +616,7 @@ launched, and the guard was clean before and after.
 | Manifold today (§3.6b) | 0 | 25 | 89 | 188 | 255 | 255 | 255 | 255 | 255 | 255 | 255 |
 | CA `.ifSupported` (§3.8 (b), rejected) | 0 | 12 | 50 | 104 | 139 | 166 | 189 | 210 | 224 | 239 | 255 |
 
-**Colour patches recorded** (QuickTime / AV / CI, ASUS codes R G B; "in" is Rec.2020 nits per channel):
+**Color patches recorded** (QuickTime / AV / CI, ASUS codes R G B; "in" is Rec.2020 nits per channel):
 
 | # | in (R, G, B nits) | QuickTime | AV `.forceSDR` | CI |
 |---|---|---|---|---|
@@ -633,20 +633,20 @@ launched, and the guard was clean before and after.
 | 57 | cyan, 8, 130, 163 | 0 170 182 | 0 219 234 | 7 219 235 |
 | 59 | cyan, 33, 520, 651 | 0 217 249 | 0 255 255 | 12 255 255 |
 
-**Summary over all patches** (max-channel |Δ|, median / p99 / max): QuickTime vs AV, greys 17 / 42 / 42, Q2 colours 24 / 65 / 65,
-random 32 / 116 / 150. QuickTime vs CI, 17 / 42 / 42, 24 / 56 / 56, 26 / 94 / 126. QuickTime's own grey curve applied to BT.2020
-luminance: 14 / 67 / 67 on Q2 colours and 19 / 84 / 114 on random; applied per channel: 9 / 163 / 163 and 26 / 157 / 178.
-⚠️ Only the 14 greys and the 12 patches above were recorded per patch. The 450 random patches survive only in these summary
+**Summary over all patches** (max-channel |Δ|, median / p99 / max): QuickTime vs AV, grays 17 / 42 / 42, Q2 colors 24 / 65 / 65,
+random 32 / 116 / 150. QuickTime vs CI, 17 / 42 / 42, 24 / 56 / 56, 26 / 94 / 126. QuickTime's own gray curve applied to BT.2020
+luminance: 14 / 67 / 67 on Q2 colors and 19 / 84 / 114 on random; applied per channel: 9 / 163 / 163 and 26 / 157 / 178.
+⚠️ Only the 14 grays and the 12 patches above were recorded per patch. The 450 random patches survive only in these summary
 figures, so later fits use the 26 recorded patches.
 
 **Findings:**
-1. **QuickTime on screen matches neither AV `.forceSDR` nor CI**, on greys (100 nits 152 against 186, 203 nits 187 against 229) or
-   on colour. It is darker from 50 nits up and still clips from 1000 nits.
-2. **Its grey curve is none of those measured:** near Manifold today at 1 nit (26 against 25), equal to AV at 10 nits (64 against
+1. **QuickTime on screen matches neither AV `.forceSDR` nor CI**, on grays (100 nits 152 against 186, 203 nits 187 against 229) or
+   on color. It is darker from 50 nits up and still clips from 1000 nits.
+2. **Its gray curve is none of those measured:** near Manifold today at 1 nit (26 against 25), equal to AV at 10 nits (64 against
    63), and close to but not equal to `.ifSupported` from 203 to 600 nits (187 / 205 / 217 / 234 against 189 / 210 / 224 / 239).
-3. **On these two frames it is content-independent:** the ramp and the colour file gave the same grey row.
-4. **Neither luminance scaling nor per-channel mapping with its own grey curve reproduces its colours.**
-5. Into the ASUS profile, AV and CI come out close on colour, because the display gamut clips CI's 709 mapping. §3.10's
+3. **On these two frames it is content-independent:** the ramp and the color file gave the same gray row.
+4. **Neither luminance scaling nor per-channel mapping with its own gray curve reproduces its colors.**
+5. Into the ASUS profile, AV and CI come out close on color, because the display gamut clips CI's 709 mapping. §3.10's
    47-code median split was measured in linear Rec.2020.
 6. Not verified: that a window capture equals the glass for QuickTime's layer. The same method matched predictions for Manifold's
    layer (§3.6a, §3.6b).
@@ -658,20 +658,20 @@ compositor do the same, rather than a replicated curve.
 ### 3.10b Finding QuickTime's layer configuration, 2026-10-30
 
 **Step 1, offline fits** of the 26 recorded QuickTime patches (§3.10a; bench `qtfit.swift` in this session's scratchpad). Output
-goes through ColorSync into the ASUS profile. The BT.2390 EETF parameters were grid-searched on greys: source peak Lw 400–10 000,
+goes through ColorSync into the ASUS profile. The BT.2390 EETF parameters were grid-searched on grays: source peak Lw 400–10 000,
 target peak Lmax 60–600 (output = nits / Lmax), target black Lmin 0–0.5.
 
-| form (median / p99 / max, ASUS codes) | greys (14) | colours (12) |
+| form (median / p99 / max, ASUS codes) | grays (14) | colors (12) |
 |---|---|---|
-| **max(RGB) scaling with QuickTime's own grey curve** | 0 / 0 / 0 | **3 / 13 / 13** |
-| luminance scaling with QuickTime's grey curve | 0 / 0 / 0 | 11 / 38 / 38 |
-| per channel with QuickTime's grey curve | 0 / 0 / 0 | 13 / 86 / 86 |
+| **max(RGB) scaling with QuickTime's own gray curve** | 0 / 0 / 0 | **3 / 13 / 13** |
+| luminance scaling with QuickTime's gray curve | 0 / 0 / 0 | 11 / 38 / 38 |
+| per channel with QuickTime's gray curve | 0 / 0 / 0 | 13 / 86 / 86 |
 | BT.2390 EETF on max(RGB) (best: Lw 4000, Lmax 330, Lmin 0.5) | 5 / 8 / 8 | 5 / 18 / 18 |
 | BT.2390 EETF on ICtCp I, Ct/Cp kept (Lw 4000, Lmax 335, Lmin 0.5) | 5 / 8 / 8 | 13 / 38 / 38 |
 | BT.2390 EETF on ICtCp I, Ct/Cp × min(I/I′, I′/I) | 5 / 8 / 8 | 14 / 154 / 154 |
 | BT.2390 EETF on luminance / per channel | 4–5 / 8 / 8 | 9 / 38 / 38 · 5 / 60 / 60 |
 
-QuickTime's colour behaviour is closest to max(RGB) scaling. No BT.2390 EETF form fits even the greys within 8 codes. Its grey curve
+QuickTime's color behavior is closest to max(RGB) scaling. No BT.2390 EETF form fits even the grays within 8 codes. Its gray curve
 (as linear 2020, 1.0 = SDR white): 1 nit 0.0103, 10 nits 0.0513, 50 nits 0.1845, 100 nits 0.314, 203 nits 0.497, 400 nits
 0.694, 1000 nits 1.0.
 
@@ -685,20 +685,20 @@ window-only and deleted after recording. The files are the two QuickTime played:
 `lsof` confirmed that PID was this tree's `.build-run` binary, the same by-PID AppKit Quit was sent by hand. Every later launch used
 the absolute path.
 
-| condition (read-back) | greys | vs QuickTime: greys | colours (12) |
+| condition (read-back) | grays | vs QuickTime: grays | colors (12) |
 |---|---|---|---|
 | (a) `.automatic`, no metadata (`nil · automatic`) | 0 25 89 188 255 … (= today) | 25 / 103 / 103 | 74 / 102 / 102 |
 | **(b) `.automatic` + `hdr10` scale 100 (`set · automatic`)** | **0 26 64 119 152 172 187 205 217 234 255 …** | **0.1 / 0.3 / 0.3** | **1.2 / 15 / 15** |
 | (c) `.ifSupported` + `hdr10`, scale 100 / 203 / 10 000 (`set · ifSupported`) | 0 12 50 104 140 166 188 211 223 238 255 … | 5.7 / 15 / 15 | 5.0 / 18 / 18 |
 
-(b) colour patches, Manifold / QuickTime: #41 skin 180 138 117 / 180 138 116 · #43 249 191 160 / 249 191 160 · #49 orange 209 117
+(b) color patches, Manifold / QuickTime: #41 skin 180 138 117 / 180 138 116 · #43 249 191 160 / 249 191 160 · #49 orange 209 117
 5 / 209 117 4 · #51 255 155 0 / 255 156 0 · #57 cyan 0 170 183 / 0 170 182 · #25 green 0 182 0 / 0 181 0 · #17, #19 red exact ·
 **#27 green 590 nits 0 248 0 / 0 233 0 · #59 cyan 33 / 520 / 651 nits 0 232 248 / 0 217 249 · #33, #35 blue 0 0 255 / 0 5 255**.
 
 **Findings:**
-1. **`.automatic` + `CAEDRMetadata.hdr10` reproduces QuickTime's grey curve exactly** (all 14 bars within 0.3 codes, on both files),
-   and 8 of the 12 recorded colours within 1.2 codes.
-2. **What differs is saturated colour far outside the display's gamut:** bright 2020 green and cyan (up to 15 codes brighter in
+1. **`.automatic` + `CAEDRMetadata.hdr10` reproduces QuickTime's gray curve exactly** (all 14 bars within 0.3 codes, on both files),
+   and 8 of the 12 recorded colors within 1.2 codes.
+2. **What differs is saturated color far outside the display's gamut:** bright 2020 green and cyan (up to 15 codes brighter in
    Manifold) and the G channel of pure 2020 blue (0 against 5). The cause is not identified. Gamut handling is the obvious
    candidate, but that is not measured.
 3. **`.automatic` alone does not tone-map** (a = today). The metadata switches it on. With `.ifSupported` the same metadata gives the
@@ -706,14 +706,14 @@ the absolute path.
 4. **`opticalOutputScale` has no effect** on this PQ-encoded rgba16F drawable at 100, 203 and 10 000 (byte-identical).
 
 **Decision (Robbie, 2026-10-30):** the target for PQ in As macOS Shows It is **`toneMapMode = .automatic` +
-`CAEDRMetadata.hdr10`**. **Open, accepted for 0.9.1:** saturated out-of-gamut colours differ from QuickTime by up to 15 codes. The
+`CAEDRMetadata.hdr10`**. **Open, accepted for 0.9.1:** saturated out-of-gamut colors differ from QuickTime by up to 15 codes. The
 AVPlayerLayer bench (what QuickTime-style playback sets on its layers) is a follow-up that does not block 0.9.1.
 
 ### 3.10c `.automatic` + `hdr10`: file metadata, and HDR mode, 2026-10-30
 
 **a. ASUS, headroom 1.0: metadata does not change the curve, in Manifold or in QuickTime.** Fixtures: the §3.6b ramp and §3.10's
-colour patches, re-encoded HEVC Main 10 (VideoToolbox, Quality 1.0), once with mastering 0.0001–1000 nits + MaxCLL 1000 (ffmpeg
-confirmed both boxes) and once with none. QuickTime: the same window-only procedure as §3.10a. Only the 14 grey bars and the 12
+color patches, re-encoded HEVC Main 10 (VideoToolbox, Quality 1.0), once with mastering 0.0001–1000 nits + MaxCLL 1000 (ffmpeg
+confirmed both boxes) and once with none. QuickTime: the same window-only procedure as §3.10a. Only the 14 gray bars and the 12
 patches were recorded; captures deleted; documents closed. Manifold: the DEBUG switch at `automatic+hdr10:100`, which for a source
 with MDCV luminance builds `hdr10(minLuminance: 0.0001, maxLuminance: 1000, opticalOutputScale: 100)` (logged). Read-back `set ·
 automatic`, `display is in SDR mode on "ASUS PA147"`, one launch, quit by PID, guard clean.
@@ -726,11 +726,11 @@ automatic`, `display is in SDR mode on "ASUS PA147"`, one launch, quit by PID, g
 | **Manifold, HEVC with metadata, `hdr10(min, max)` from the file** | 26 | 64 | 119 | 152 | 172 | 187 | 205 | 217 | 234 | 255 |
 | Manifold, ProRes, `hdr10` system defaults (§3.10b) | 26 | 64 | 119 | 152 | 172 | 187 | 205 | 217 | 234 | 255 |
 
-- **QuickTime:** the HEVC file with and without metadata is identical, greys and all 12 colours. It is within 2.9 codes of the
+- **QuickTime:** the HEVC file with and without metadata is identical, grays and all 12 colors. It is within 2.9 codes of the
   ProRes file; QuickTime decodes this HEVC 2–3 codes darker below 100 nits.
-- **Manifold:** the file's metadata gives the same greys and colours as system defaults (for example #41 skin, 180.0 138.1 116.8
+- **Manifold:** the file's metadata gives the same grays and colors as system defaults (for example #41 skin, 180.0 138.1 116.8
   both times). The codec makes no difference in Manifold.
-- Against QuickTime on the HEVC file, Manifold is greys 1.1 / 3.3 / 3.3 and colours 2.5 / 15.9 / 15.9. The open items are the
+- Against QuickTime on the HEVC file, Manifold is grays 1.1 / 3.3 / 3.3 and colors 2.5 / 15.9 / 15.9. The open items are the
   same as §3.10b: #27 green 248 against 233, #59 cyan G 232 against 216, #33/#35 blue G 0 against 5.
 - Only 1000-nit mastering was tested on the ASUS.
 
@@ -744,12 +744,12 @@ above PQ's 10 000-nit ceiling. Read-back `set · automatic` for both.
 - **Ramp: identical in both apps.** The 4000- and 10 000-nit bars blend together in both, and every bar below is distinguishable.
   So at 4.48 the picture is rolled off well above the 448 nits where today's `.never` clips (§6.4), and the roll-off is the same as
   QuickTime's.
-- **HDR10 clip: "pretty much identical"** in both apps. By eye on the LG; a sanity check, not a reference judgement.
+- **HDR10 clip: "pretty much identical"** in both apps. By eye on the LG; a sanity check, not a reference judgment.
 
 **Proposed gate: always, for a PQ picture in As macOS Shows It, whatever the headroom.** Not only at potential headroom 1.0, for
 three reasons.
 1. **It is measured to match QuickTime at both ends:** numerically at 1.0 (ASUS) and by eye at 4.48 (LG). At 4.48, today's
-   behaviour (`.never`, clip above 100 · h nits) would merge every bar from 600 nits up, where QuickTime separates them up to
+   behavior (`.never`, clip above 100 · h nits) would merge every bar from 600 nits up, where QuickTime separates them up to
    2000.
 2. **The compositor adapts by itself.** A gate on the mode and the picture transfer, not the display, never has to change when the
    window moves between displays or HDR is toggled. The display's headroom changes what the compositor does with the same layer
@@ -805,11 +805,11 @@ symlinked, Profile, `.build-b9ce869/`, gitignored). `b9ce869` → HEAD differs i
 the app as committed. One session per build (driver `verify.py`, this session's scratchpad): launched by absolute path with
 `MANIFOLD_DEBUG_MENU=1`, window on the ASUS (headroom 1.0) via AX position and size, files opened with `manifold-proc.sh open`. Modes
 were set by AX clicks on the Color menu items, each confirmed by its `display transform →` line. Captures were window-only by id, 12 × 12
-boxes at each bar centre, deleted at once. Quit by PID, guard clean before and after. No keystrokes.
+boxes at each bar center, deleted at once. Quit by PID, guard clean before and after. No keystrokes.
 
 **1. PQ ramp in As macOS Shows It reproduces §3.10c (pass).** `0 26 64 119 152 172 187 205 217 234 255 …`: 100 → **152**, 203 →
 **187**. That holds on the ProRes ramp (system defaults) and on the HEVC ramp with 1000-nit mastering (`hdr10 (mastering
-0.0001–1000 nits, from the source)`). The colour patches are as in §3.10b: greys 0.1 / 0.3 / 0.3, colours 1.2 / 15 / 15 against
+0.0001–1000 nits, from the source)`). The color patches are as in §3.10b: grays 0.1 / 0.3 / 0.3, colors 1.2 / 15 / 15 against
 QuickTime. Log: `[EDR] PQ → macOS HDR10 tone map …`, read-back `set · automatic`, `[CHAIN] Verdict: PQ (tagged) → macOS HDR10 tone
 map · follows display · scopes show the file`. Baseline: `0 25 89 188 255 …` (as §3.6b).
 
@@ -842,13 +842,13 @@ D65 · 1000 / 0.0050 cd/m² (defaults) · MaxCLL 0 · MaxFALL 0` for the ProRes 
 the names in the logs; none were left.
 
 **4. T8, unchanged elsewhere (pass).** Bar for bar and patch for patch, this change = `b9ce869`:
-- PQ Reference `0 25 89 188 255 …`, PQ Bypass `0 38 77 112 130 140 148 159 166 178 192 211 230 255`, on both PQ ramps, and the colour
+- PQ Reference `0 25 89 188 255 …`, PQ Bypass `0 38 77 112 130 140 148 159 166 178 192 211 230 255`, on both PQ ramps, and the color
   patches in Reference and Bypass.
 - HLG ramp (21 bars): OS `0 3 13 25 37 48 60 71 82 93 104 116 130 146 166 188 206 221 233 245 255` (`set · ifSupported`), Reference
   `0 6 26 46 67 87 107 128 148 168 189 211 237 255 …`, Bypass `0 12 25 … 242 255`.
 - SDR ramp (21 bars): OS `0 10 27 43 58 73 86 100 …`, Reference `0 5 13 26 40 …`, Bypass `0 12 25 … 242 255`.
 
-(Bar values sit 1–2 codes off §6.9 / §6.7 because this driver samples a 12 × 12 box at each bar centre across the window width. Both
+(Bar values sit 1–2 codes off §6.9 / §6.7 because this driver samples a 12 × 12 box at each bar center across the window width. Both
 builds were measured identically.)
 
 **Seen, pre-existing:** both builds took more than 30 s to quit with five document windows open (`manifold-proc.sh quit` timed
@@ -857,7 +857,7 @@ run). Recorded in `BUGS.md`, 0.9.1.
 
 ### 3.10d What AVFoundation's layers set: the AVPlayerLayer bench, 2026-10-30
 
-**Question.** §3.10b–c match QuickTime's grey curve with `CAEDRMetadata.hdr10` on Manifold's `CAMetalLayer`. Does QuickTime-style
+**Question.** §3.10b–c match QuickTime's gray curve with `CAEDRMetadata.hdr10` on Manifold's `CAMetalLayer`. Does QuickTime-style
 playback set the same thing on its layers, or does it reach the compositor another way?
 
 **Bench.** It is a standalone app in `.harness/avlayer-src/` (`main.swift`, `build.sh`; gitignored), built to
@@ -866,9 +866,9 @@ playback set the same thing on its layers, or does it reach the compositor anoth
 - **Players:** each file plays in two windows, a bare `AVPlayerLayer` and an AVKit `AVPlayerView` (`controlsStyle = .none`).
   Whether QuickTime Player is built on `AVPlayerView` is UNKNOWN.
 - **What it logs, per layer:** the class; the public HDR properties (`toneMapMode`, `preferredDynamicRange`, `contentsHeadroom`,
-  `wantsExtendedDynamicRangeContent`, `contentsFormat`, and `CAMetalLayer`'s pixel format, colour space and `edrMetadata`); the
-  contents' type (an `IOSurface`'s pixel format and all its values, a `CGImage`'s colour space and headroom); and the private
-  zero-argument getters whose names are about colour or dynamic range.
+  `wantsExtendedDynamicRangeContent`, `contentsFormat`, and `CAMetalLayer`'s pixel format, color space and `edrMetadata`); the
+  contents' type (an `IOSurface`'s pixel format and all its values, a `CGImage`'s color space and headroom); and the private
+  zero-argument getters whose names are about color or dynamic range.
 - **No pixels:** it captures and reads none.
 - **Files:** `pq14_m1000_c1000.mov` (1000-nit mastering), `pq14_m0_c0.mov` (no mastering) and `pq_colour_patches.mov`.
 - **Conditions:** each file paused on the ASUS (headroom 1.0), playing on the ASUS, and paused on the LG (headroom 4.48, potential
@@ -890,25 +890,25 @@ AVPlayerLayer                      preferredDynamicRange high (bare) / constrain
    - On `AVPlayerLayer`, `FigVideoContainerLayer` and `FigVideoLayer` it is `high` in a bare `AVPlayerLayer` and `constrainedHigh`
      under `AVPlayerView`. That one value is the only difference between the two trees.
    - Every ancestor and every other layer is `standard`.
-2. **No layer carries tone-map metadata.** There is no `CAMetalLayer` in the tree, and so no `edrMetadata`, colour space or pixel
+2. **No layer carries tone-map metadata.** There is no `CAMetalLayer` in the tree, and so no `edrMetadata`, color space or pixel
    format at layer level.
    - Every layer reads `toneMapMode automatic` (the default; it is the same on AppKit's own layers), `wantsExtendedDynamicRangeContent`
      0 and `contentsHeadroom` 0.
    - Private getters on every layer: `toneMapToStandardDynamicRange 0`, `allowsLimitedHeadroom 0`, `contentsEDRStrength 1`,
      `contentsMaximumDesiredEDR 0`, `displayMaximumDesiredEDR 0`, `allowsColorMatching 1`, `_overrideImageFormat −1`.
-3. **The frames are a `CAImageQueue`** on `FigVideoLayer`. The queue is opaque to the layer API: its buffers, and whatever colour
+3. **The frames are a `CAImageQueue`** on `FigVideoLayer`. The queue is opaque to the layer API: its buffers, and whatever color
    tags and HDR metadata they carry, cannot be read from the tree.
 4. **Nothing at layer level reacts to the file or the display.** Apart from geometry, all 18 dumps are identical: 1000-nit mastering
    or none, paused or playing, ASUS or LG. `AVPlayerItem.appliesPerFrameHDRDisplayMetadata` is `true` (the default) throughout.
 
-**Inferred, not observed:** AVFoundation hands the compositor YCbCr frames that carry their own colour tags and HDR metadata, per
+**Inferred, not observed:** AVFoundation hands the compositor YCbCr frames that carry their own color tags and HDR metadata, per
 frame, through the `CAImageQueue`, and the compositor tone-maps from those. No layer setting does it.
 
 **Conclusions (Robbie, 2026-10-30).**
-1. **Two routes to one curve.** QuickTime tone-maps from per-frame tags; Manifold matches its grey curve through layer metadata
+1. **Two routes to one curve.** QuickTime tone-maps from per-frame tags; Manifold matches its gray curve through layer metadata
    (`.automatic` + `hdr10`, §3.10c). They are separate paths in macOS, so they could drift apart if Apple changes one of them.
    **Re-check after every macOS update:** run this bench, then the ASUS ramp against QuickTime (§3.10a, §3.10c). `BUGS.md`, 1.0.
-2. **The saturated-colour gap** (≤ 16 codes, §3.10b finding 2) is most likely the route into the compositor: QuickTime gives it
+2. **The saturated-color gap** (≤ 16 codes, §3.10b finding 2) is most likely the route into the compositor: QuickTime gives it
    Rec.2020 PQ YCbCr with tags, Manifold an already-converted RGB picture. Accepted; not pursued for 0.9.1.
 3. **For 1.0:** `wantsExtendedDynamicRangeContent`, which Manifold's PQ and HLG layers use, is deprecated in macOS 26
    (`CALayer.h`: "Use preferredDynamicRange instead", `macos(14.0, 26.0)`). Evaluate `preferredDynamicRange` (`.constrainedHigh`,
@@ -920,7 +920,7 @@ frame, through the `CAImageQueue`, and the compositor tone-maps from those. No l
 **Why.** Share Frame sends an 8-bit SDR JPEG, tagged sRGB, tone-mapped "the way As macOS Shows It renders on an SDR display"
 (Robbie, 2026-11-15). The compositor's result cannot be read back, so an offline API has to stand in for it.
 
-**Bench.** A scratch script (session scratchpad, not kept), with no Manifold launch. It used grey ramps as 16-bit CGImages tagged
+**Bench.** A scratch script (session scratchpad, not kept), with no Manifold launch. It used gray ramps as 16-bit CGImages tagged
 `itur_2100_HLG` (0–100 % in 5 % steps) and `itur_2100_PQ` (0–2000 nits), drawn into an 8-bit **sRGB** context, G channel. The
 ASUS was not connected, so the destination was sRGB, not the ASUS profile. The on-screen rows are §3.6a T3 and §3.10b (b)/(c),
 measured in the ASUS profile. Candidates: a plain `CGContext.draw`; `draw(…, by:)` with `.default`, `.referenceWhiteBased`,
@@ -955,7 +955,7 @@ was unchanged.
 
 **Decision as built (2026-11-15):** `ShareJPEG` uses the plain draw for every transfer: SDR, HLG and PQ. For PQ the result is the
 closest API match, but it is not As macOS Shows It's curve. The alternative, not built, is a curve measured from (b) and applied
-as max(RGB) scaling (§3.10b step 1, colours 3 / 13 / 13). It would not be an API, and it rests on one display's measurements.
+as max(RGB) scaling (§3.10b step 1, colors 3 / 13 / 13). It would not be an API, and it rests on one display's measurements.
 Robbie's call. Pinned by `FrameShareFormatTests.testHLGMatchesAsMacOSShowsItOnAnSDRDisplay` and `testPQIsColorSyncsDefaultToneMap`
 (so an OS change that moves either curve fails a test).
 
@@ -963,7 +963,7 @@ Robbie's call. Pinned by `FrameShareFormatTests.testHLGMatchesAsMacOSShowsItOnAn
 
 - File AVE through `hlg(ambientViewingEnvironment:)` from `kCMFormatDescriptionExtension_AmbientViewingEnvironment`
   (`CAEDRMetadata.h:86-98`). Measure first whether it changes anything against plain `.hlg` for Apple captures.
-- `wantsExtendedDynamicRangeContent` is deprecated in the 26 SDK in favour of `preferredDynamicRange` (`CALayer.h:446-457`,
+- `wantsExtendedDynamicRangeContent` is deprecated in the 26 SDK in favor of `preferredDynamicRange` (`CALayer.h:446-457`,
   `:464-470`; the latter needs macOS 26, above the floor). Not touched here.
 
 ---
@@ -1104,7 +1104,7 @@ nits), the point where a PQ file clips. Below that, the HLG ramp should match th
   the granted headroom it clips; it is never rolled off. With headroom granted, the clip line is not shown (it keys on
   `!isGranted`); the Headroom row states the figures.
 - **`no headroom granted`** (HDR mode, potential > 1, current 1.0): the same clip as SDR mode, with the variant wording.
-- **LUT stated as HLG:** the plan keys on **picture** codes (CLAUDE.md, colour codes rule), so a LUT whose stated output is HLG
+- **LUT stated as HLG:** the plan keys on **picture** codes (CLAUDE.md, color codes rule), so a LUT whose stated output is HLG
   gets the transcode on the LUT's output. The LUT runs in the offscreen pass, upstream of the display stage, so the order is right.
   A LUT stated as PQ takes the PQ arm unchanged. An HLG source under a LUT stated as Rec.709 takes the SDR arms. "Same as Source"
   on an HLG source is HLG.

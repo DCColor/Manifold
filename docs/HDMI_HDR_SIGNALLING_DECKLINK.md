@@ -1,14 +1,14 @@
-# DeckLink 8K Pro: HDR signalling on HDMI (HLG and SDR)
+# DeckLink 8K Pro: HDR signaling on HDMI (HLG and SDR)
 
 **From:** Robbie Carman (DC Color / Manifold)
-**Asking:** whether what we see is expected HDMI / CTA-861 behaviour, a DeckLink driver limitation, or an artefact of our test setup.
+**Asking:** whether what we see is expected HDMI / CTA-861 behavior, a DeckLink driver limitation, or an artifact of our test setup.
 
 ## Short version
 
-Our player sends per-frame HDR signalling to a DeckLink 8K Pro. On **SDI** everything arrives correctly: PQ, HLG and SDR, including ST 2108-1 static metadata on PQ. On **HDMI**, PQ arrives exactly (EOTF, colorimetry and all static-metadata values), but:
+Our player sends per-frame HDR signaling to a DeckLink 8K Pro. On **SDI** everything arrives correctly: PQ, HLG and SDR, including ST 2108-1 static metadata on PQ. On **HDMI**, PQ arrives exactly (EOTF, colorimetry and all static-metadata values), but:
 
-1. **HLG is never signalled.** No HLG EOTF reaches the receiver; it keeps the previous PQ state.
-2. **SDR after PQ is often not signalled when the colorimetry also changes.** For example, Rec.2020 PQ followed by Rec.709 SDR: the receiver keeps reporting the old PQ infoframe values, except when the link drops for long at the change (13–14 frames rather than 1–2; see *A clue*, below). Rec.2020 PQ followed by Rec.2020 SDR does reset correctly.
+1. **HLG is never signaled.** No HLG EOTF reaches the receiver; it keeps the previous PQ state.
+2. **SDR after PQ is often not signaled when the colorimetry also changes.** For example, Rec.2020 PQ followed by Rec.709 SDR: the receiver keeps reporting the old PQ infoframe values, except when the link drops for long at the change (13–14 frames rather than 1–2; see *A clue*, below). Rec.2020 PQ followed by Rec.2020 SDR does reset correctly.
 
 We can't tell whether the card isn't sending the change or whether our receiver (the same card's HDMI input) is latching the old values.
 
@@ -38,7 +38,7 @@ Pixel format is 10-bit YCbCr 4:2:2 (v210).
 
 Byte-identical on both outputs: HDMI 939/939 frames and SDI 529/529 frames matched what the player handed the card. HDMI carried the full 10 bits, even though the card's HDMI output status reports "8-bit".
 
-### Signalling, as read back from the input
+### Signaling, as read back from the input
 
 | Source sent | SDI received | HDMI received |
 |---|---|---|
@@ -92,7 +92,7 @@ written to preferences, restored after; the card's own setting is black), and th
 PQ → Rec.709 SDR, PQ → HLG and PQ → HLG → Rec.2020 SDR, within one output session and across an output stop and
 restart, with the test tool and with our player.
 
-**Every case read the same under both settings.** It does not explain the stale signalling.
+**Every case read the same under both settings.** It does not explain the stale signaling.
 
 One limit of the loopback: while a capture is running, the card passes its HDMI input back out of its output during a
 stop (`bmdDeckLinkConfigCapturePassThroughMode` is clean pass-through). So during a stop the input sees itself, not
@@ -112,7 +112,7 @@ player, both idle settings). The signal sent was the same each time. What the in
 Within one session, the test tool's 12 runs were long 3 of 6 times with idle = black and 4 of 6 with idle = last
 frame: the setting does not choose the length either.
 
-Since the transmitted signalling did not change between runs, this points at the **receiving side**: after a long
+Since the transmitted signaling did not change between runs, this points at the **receiving side**: after a long
 loss of lock the input re-reads the InfoFrames; after a short one it keeps what it had latched. That fits
 possibility 2 below. It is a clue, not a proof: the transmitter's own resync could also differ between short and long
 dropouts.
@@ -128,7 +128,7 @@ Because the same card is on both ends, we can't tell:
 
 1. Under CTA-861, should a source send a DRM InfoFrame with **EOTF 3 (HLG)** to a sink whose EDID HDR static metadata block doesn't list HLG? Does the DeckLink follow the sink's EDID for this?
 2. When a source switches from PQ to SDR on HDMI, is it expected to **send EOTF 0 for a period** before stopping the DRM InfoFrame, or simply stop? What does a typical TV do when the infoframe just stops?
-3. Is there anything in the DeckLink SDK (configuration items, HDMI-specific settings) that controls DRM InfoFrame behaviour that we might have missed?
+3. Is there anything in the DeckLink SDK (configuration items, HDMI-specific settings) that controls DRM InfoFrame behavior that we might have missed?
 4. Does the DeckLink HDMI **input** latch the last DRM InfoFrame when the source stops sending it? Is it a reliable receiver for this kind of test?
 5. Is the signal dropout on a same-mode colorimetry change (AVI InfoFrame change) normal for HDMI receivers?
 
@@ -137,7 +137,7 @@ Because the same card is on both ends, we can't tell:
 Parked until we can change the receiver or the machine. Then:
 
 - Over HDMI into an LG TV that advertises HLG: play PQ, then HLG, then Rec.709 SDR, and watch whether the TV's HDR indicator and picture mode follow each change.
-- The same loopback on a second Mac with a DeckLink, to separate this card and machine from the behaviour.
+- The same loopback on a second Mac with a DeckLink, to separate this card and machine from the behavior.
 - With the SDK headers updated to match the installed Desktop Video 16.4 driver (we compile against 16.0).
 
 An HDMI analyser, if available, would settle what's actually on the wire.

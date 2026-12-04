@@ -92,14 +92,14 @@ onWillActivateStream, isCardAudioSilentProvider, systemAudioRouting}` is in `Win
 | `DeckLinkService.shared.systemAudioRouting` | ContentView `.onAppear` | `DeckRegistry.adoptHost` |
 
 **The policy is unchanged: most recently registered deck wins.** That is byte-identical to the old
-behaviour (last window to run `.onAppear` won every assignment) and fires at the same frequency
+behavior (last window to run `.onAppear` won every assignment) and fires at the same frequency
 (once per window creation). What changed is only that the rule is written down once instead of
 being an accident of ordering.
 
 `ContentView`'s `.onAppear` is now two lines — `armIdleIfNeeded()` and `updateScopeSampling()` —
 both genuinely view-scoped.
 
-**Two deliberate departures from a literal transcription**, both behaviour-preserving:
+**Two deliberate departures from a literal transcription**, both behavior-preserving:
 
 1. **Weak engine captures.** `isCardAudioSilentProvider` and `systemAudioRouting` captured the
    engine *strongly*. That was harmless when the engine was app-lifetime; with per-window engines it
@@ -109,7 +109,7 @@ both genuinely view-scoped.
    engine to ask, silence is the honest answer.
 2. **`audioTap.onFormatChange` is host-only.** The old line set it on `engine.audioTap` — one
    engine, one tap, so exactly one handler existed. Transcribing it literally into a per-window
-   context would have been a *new* behaviour: any background window loading a 5.1 file would
+   context would have been a *new* behavior: any background window loading a 5.1 file would
    re-establish the DeckLink card out from under the foreground window. It is set in `adoptHost`
    and cleared in `relinquishHost`.
 
@@ -122,7 +122,7 @@ first, making it idempotent and the renderer set exactly one element.
 
 ### 2.4 `.onOpenURL` moved into `ContentView`
 
-It needs an engine and the App scope no longer has one. See Part 3 for the measured behaviour.
+It needs an engine and the App scope no longer has one. See Part 3 for the measured behavior.
 
 ### 2.5 Autoplay gate
 
@@ -204,7 +204,7 @@ Measured, in sequence:
 | 1 window (empty, 1280×720) | Finder-open `wedge.mov` | **2** windows; new 1920×1080 window has the file; the empty one is untouched |
 | 2 windows (1 empty, 1 loaded) | Finder-open the same file again | **3** windows; new one has the file; neither existing window changed |
 
-**This is the wanted behaviour, and it is the good case:** a Finder double-click opens a new window
+**This is the wanted behavior, and it is the good case:** a Finder double-click opens a new window
 and loads there. It never silently reloads a background deck, and the URL is **not** broadcast to
 every window in the group — `FrameEngine: loaded` appears exactly once per open. One file, one
 window, one deck.
@@ -250,14 +250,14 @@ background deck — `.onOpenURL` targets a new/front window and the file importe
 to the front window. The gate is a guard-rail for stage 2 rather than something today's UI can
 trigger. Its logic still holds for a background deck (non-key at test time → suppressed).
 
-### 3.5 Volume — the behaviour that shipped
+### 3.5 Volume — the behavior that shipped
 
 `engine.setVolume(Float(Preferences.shared.playbackVolume))` now runs per deck in
 `DeckRegistry.configure`, so **each window's engine has its own output gain**, seeded from the
 shared preference at window creation. The volume slider (`ContentView`) still does both things it
 did before: it sets *this* engine's gain and writes `Preferences.shared.playbackVolume`.
 
-Net behaviour, stated plainly:
+Net behavior, stated plainly:
 
 - Moving the fader in window B changes **window B's** playback gain immediately.
 - It also overwrites the app-wide stored default, so **the next window to open** starts at B's
@@ -267,7 +267,7 @@ Net behaviour, stated plainly:
 
 This is the last-writer-wins seeding pattern `WindowChrome` already documents for tray/slot state,
 and it is defensible (a per-deck fader that remembers where you last left it). It is called out
-because it is a real behaviour change and nobody chose it deliberately — it fell out of moving the
+because it is a real behavior change and nobody chose it deliberately — it fell out of moving the
 engine. If per-deck faders are wrong, the fix is for the slider to stop writing the preference; that
 is a one-line decision for stage 2, not a bug today. Mute is per engine and not persisted, unchanged.
 
@@ -367,7 +367,7 @@ post it, so the toolbar chevrons are fine.
 That handles every auxiliary window present and future, and gives the right UX for free: opening
 Settings or a file picker does not pause your playback. Filtering by class or title is a bug farm.
 
-Also needed: on `NSApplication.didResignActiveNotification`, **keep** the active deck (a colourist
+Also needed: on `NSApplication.didResignActiveNotification`, **keep** the active deck (a colorist
 ⌘-Tabbing to check a note must not lose playback); on `didBecomeActiveNotification`, re-derive from
 `NSApp.keyWindow`.
 
@@ -434,7 +434,7 @@ Frame export (button and `⌃⌥E`), inspector and **I**, scopes tray and `⌃�
 caption load/clear/position, and window resize.
 
 **⚠️ Refresh metadata is a trap.** `reinspect()` looks like a read but calls
-`beginReading(from:resumePlaying: isPlaying)` when a colour tag changed — a full reader rebuild. In a
+`beginReading(from:resumePlaying: isPlaying)` when a color tag changed — a full reader rebuild. In a
 paused deck `isPlaying` is false so it will not start playing, and rebuilding one paused reader is
 acceptable. Keep it enabled (it is the whole point of the Flip round-trip), but know it is the one
 "safe" control that touches decode.

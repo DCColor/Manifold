@@ -88,14 +88,14 @@ the card's input open on the output's own sub-device at Start: 0 in 408 starts c
 Depends on: nothing in Manifold. The output-device menu item below makes the mapping easier to use.
 Size guess: an afternoon (the mapping change, a guarded 30 min run).
 
-## DeckLink output-device menu: grey out sub-devices the mapping makes inactive
+## DeckLink output-device menu: gray out sub-devices the mapping makes inactive
 Status: built 2026-11-15, not committed; unit-tested; attended check passed 2026-11-15 (decided Robbie, 2026-11-14; idea 2026-11-12)
 Attended (Robbie, 2026-11-15): the lists match Blackmagic's table, 1, 1, 2 and 4 devices across the four mappings. A mapping
 change during playback stopped output, with the banner.
 Version: after 0.9.3
 
 Built (2026-11-15): each device's `BMDDeckLinkDuplex` (IDeckLinkProfileAttributes, active profile) is read at enumeration;
-`bmdDuplexInactive` rows are greyed in the DeckLink menu and in Settings ▸ DeckLink Output, with "Inactive in the card's current
+`bmdDuplexInactive` rows are grayed in the DeckLink menu and in Settings ▸ DeckLink Output, with "Inactive in the card's current
 connector mapping". An `IDeckLinkProfileCallback` is installed on every device with an `IDeckLinkProfileManager`; on
 `ProfileActivated` the list is re-read. If the selected device is inactive (or the driver force-stopped its stream,
 `streamsWillBeForcedToStop`), output stops and the refusal banner says why; Manifold never selects another device. A start on an
@@ -111,7 +111,7 @@ Limits: a card connected after the first device refresh gets no profile callback
 while the mapping changes redraws is UNKNOWN; the next opening shows the new state.
 
 What: the DeckLink output-device menu lists all four sub-devices of an 8K Pro even when the card's connector mapping makes
-some of them inactive (input-only, or not mapped to a connector). **Decided:** grey them out, using the SDK's duplex / active
+some of them inactive (input-only, or not mapped to a connector). **Decided:** gray them out, using the SDK's duplex / active
 attribute for each sub-device, with a short note why (for example "Inactive in this card's connector mapping: change it in
 Desktop Video Setup"). The menu **updates live** on the SDK's profile-change notification, so a mapping changed in Desktop Video
 Setup while Manifold runs shows at once.
@@ -150,7 +150,7 @@ six steps passed (Robbie). Second follow-ups (⇧⌘E, "(SDR)") built 2026-11-15
 Attended (Robbie, 2026-11-15, follow-ups): all six steps passed. A UHD Rec. 709 frame shared at 4.4 MB, a little above the
 1.0–4.0 MB benchmark range.
 Attended (Robbie, 2026-11-15): Share works from More and from the Full-layout button, and the layout switches to Compact cleanly. A PQ
-frame (the PNG of the first build) shared to iPhone Messages arrived correctly tone-mapped to SDR, with cICP 9-16-9 honoured.
+frame (the PNG of the first build) shared to iPhone Messages arrived correctly tone-mapped to SDR, with cICP 9-16-9 honored.
 Version: after 0.9.3
 
 What: "Share Frame…" directly under Export Frame in More (…) and in the File menu; a registry action, `file.shareFrame`,
@@ -169,7 +169,7 @@ PQ curve (`docs/HLG_MACOS_MODE_PLAN.md` §3.10e). Export Frame is unchanged (16-
 frames: 4K 1.0–4.0 MB (graded commercial frames 3.5–4.0 MB, a PQ HDR10 frame 1.05 MB), 1080p 0.13–0.97 MB (4K frames scaled down).
 The file is written to
 `~/Library/Caches/<bundle id>/Shared Frames/<uuid>/` and deleted when the service reports done or failed, or the sheet is
-cancelled; leftovers are swept at the next share, at launch and at quit. One log line, "[SHARE] frame shared". `App/FrameShare.swift`.
+canceled; leftovers are swept at the next share, at launch and at quit. One log line, "[SHARE] frame shared". `App/FrameShare.swift`.
 
 File names (follow-up 2): for Export and Share, a file is named "<clip name> <HH-MM-SS-FF>". The timecode is the source timecode
 when the file has a timecode track, otherwise the elapsed time, read at the playhead as the transport readout shows it. Example:
@@ -177,7 +177,7 @@ when the file has a timecode track, otherwise the elapsed time, read at the play
 Export keeps .png and the `_par…` tag. An export never replaces an earlier one: the same frame twice gets " 2", " 3", as in Finder.
 During playback the name is the playhead's, and the captured picture can be a frame or two behind it. `FrameFileName`, tested.
 
-Focus (follow-up 4): when the sheet closes, sent or cancelled, the player view takes first responder, so the Open button no longer
+Focus (follow-up 4): when the sheet closes, sent or canceled, the player view takes first responder, so the Open button no longer
 gets a focus ring. Export Frame reads "Export Frame…" in the File menu, More and the button's tooltip (follow-up 5).
 
 Folder per clip (follow-up 7): Settings ▸ Frame Export ▸ "Put exported frames in a folder per clip", default off. When on, Export
@@ -189,7 +189,7 @@ goes in the export folder and the banner says so. Share is unaffected.
 (and so, in the first build, Share) writes a 16-bit PNG of the **signal
 values** (BT.2020 primaries, PQ or HLG code values), tagged with an ICC profile and a `cICP` chunk: 9,16,0,1 for PQ, 9,18,0,1 for
 HLG (measured 2026-11-15 by writing a frame through the same ImageIO path). A viewer that reads `cICP` or the HDR ICC shows it as
-HDR; one that reads neither shows the code values as SDR: PQ diffuse white near half grey, flat and desaturated; HLG closer but
+HDR; one that reads neither shows the code values as SDR: PQ diffuse white near half gray, flat and desaturated; HLG closer but
 still desaturated. What Messages and Mail do with it (convert, keep `cICP`, tone map) is UNKNOWN until the attended step; the
 recipient's app matters as much. **Proposal, not built:** a Share-only "SDR (Rec. 709)" choice for HDR pictures: tone-mapped to
 an 8-bit sRGB/Rec. 709 PNG or JPEG, named in the file name, with Export Frame unchanged.
@@ -223,10 +223,10 @@ Version: after 0.9.3
 What: a new section of the built-in Help ▸ Sync and Color Guide:
 - **Connector mapping for cards that also capture:** use a mapping that gives output and capture separate sub-devices (on the
   8K Pro, for example "SDI 1 In or Out"), with why (the silent start, CARD_CLOCK_FINDINGS.md §10.26).
-- **Which sub-device Manifold uses:** the one chosen in the DeckLink output-device menu; inactive ones are greyed (item above).
+- **Which sub-device Manifold uses:** the one chosen in the DeckLink output-device menu; inactive ones are grayed (item above).
 - **The 8K Pro's connector-to-device table** for its mappings, from Blackmagic's documentation, checked on the card.
 
-Depends on: the sub-device mapping test (item above) for the recommendation; the menu item for the greyed entries.
+Depends on: the sub-device mapping test (item above) for the recommendation; the menu item for the grayed entries.
 Size guess: a session.
 
 ## HEVC over WHEP
@@ -255,16 +255,16 @@ export and import, CSV and plain-text export (`docs/MARKERS_PLAN.md:567`); the R
 The open questions below are answered in the plan's decisions (§9). Not in v1: Premiere/Avid/FCPXML, Send to Resolve,
 live streams, audio-only (`docs/MARKERS_PLAN.md:792`).
 
-What: Drop markers on the timeline at the current timecode, with a colour and a note, and export them as a marker EDL that Resolve (and others) can import.
+What: Drop markers on the timeline at the current timecode, with a color and a note, and export them as a marker EDL that Resolve (and others) can import.
 
-Why: A reviewer watching in Manifold can flag shots ("sky too cyan at 01:02:14:05") and hand the colourist a file that lands as markers on their timeline, instead of a typed list of timecodes.
+Why: A reviewer watching in Manifold can flag shots ("sky too cyan at 01:02:14:05") and hand the colorist a file that lands as markers on their timeline, instead of a typed list of timecodes.
 
 Must:
 - Markers carry source timecode, not elapsed time.
 - Export round-trips into Resolve without retyping.
 
 Open questions:
-- Which EDL flavour(s): Resolve's marker EDL, Avid locators, CSV?
+- Which EDL flavor(s): Resolve's marker EDL, Avid locators, CSV?
 - Files only, or live streams too (timecode on streams isn't always present)?
 - Saved with the file, or per session?
 
@@ -475,7 +475,7 @@ Research notes (2026-10-08, unverified, check before committing):
   - Whisper (MIT) via WhisperKit (Swift/Core ML, MIT) or whisper.cpp (Metal/Core ML, MIT). large-v3 for accuracy, large-v3-turbo for speed. Needs voice-activity detection to avoid hallucinated text in silence/music.
   - NVIDIA Parakeet (CC-BY-4.0): very accurate and fast, narrower language coverage, Mac ports less mature.
 - Beyond transcription: subtitle line segmentation and timing (reading speed, line length, shot changes), export (SRT, WebVTT, possibly SCC/608), optional speaker labels (diarization model licenses need checking).
-- Suggested first step: prototype with Apple's framework (no dependencies), benchmark against WhisperKit large-v3-turbo on real programme clips, decide from the accuracy gap.
+- Suggested first step: prototype with Apple's framework (no dependencies), benchmark against WhisperKit large-v3-turbo on real program clips, decide from the accuracy gap.
 
 ## Scope preferences in settings export
 Status: idea (2026-11-16)
@@ -546,7 +546,7 @@ What: today the comment is one line, truncated, with the full text in the hover 
 ## Soak harness: stable accessibility identifiers for the controls it drives
 Version: 0.9.6
 
-What: give the controls the release soak drives stable accessibility identifiers (`.accessibilityIdentifier`, never shown, never translated), and have `scripts/decklink-loopback/rc-soak-ax.swift` find them by identifier, not by tooltip or title. Today the helper finds the Markers scope gear by its exact tooltip (`gearHelps`) and Regenerate Thumbnails by its title. 82e39bc added "text size" to the gear's tooltip, so the 0.9.5 final soak (2026-11-21) never found the gear: all 30 Regenerates went unpressed and the night failed on markers only (`Manifold-BUILD.md`, final-soak markers follow-up). This is the second break from tooltip text after the colours → colors change (4067abb). In scope: the Markers gear, Regenerate Thumbnails, and the other gear items the helper may press (Open Markers Editor, text size). Worth considering: the menu items `rc-soak.py` clicks by title (File ▸ Start/Stop DeckLink Output, File ▸ Close All, Mark ▸ Add Marker), and the window `linkpace-ax place` finds by title. Keep the tooltip match as a fallback for older binaries. A unit or UI test should pin the identifiers so a copy edit cannot break the soak again.
+What: give the controls the release soak drives stable accessibility identifiers (`.accessibilityIdentifier`, never shown, never translated), and have `scripts/decklink-loopback/rc-soak-ax.swift` find them by identifier, not by tooltip or title. Today the helper finds the Markers scope gear by its exact tooltip (`gearHelps`) and Regenerate Thumbnails by its title. 82e39bc added "text size" to the gear's tooltip, so the 0.9.5 final soak (2026-11-21) never found the gear: all 30 Regenerates went unpressed and the night failed on markers only (`Manifold-BUILD.md`, final-soak markers follow-up). This is the second break from tooltip text after the colors → colors change (4067abb). In scope: the Markers gear, Regenerate Thumbnails, and the other gear items the helper may press (Open Markers Editor, text size). Worth considering: the menu items `rc-soak.py` clicks by title (File ▸ Start/Stop DeckLink Output, File ▸ Close All, Mark ▸ Add Marker), and the window `linkpace-ax place` finds by title. Keep the tooltip match as a fallback for older binaries. A unit or UI test should pin the identifiers so a copy edit cannot break the soak again.
 
 ## Route B: H.264 and HEVC in MXF, decoded by VideoToolbox
 Version: next after 0.9.6 (Robbie, 2026-12-03)

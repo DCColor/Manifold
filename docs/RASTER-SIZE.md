@@ -101,7 +101,7 @@ a size defined as "as large as fits, chrome included".
 1. **`.greatestFiniteMagnitude` is finite.** `isFinite` waved the unbounded Fit request through to
    `Int(_:)`, which trapped. `WindowSizer.isUnbounded` is the test now. (Crashed on the first click of
    Fit to Screen.)
-2. **A cancelled `try? await Task.sleep` falls straight through.** `.task(id:)` auto-hide timers were
+2. **A canceled `try? await Task.sleep` falls straight through.** `.task(id:)` auto-hide timers were
    therefore clearing the message they had just been restarted for. This made the readout invisible
    (it publishes twice within ~10 ms) and it was already latent in `connectErrorBanner`, where two
    connect errors landing close together would wipe the second. Both now guard on `Task.isCancelled`.

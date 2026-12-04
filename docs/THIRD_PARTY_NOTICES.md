@@ -127,9 +127,9 @@ Three reasons:
 1. **§6(a) says *accompany*.** The wording is "Accompany the work with the complete corresponding
    machine-readable source code for the Library". A pointer at a third party's server is not
    accompanying the work. Hosting our own copy is what makes 6(a) available to us at all.
-2. **§6(c)'s offer has to be one we can actually fulfil, for three years.** If we rely on
+2. **§6(c)'s offer has to be one we can actually fulfill, for three years.** If we rely on
    `git.ffmpeg.org` or GitHub remaining up and the tag remaining where it is, our ability to
-   honour the offer depends on parties who owe us nothing. Tags can be moved; hosts change.
+   honor the offer depends on parties who owe us nothing. Tags can be moved; hosts change.
    Holding the bytes ourselves makes the commitment ours to keep. (During this work
    `git.ffmpeg.org` was in fact unreachable, and the pin had to be resolved from the GitHub
    mirror — a small but concrete illustration.)
@@ -168,7 +168,7 @@ weak even where the risk is arguable.
   script would cost nothing and remove the question — worth doing if an opinion says so.
 - **Whether the About panel's notice is sufficiently "prominent"** for §6's notice requirement.
   It is behind Manifold ▸ About Manifold ▸ Licenses. That is the conventional place and is where
-  every other component's notice lives, but "prominent" is a judgement call.
+  every other component's notice lives, but "prominent" is a judgment call.
 
 None of these block shipping in my view; all four are cheap to adjust if an opinion differs.
 

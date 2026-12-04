@@ -1,8 +1,8 @@
 ## Markers
 
 Markers note a frame or a span in a video file: a name, notes, keywords and a color. You can send them to DaVinci
-Resolve, Premiere Pro or Avid Media Composer, bring them back from Resolve or Media Composer, or export them as a
-chapter list, a spreadsheet or plain text.
+Resolve, Premiere Pro, Avid Media Composer or Final Cut Pro, bring them back from Resolve, Media Composer or Final Cut
+Pro, or export them as a chapter list, a spreadsheet or plain text.
 
 Markers work on video files. Live streams, still images and audio-only files don't have markers.
 
@@ -127,6 +127,7 @@ scope's gear and, as **Export…**, in the Markers window.
 | Plain Text (.txt) | Notes you can read or paste anywhere. Keeps keywords. |
 | Premiere Pro (XML) | A Premiere sequence with your clip and its markers. |
 | Avid Media Composer (XML) | Markers to import onto a Media Composer sequence. |
+| Final Cut Pro (FCPXML) | A Final Cut event holding your clip and its markers. Keeps keywords. |
 | Chapter List — ffmpeg (.ffmeta) | Chapters that ffmpeg can add to a file. |
 | Chapter List — YouTube (.txt) | Chapters for a YouTube description. |
 
@@ -168,19 +169,34 @@ they share one (Blue, Cyan, Green, Yellow, Red, Pink, Purple) and otherwise the 
 Rose and Pink are both Pink, and Sand and Cocoa are both Orange. Versions of Media Composer before 2024.6 show their
 own 8 colors instead. To keep keywords, turn on **Add keywords to comments**.
 
+**To export markers for Final Cut Pro:**
+
+1. Choose **File ▸ Export Markers…** and set **Format** to **Final Cut Pro (FCPXML)**.
+2. Click **Export**.
+3. In Final Cut Pro, choose **File ▸ Import ▸ XML…** and open the file. It arrives as a new event holding your clip,
+   with the markers on it. Edit the clip into a project and its markers go with it.
+
+Names, notes and durations carry over, and keywords become keyword ranges over each marker. A marker with the keyword
+"chapter" arrives as a Chapter marker; every other marker arrives as a standard marker. Final Cut has no marker colors,
+so colors don't carry over; Manifold tells you how many were dropped. Final Cut discards a marker that starts inside
+another marker's range, so Manifold ends that range on the frame before the marker inside it, and tells you how many
+ranges it shortened. Your markers in Manifold are unchanged. The file contains the full path to your media,
+and uses the clip's own timecode, not a start timecode you set for a file without one.
+
 **To make chapters for YouTube:** export as **Chapter List — YouTube (.txt)** and paste the result into the video's
 description. If the list breaks one of YouTube's chapter rules (the first chapter at 00:00, at least three chapters,
 each at least 10 seconds long), Manifold tells you after the export.
 
 Chapter lists count time from the file's first frame, not from its timecode, as YouTube and ffmpeg expect.
 
-### Import markers from DaVinci Resolve or Avid Media Composer
+### Import markers from DaVinci Resolve, Avid Media Composer or Final Cut Pro
 
 1. Export the markers:
    - In Resolve, choose **Timeline ▸ Export ▸ Timeline Markers to EDL**.
    - In Media Composer, open the **Markers** window and choose **Export Markers** from its menu, as XML.
+   - In Final Cut Pro, select the project (or the clip in the browser) and choose **File ▸ Export XML…**.
 2. In Manifold, open the same clip and choose **File ▸ Import Markers…**.
-3. Choose the EDL or XML file and click **Import**.
+3. Choose the EDL, XML, FCPXML or FCPXMLD file and click **Import**.
 
 Manifold reports how many markers it imported and anything it skipped. Importing the same file twice adds nothing
 new, and an import can be undone in one step with **Edit ▸ Undo**.
@@ -193,7 +209,14 @@ their duration and the nearest of Manifold's colors.
 Markers from every track come in, and the file's timecodes are read at the clip's own frame rate, since Media
 Composer's marker files don't state one.
 
-Manifold doesn't read Premiere Pro or Final Cut Pro marker files, or Media Composer's text (.txt) marker exports.
+Final Cut Pro's markers come from every use of your clip in the file, in the browser or in a project, at the same frames
+of the clip however it was trimmed. Standard markers arrive Blue, to-dos Red, completed to-dos Green, and Chapter
+markers Yellow with the keyword "chapter", so they export to Final Cut as Chapter markers again. Names, notes, durations
+and keyword ranges that start at a marker carry over. Markers you add to a clip in a project belong to that project in
+Final Cut: export the project, not the browser clip. Manifold skips, and counts, markers on other clips, on a retimed use
+of the clip, and in a file whose frame rate isn't the clip's.
+
+Manifold doesn't read Premiere Pro marker files, or Media Composer's text (.txt) marker exports.
 
 ### When a file has no timecode
 

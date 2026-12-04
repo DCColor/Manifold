@@ -502,7 +502,7 @@ real `streamBookmarks`, the 8 real stream items and the license key names were u
 failed at DNS, as expected. The Studio-to-Air round trip connected to a real stream, 2026-11-05 (below). No run against local OBS SRT and
 MediaMTX by name is recorded.
 
-Found and fixed in the pass: the password fields' hints read as labels and Export gave no reason for being greyed. Both fields now have a
+Found and fixed in the pass: the password fields' hints read as labels and Export gave no reason for being grayed. Both fields now have a
 title above them and a line says what Export is waiting for. The Export and Import caption now names streams.
 
 The Air, signed build (A6):
@@ -527,7 +527,7 @@ Step 13 has no result recorded.
 **A5 result, 2026-11-04** (Profile, `.build-cc`, one windowed launch, sandbox `a5`, fixtures only, no keystrokes; real double-clicks and
 drags from a Finder window by synthesized pointer events):
 - **Type:** `com.graviton.manifold.settings`, not dynamic, kind "Manifold Settings", conforms to `public.json` and `public.data`, not
-  `public.movie`. **Icon:** the system's generic text document labelled MANIFOLDSETTINGS. No document artwork exists.
+  `public.movie`. **Icon:** the system's generic text document labeled MANIFOLDSETTINGS. No document artwork exists.
 - **Double-click:** encrypted asked for the password first, then the preview. Plain (through Launch Services to the pid) went straight to the
   preview. Either way one process and one window: the window SwiftUI made closed, and the sheet was on the existing one. Damaged: the refusal
   on the player window. A second file while a preview was up: declined, no stray window.

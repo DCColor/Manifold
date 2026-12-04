@@ -7,7 +7,14 @@ alerts, banners, Settings, accessibility labels, export summaries and the files 
 Scans STRING LITERALS (never comments) in App/ and Packages/*/Sources, Swift and Objective-C, and the
 release notes as text: RELEASE_NOTES.md and docs/release-notes/*.md (Robbie, 2026-11-16), and the user
 manual's chapters, docs/manual/*.md except OUTLINE.md (Robbie, 2026-11-27), and the Sync and Color Guide,
-docs/guides/*.md (Robbie, 2026-11-28).
+docs/guides/*.md (Robbie, 2026-11-28). Every line of those is checked, quotes included: it is all user-facing.
+
+Every other Markdown file under docs/ (plans, findings, BUGS.md, fixture READMEs, OUTLINE.md; Robbie, 2026-12-03) is
+checked as prose (`doc_findings`). Text there that quotes something else is skipped: inline code and fenced blocks, URLs
+and link targets, "double-quoted" and “curly-quoted” text (old UI strings, log lines, other people's words), and a token
+that is a name rather than a word: a path or file name, an identifier (`_`, camelCase, `colour-s3`), or a British/American
+pair (`colour/color`). To mention a British spelling in prose, put it in backticks or quotes. Skipped: docs/*-changelog.md
+(commit titles, copied word for word) and the vendored Blackmagic SDK folders (not ours, gitignored).
 Also flags day-month-year dates ("16 November 2026"): write "November 16, 2026".
 Not scanned, on purpose:
   * a literal inside a log call (NSLog, print, os_log, Logger methods, fatalError, assert…), or
@@ -52,7 +59,8 @@ ISE_OK = re.compile(r"""(?ix)^(
     \w*mis(e|es|ed|ing) | advertis\w* | expertis\w* | chastis\w* | exercis\w* | franchis\w* |
     merchandis\w* | cruis\w* | bruis\w* | paradis\w* | treatis\w* | anis(e|ette) | chais\w* |
     \w*tois(e|es) | porpois\w* | valis\w* | turquois\w* | elis(e|es) | louis\w* | denis\w* |
-    mortis\w* | precis\w* | concis\w* | excis\w* | incis\w* | dais\w* | appris\w*
+    mortis\w* | precis\w* | concis\w* | excis\w* | incis\w* | dais\w* | appris\w* |
+    kaiser\w*                                                       # the Kaiser window: a name
 )$""")
 # "dialogue" is allowed (Robbie, 2026-11-16).
 # "tick" is British only as a checkbox verb or state ("tick the box", "tick only if", "is ticked"); "untick*" is
@@ -62,11 +70,11 @@ _TICK_OBJ = r"(box|boxes|checkbox|checkboxes|option|options|setting|settings|ite
 TICK_UI = re.compile(r"""(?ix)
     \btick(s|ed|ing)?[\s-]?box(es)?\b                                         # tick box, tickbox, tick-box
   | \btick(s|ing)?\s+(the|this|that|a|an|each|every|both|any|one|it|them)\s+(\S+\s+){0,3}?""" + _TICK_OBJ + r"""\b
-  | \btick\s+only\s+(if|when)\b                                               # "tick only if"
+  | (?<!\bone\s)(?<!\ba\s)\btick\s+only\s+(if|when)\b                         # "tick only if"; not "one tick only if"
   | (^|[.!?;:]\s+|[(“"‘']\s*)tick\s+(to|here|it|this|the|a|an|each|every|both|any|one|only|if|when|once)\b
                                                                                # sentence-initial imperative
   | \b(is|are|was|were|be|been|being|stays?|remains?|left|keep|kept|box|checkbox|option|setting|item|when|if
-        |while|once|unless)\s+ticked\b                                          # checkbox state
+        |while|once|unless)\s+ticked\b(?!\s+by\b(?!\s+default\b))              # checkbox state; "ticked by a pacer" is a clock
   | \bticked\s+by\s+default\b
 """)
 # Day-month-year dates, in any scanned text.
@@ -219,7 +227,7 @@ SELF_CHECK_FAIL = [
     "tick only if you need it", "Tick to enable", "Untick it to stop", "untick", "unticked",
     "Unticking the option hides it", "the box is ticked", "When ticked, Manifold logs it",
     "stays ticked after relaunch", "ticked by default", "a tick box", "the tickbox", "tick-box",
-    "ticking each option", "colour", "16 November 2026",
+    "ticking each option", "colour", "16 November 2026", "the box is ticked by default",
 ]
 SELF_CHECK_PASS = [
     # the clock-tick strings that failed the old word rule (2026-11-20), and the old ALLOW entries:
@@ -235,6 +243,183 @@ SELF_CHECK_PASS = [
     "[AV-LAG] tick=%.4f pts=%.5f", "on every tick the pacer presents the frame", "skip the tick if it is late",
     "one tick only", "video on the display tick, audio on a dedicated pump", "timeBase=%d/%d (%.6f s/tick — %@)",
     "tickMs", "ticks", "Check the box to include file names", "checked by default", "color", "November 16, 2026",
+    "the window is ticked by the display link", "it is ticked by an output pacer instead",
+    "can be due in one tick only if a tick is later than P", "the Kaiser window", "Kaiser", "the window is ticked by",
+]
+
+
+# British → American, for the suggestion printed with a finding (and the one-off docs conversion of 2026-12-03).
+AMERICAN_WORDS = {
+    "programme": "program", "programmes": "programs", "artefact": "artifact", "artefacts": "artifacts",
+    "catalogue": "catalog", "catalogues": "catalogs", "analogue": "analog", "judgement": "judgment",
+    "judgements": "judgments", "fulfil": "fulfill", "ageing": "aging", "enrol": "enroll", "enrols": "enrolls",
+    "enrolment": "enrollment", "aluminium": "aluminum", "defence": "defense", "offence": "offense", "metre": "meter",
+    "metres": "meters", "litre": "liter", "litres": "liters", "fibre": "fiber", "fibres": "fibers", "calibre": "caliber",
+    "whilst": "while", "amongst": "among",
+}
+
+
+def american(word):
+    """The American spelling of one flagged word, in the same case (UPPER, Title or lower)."""
+    w = word.lower()
+    if w in AMERICAN_WORDS:
+        a = AMERICAN_WORDS[w]
+    else:
+        a = re.sub(r"(col|behavi|fav|hon|lab|neighb|flav)our", r"\1or", w)
+        a = re.sub(r"^grey", "gray", a)
+        a = re.sub(r"centr(e|es|ed|ing)$", lambda m: {"e": "center", "es": "centers", "ed": "centered",
+                                                       "ing": "centering"}[m.group(1)], a)
+        a = a.replace("licenc", "licens")
+        a = re.sub(r"(label|model|travel|signal|level|dial|total|fuel|channel|cancel|tunnel|pixel)l(ed|ing)$", r"\1\2", a)
+        a = a.replace("manoeuvr", "maneuver")
+        a = re.sub(r"^analys(e|es|ed|ing)$", r"analyz\1", a)
+        a = re.sub(r"^untick", "uncheck", a)
+        if a == w and BRITISH.fullmatch(w) and not ISE_OK.match(w):
+            a = re.sub(r"is(e|es|ed|ing|ation|ations|er|ers|able)$", r"iz\1", a)
+    if word.isupper():
+        return a.upper()
+    if word[:1].isupper():
+        return a[:1].upper() + a[1:]
+    return a
+
+
+# Docs other than the user-facing ones: what quotes something else, and so is not checked (see the header).
+DOC_QUOTED = re.compile(r'`[^`\n]*`|<https?://[^>]*>|\]\([^)]*\)|(?:https?|file)://\S+|“[^”\n]*”|"[^"\n]*"')
+DOC_FENCE = re.compile(r"^\s*(```|~~~)")
+# Words a doc may use as they are. "analyses" is also the plural noun, which is American.
+DOC_OK = {"analyses"}
+# (file, word as written, the line it must be on or None): a proper name its owner spells the British way.
+DOC_NAMES = [
+    ("docs/MARKER_EXPORT_PLAN.md", "Grey", None),                 # Media Composer's marker color, as its files spell it
+    ("docs/MARKER_EXPORT_PLAN.md", "grey", r"^\| grey \| Grey \|"),  # Joey's marker named after it (§10.9 table)
+]
+
+
+def doc_name(rel, word, line):
+    return any(rel == f and word == w and (rx is None or re.search(rx, line)) for f, w, rx in DOC_NAMES)
+
+
+def doc_name_token(line, start, end, word):
+    """True when the flagged word at line[start:end] is part of a name, not a word: a path or file name, an identifier
+    or a British/American pair."""
+    a, b = start, end
+    while a > 0 and not line[a - 1].isspace():
+        a -= 1
+    while b < len(line) and not line[b].isspace():
+        b += 1
+    tok = line[a:b].lstrip("([{*_~\"“‘'").rstrip(")]}*.,;:!?…~\"”’'")
+    if "_" in tok or re.search(r"[a-z][A-Z]", tok) or re.search(r"\w\.\w", tok):
+        return True                                          # identifier, file.ext
+    if re.search(r"(^|-)[a-z]\d+\b", tok) and "-" in tok:
+        return True                                          # colour-s3, colour-l4 (folder names)
+    if "/" in tok:
+        parts = tok.split("/")
+        if tok[:1] in "~/." or tok.endswith("/") or american(word).lower() in (p.lower() for p in parts):
+            return True                                      # a path, or colour/color
+    return False
+
+
+# A quoted or code span may run across a line break, but not across a blank line, and is at most 400 characters.
+DOC_QUOTED_MULTI = re.compile(r'`(?:[^`\n]|\n(?![ \t]*\n)){1,400}?`|“(?:[^”\n]|\n(?![ \t]*\n)){1,400}?”'
+                              r'|"(?:[^"\n]|\n(?![ \t]*\n)){1,400}?"')
+
+
+def doc_protected(text):
+    """Character ranges of one doc's text that quote something else: fenced blocks, then code spans, quotes, URLs and
+    link targets (a span may cross a line break)."""
+    spans, fence, pos = [], None, 0
+    for line in text.split("\n"):
+        end = pos + len(line) + 1
+        if DOC_FENCE.match(line):
+            fence = pos if fence is None else spans.append((fence, end))
+        pos = end
+    if fence is not None:
+        spans.append((fence, len(text)))
+    def inside(i):
+        return any(a <= i < b for a, b in spans)
+    found = []
+    for rx in (DOC_QUOTED_MULTI, DOC_QUOTED):
+        for m in rx.finditer(text):
+            if not inside(m.start()):
+                found.append((m.start(), m.end()))
+    return spans + found
+
+
+def doc_matches(rel, text):
+    """(position, word) of every British word in one doc's prose."""
+    spans = doc_protected(text)
+    starts = [0] + [i + 1 for i, ch in enumerate(text) if ch == "\n"]
+    for m in BRITISH.finditer(text):
+        word = m.group(0)
+        if ISE_OK.match(word) or GREY_OK.match(word) or word.lower() in DOC_OK:
+            continue
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        ls = text.rfind("\n", 0, m.start()) + 1
+        le = text.find("\n", m.end())
+        line = text[ls:le if le >= 0 else len(text)]
+        if doc_name(rel, word, line):
+            continue
+        if doc_name_token(line, m.start() - ls, m.end() - ls, word):
+            continue
+        yield m.start(), word
+
+
+def doc_prose_findings(rel, text):
+    """Findings in one engineering doc's prose."""
+    lines = text.split("\n")
+    def line_of(i):
+        return text.count("\n", 0, i) + 1
+    for i, word in doc_matches(rel, text):
+        n = line_of(i)
+        yield rel, n, word, f"British spelling (write '{american(word)}')", lines[n - 1].strip()
+    spans = doc_protected(text)
+    pos = 0
+    for n, line in enumerate(lines, 1):                      # line by line: TICK_UI anchors on a line's start
+        for rx, why in ((TICK_UI, "British 'tick' (checkbox sense: check / select / checked)"),
+                        (DMY, "day-month-year date")):
+            for m in rx.finditer(line):
+                if not any(a <= pos + m.start() < b for a, b in spans):
+                    yield rel, n, m.group(0).strip(" .!?;:(“\"‘'"), why, line.strip()
+        pos += len(line) + 1
+
+
+def doc_paths(root):
+    """Every Markdown file under docs/ that `note_findings` does not already check."""
+    docs = os.path.join(root, "docs")
+    strict = {os.path.join(docs, d) for d in ("release-notes", "guides")}
+    for dp, dn, fn in os.walk(docs):
+        dn[:] = sorted(d for d in dn if not d.startswith(".") and not d.startswith("Blackmagic")
+                       and os.path.join(dp, d) not in strict)
+        for f in sorted(fn):
+            if not f.endswith(".md") or f.endswith("-changelog.md"):
+                continue
+            if os.path.basename(dp) == "manual" and dp == os.path.join(docs, "manual") and f != "OUTLINE.md":
+                continue                                         # the manual's chapters: note_findings, strictly
+            yield os.path.join(dp, f)
+
+
+def doc_findings(root):
+    for path in doc_paths(root):
+        with open(path, encoding="utf-8") as fh:
+            yield from doc_prose_findings(os.path.relpath(path, root), fh.read())
+
+
+# Doc prose (doc_prose_findings) the rules must FAIL and must PASS, as (file, text).
+DOC_SELF_CHECK_FAIL = [
+    ("docs/X.md", "The colour is wrong."), ("docs/X.md", "**Colours:** none."), ("docs/X.md", "### 4.1 Colours\n"),
+    ("docs/X.md", "an unrecognised code"), ("docs/X.md", "the box is ticked."), ("docs/X.md", "on 30 July 2026"),
+    ("docs/X.md", "the 16-colour sweep"), ("docs/X.md", "> a callout about behaviour"),
+    ("docs/MARKER_EXPORT_PLAN.md", "a grey patch is Grey in Avid"),     # lowercase "grey" here is a word
+]
+DOC_SELF_CHECK_PASS = [
+    ("docs/X.md", "the `colour` local"), ("docs/X.md", 'the brief says "Highlight colour"'),
+    ("docs/X.md", "the `[EDR] colour\nstate installed` line"), ("docs/X.md", "“reproduced under\n**Licences**”"),
+    ("docs/X.md", "```\nno colour management\n```"), ("docs/X.md", "in build/colour-s3/ and colour-s3"),
+    ("docs/X.md", "colour/color both"), ("docs/X.md", "`AIR-COLOUR-TEST.md` and AIR-COLOUR-TEST.md"),
+    ("docs/X.md", "pq_colour_patches.mov, colourDescription"), ("docs/X.md", "the Python analyses"),
+    ("docs/X.md", "the Kaiser window"), ("docs/X.md", "the window is ticked by\nthe pacer"),
+    ("docs/MARKER_EXPORT_PLAN.md", "Gold and Grey"), ("docs/MARKER_EXPORT_PLAN.md", "| grey | Grey | Black |"),
 ]
 
 
@@ -243,6 +428,10 @@ def self_check():
     wrong = [f"should FAIL but passes: {t!r}" for t in SELF_CHECK_FAIL if not list(check_text(t))]
     wrong += [f"should PASS but fails ({[w for w, _ in check_text(t)]}): {t!r}" for t in SELF_CHECK_PASS
               if list(check_text(t))]
+    wrong += [f"doc prose should FAIL but passes: {t!r}" for r, t in DOC_SELF_CHECK_FAIL
+              if not list(doc_prose_findings(r, t))]
+    wrong += [f"doc prose should PASS but fails ({[f[2] for f in doc_prose_findings(r, t)]}): {t!r}"
+              for r, t in DOC_SELF_CHECK_PASS if list(doc_prose_findings(r, t))]
     return wrong
 
 
@@ -295,14 +484,14 @@ def main():
             return 1
         print("check-us-spelling --logs: no British spellings or day-month-year dates in log text.")
         return 0
-    bad = list(findings(root)) + list(note_findings(root))
+    bad = list(findings(root)) + list(note_findings(root)) + list(doc_findings(root))
     for rel, line, word, why, text in bad:
         print(f"{rel}:{line}: {why} '{word}': {text[:120]!r}")
     if bad:
         print(f"\n{len(bad)} finding(s). Use American spelling, or, for log text built outside a log "
               "call, add it to ALLOW in scripts/check-us-spelling.py.")
         return 1
-    print("check-us-spelling: no British spellings or day-month-year dates in user-facing strings or release notes.")
+    print("check-us-spelling: no British spellings or day-month-year dates in user-facing strings, release notes or docs/.")
     return 0
 
 

@@ -114,7 +114,7 @@ buffer, are the reverse. It is not the default-output stall:
     since 0.9.3 has at most 2 (about 96 frames, at output start). Block 5 has 4,141.
 - **Code diff from 0.9.4 to `e80dc2b`** (`git diff fbb67a8 e80dc2b`):
   - `App/DeckLink/DeckLinkBridge.mm`: 3 lines, moving `#include <os/lock.h>` out of `#if DEBUG` (the Release compile fix, `a6f541c`). No
-    behaviour change.
+    behavior change.
   - `App/DeckLink/DeckLinkService.swift`: 3 lines, `MANIFOLD_DECKLINK_CADENCE_LOG=2` accepted as well as `1`. Log only.
   - `FrameEngine.swift`: 85 lines, all start timecode (`setFileTimecode`, `refreshTimecode`, the override), chapter-metadata removal and
     the `frameRouteDecided` subject. No audio, pump, flush, Stage 2 or tap line.

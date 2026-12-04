@@ -4,7 +4,7 @@ Shipping defects that are understood but not yet fixed. Each entry states what i
 nobody has reported it (if that is the interesting part), and what it blocks.
 
 A FIXED entry stays here, marked, until the fix has been through a real session — the write-up is
-what makes a regression recognisable, and deleting it the day the patch lands is how the same bug
+what makes a regression recognizable, and deleting it the day the patch lands is how the same bug
 gets rediscovered from scratch.
 
 The file opens with the **release scope** for 1.0, then a **pre-ship checklist** — work that is
@@ -57,7 +57,7 @@ held back until after release, and the numbered defect entries follow.
      *Stage 3b, S2 — results*). **S3 and S4 built and run unattended 2026-10-11** (§6.10,
      *Stage 3b, S3 and S4 — results*); **committed (`0b06de1`)**; its refusal rule refined 2026-10-11,
      committed (`314dd6e`) (§6.10, *S3/S4 follow-up*). S5 (the OBS pass) is attended.
-   - The colour override, Stages B–E (§6.9). **Stage B (SRT, per session) built and run unattended
+   - The color override, Stages B–E (§6.9). **Stage B (SRT, per session) built and run unattended
      2026-10-12, all seven predictions passed, committed (`4bc42b4`)** (§6.9, *Stage B*). **Stage C (WHEP,
      per session) built and run unattended 2026-10-12, all seven passed, committed (`631ad92`)** (§6.9,
      *Stage C*; one log-label defect found by P5 and fixed before the results). **Stage D (save per
@@ -66,9 +66,9 @@ held back until after release, and the numbered defect entries follow.
      fixes and sorted bookmark keys as separate pieces; every prediction passed; committed (`f926f47` sorted keys,
      `5ed306f` the HLS codes and the override)** (§6.9, *Stage E*).
      The override is now on all four transports.
-   - **The remaining colour work, planned as S0–S6** (`COLOR_MANAGEMENT_FINDINGS.md` §6.11: audit, decisions
+   - **The remaining color work, planned as S0–S6** (`COLOR_MANAGEMENT_FINDINGS.md` §6.11: audit, decisions
      and predictions; decided, Robbie, 2026-10-12). In this order:
-     - **S0** — read-only pre-checks: the LG's profile primaries, the colourspace probe on every
+     - **S0** — read-only pre-checks: the LG's profile primaries, the colorspace probe on every
        primaries/transfer pair, the tags on the Rec.2020 SDR test file, and the ffmpeg fixtures (9-1-9, 9-14-9,
        11, 6, case (g)).
      - **S1** — Phase 3, Reference: **BT.1886** with each display's black and white luminance (Lb = 0 is exactly
@@ -98,7 +98,7 @@ held back until after release, and the numbered defect entries follow.
        fixed (S3 changes no matrix):** the shader's 601 decode over-saturates by ×1.138, and files lose the 601
        and BT.470BG matrix codes (both below). Open: S3-5 by eye on the LG (attended); 6 and 5 amounts outside
        ±2 (direction right). **Both 601 defects fixed in the S3 follow-up, built and run unattended 2026-10-12, committed
-       `500e58d`** (§6.11, *S3 follow-up — the two 601 defects*). **MXF / DNx now take colour from the
+       `500e58d`** (§6.11, *S3 follow-up — the two 601 defects*). **MXF / DNx now take color from the
        container (decided, Robbie): built and run 2026-10-12, committed `638b05c`** (§6.11, *MXF / DNx:
        the container drives the picture*); case (g) S3-4 passes on both paths. The decoded offscreen of 601
        files is now within 4 10-bit codes of nominal (was 130–159 off); scopes, SDI and readout say 601. Case (g)'s
@@ -118,9 +118,9 @@ held back until after release, and the numbered defect entries follow.
        results*).
        - **Decided (Robbie, 2026-10-13):** file overrides are per window and reset to Auto on a new file;
          Custom is on every transport and on files; it is saved per bookmark as `custom:p-t-m`, which older
-         builds read as Auto; a Reset item sits at the top, greyed on Auto.
-       - **Custom:** the S3 table's values only. PQ and HLG on non-HDR primaries are greyed, with the reason.
-       - **The file override:** goes through the one colour setter, and the renderer decodes with the
+         builds read as Auto; a Reset item sits at the top, grayed on Auto.
+       - **Custom:** the S3 table's values only. PQ and HLG on non-HDR primaries are grayed, with the reason.
+       - **The file override:** goes through the one color setter, and the renderer decodes with the
          override's matrix, so picture, scopes, SDI tag and readout move together.
        - **Results:** P1–P9 pass.
          - A 709 file under Custom 9-1-9 equals a file retagged 9-1-9, byte for byte, through the exports.
@@ -140,7 +140,7 @@ held back until after release, and the numbered defect entries follow.
        **Audited and decided 2026-10-13** (§6.11, *S6 — LUT: audit, decisions and plan*):
        - **Decided (Robbie, 2026-10-13):** trilinear and tetrahedral as an app-wide setting, default tetrahedral (D1);
          input outside the domain clamped (D2); the LUT a third input to `publishColorState`, with source codes and
-         picture codes, and the CLAUDE.md colour-setter rule amended in L2 (D3); output space = the presets + Custom,
+         picture codes, and the CLAUDE.md color-setter rule amended in L2 (D3); output space = the presets + Custom,
          default Same as source, remembered per LUT (D4); caps 65³ / 65 536 (D5); Bypass LUT, no hold key (D6);
          unknown keywords ignored and named (D7); no video-levels toggle (D8); no drag-and-drop (D9).
        - **Stages:** L0 parser, CPU reference and generator (package only) → L1 shader → L2 tags → L3 UI → L4 the
@@ -157,7 +157,7 @@ held back until after release, and the numbered defect entries follow.
          codes (D3), the *LUT Output Space* picker (D4: Same as Source, presets, Custom; *LUT Outputs*, "Same as
          Source (no change)" since 2026-10-24), and the tags. Scope
          headers, scope maths, the SDI tag, the v210 matrix, the export ICC, EDR, Reference and the CIE scope follow
-         the picture; the Source line and the decode matrix stay the source's. The CLAUDE.md colour-setter rule is
+         the picture; the Source line and the decode matrix stay the source's. The CLAUDE.md color-setter rule is
          amended. P1 (16 files byte-identical to HEAD with no LUT), P2, P4, P5, P7, P8 and the gates pass; P6 by
          reading. Not exercised: SDI on a running output, a live source with a LUT, Custom as the output space
          through the menu.
@@ -166,7 +166,7 @@ held back until after release, and the numbered defect entries follow.
          L2 since committed (`e9b3407`).
        - **L3 built and run unattended 2026-10-14, not committed** (§6.11, *L3 — results*):
          - **What it adds:** Recent LUTs (`recentLUTs`: path, bookmark, output space; never written over when
-           unreadable; Clear Menu; a missing file greyed). Bypass LUT (keeps the LUT loaded; the no-LUT path while
+           unreadable; Clear Menu; a missing file grayed). Bypass LUT (keeps the LUT loaded; the no-LUT path while
            bypassed). The readout line (the chain readout's LUT row, the menu, `[CHAIN] LUT`), the title suffix, the
            amber "+ LUT" face, and refusal banners in place of L1's sheet.
          - **No source:** the readout and the scope headers say "no source" (`WindowDeck.hasSource`), including the
@@ -228,7 +228,7 @@ held back until after release, and the numbered defect entries follow.
          - On the fix's first run, ⌃⌥⇧D never reached the app (no `[SRT] tearing down`), so its T4 was read with the
            stream still up. The driver now presses until the log shows the release.
          - Not exercised: a named bookmark (the code passes `bookmark.name` unchanged), NDI, WHEP and HLS.
-     - **S7** — output HDR signalling, **pre-release, after S6** (D10, decided 2026-10-13): SDI VPID colorimetry and
+     - **S7** — output HDR signaling, **pre-release, after S6** (D10, decided 2026-10-13): SDI VPID colorimetry and
        transfer (SDR / HLG / PQ), and the HDMI HDR InfoFrame on the DeckLink's HDMI daughter card (EOTF plus static
        metadata), from the file's HDR10 metadata or the stream's `[HDR10-SEI]`, with stated defaults when a PQ source
        carries none. Scope: *SDI and HDMI never signal PQ or HLG*, below. **Decided 2026-10-22 (D1–D7, §6.11 *S7*);
@@ -236,7 +236,7 @@ held back until after release, and the numbered defect entries follow.
        unattended the same day, committed (`982a73e`). S7-5 (the reference monitor over SDI and HDMI) is attended and still
        to do. Its SDI-wire half was measured by loopback on 2026-10-23: the wire matches what Manifold sends, ST
        2108-1 included, apart from the two open loopback entries below. Its HDMI-wire half was measured on 2026-10-25 (`23070cb`):
-       pictures and PQ match; HLG is not signalled, SDR after PQ sends no InfoFrame, and a same-mode colorimetry change
+       pictures and PQ match; HLG is not signaled, SDR after PQ sends no InfoFrame, and a same-mode colorimetry change
        drops the link for a frame (entries below). The reference monitor remains. The HDMI entries are parked
        (2026-10-25): retest on a second Mac and on the LG over HDMI. (The third condition, the SDK updated to the 16.4 driver, is void: SDK 16.0 is the current SDK and driver 16.4 shipped no new headers; Robbie, 2026-11-12.)**
    - ☐ **`preferredDynamicRange` in place of `wantsExtendedDynamicRangeContent`** (added 2026-10-30, Robbie). The EDR opt-in on
@@ -246,11 +246,11 @@ held back until after release, and the numbered defect entries follow.
      branch. Acceptance: the As macOS Shows It curves of §3.10c (PQ) and §3.6a, §3.6c, §6.9 (HLG), ASUS and LG, and Reference, Bypass and
      T7/T8 bytes unchanged.
    - ☐ **Re-check As macOS Shows It against QuickTime after every macOS update** (added 2026-10-30, Robbie). QuickTime
-     tone-maps PQ from per-frame tags in a `CAImageQueue`; Manifold reaches the same grey curve through layer metadata
+     tone-maps PQ from per-frame tags in a `CAImageQueue`; Manifold reaches the same gray curve through layer metadata
      (`.automatic` + `hdr10`). These are two paths in macOS, and an update to one could move them apart (§3.10d conclusion 1).
      Run the AVPlayerLayer bench (`.harness/avlayer-src/build.sh`; does its layer tree still match §3.10d?), then the ASUS
      PQ ramp in Manifold against QuickTime (§3.10a: 100 nits → 152, 203 → 187).
-2. **Interlaced support** (decided, Robbie, 2026-10-09): after the colour work, before the shortcut
+2. **Interlaced support** (decided, Robbie, 2026-10-09): after the color work, before the shortcut
    registry. Plan, decisions and predictions: `INTERLACED_FINDINGS.md`. The defect entry: *interlaced
    sources: DeckLink Follow source picks a progressive mode*, below. In 1.0, in this order:
    - **I1 — detect** scan type and field order on both file paths. **Built and run unattended 2026-10-23, committed
@@ -267,7 +267,7 @@ held back until after release, and the numbered defect entries follow.
      locks 1080i at its rate, upper field first, on both inputs; received frames byte-identical to the read-back;
      fields in temporal order over 374–456 fields per run (0 swapped); pictures byte-identical to HEAD; no vertical
      scaling of an interlaced picture. The reference-monitor half of §9 P5 is still to do (attended).
-   - **I3 — per-field 4:2:0 colour** in the renderer. (The 4:2:2 file half is in HEVC Stage 3b, above.) **Built and run
+   - **I3 — per-field 4:2:0 color** in the renderer. (The 4:2:2 file half is in HEVC Stage 3b, above.) **Built and run
      unattended 2026-10-26, commit `afce63d`** (`INTERLACED_FINDINGS.md` §12): a woven interlaced
      file's 4:2:0 chroma is reconstructed from each line's own field in `passthroughFragment`, so the window, scopes,
      export and SDI all get it; the shader matches a per-field reference on the decoder's own planes to 1 code (100 %
@@ -354,7 +354,7 @@ held back until after release, and the numbered defect entries follow.
    - **I4 — on-screen display options:** Weave (default), Field 1 / Field 2, deinterlace at frame rate.
      Per window, not saved. Drawn after the scopes' tap, so scopes, SDI and export keep the original frame.
      **Built and run unattended 2026-10-27, commit `3f7daad`** (`INTERLACED_FINDINGS.md` §14). Color ▸
-     Fields and a control-bar pulldown, offered for woven interlaced files only; every non-Weave view labelled display only
+     Fields and a control-bar pulldown, offered for woven interlaced files only; every non-Weave view labeled display only
      (badge, title, chain Fields row, Inspector Window View row). Field 1 / Field 2 byte-exact to a per-field reference on 25
      files, markers right on TFF and BFF; Deinterlace within 1 ULP (exact against the GPU's round-toward-zero). Exports,
      scopes, SDI read-back and the SDI loop byte-identical to HEAD in every view (5 files × 4 views, 0 different, late = 0
@@ -386,11 +386,11 @@ held back until after release, and the numbered defect entries follow.
    - Keys: compare C / ⇧C / ⌥C, DeckLink ⇧⌘D (⌥⌘D is macOS's Dock key), Disconnect ⌥⌘⌫, Scopes ⌥⌘S, transform chain
      ⌥⌘4, volume ⌘↑ / ⌘↓, mute ⌥⌘↓ (UNVERIFIED as any app's convention).
    - Wording: Override, Next Tag Override, Reset Tags to Source; stored IDs unchanged.
-   - Keyboard Shortcuts… also in the app menu; the window's legend; the pin in the accent colour; the volume control
+   - Keyboard Shortcuts… also in the app menu; the window's legend; the pin in the accent color; the volume control
      no longer shakes.
    - **Not done, from the same notes, not in the brief:** scaling the control bar at small window sizes, and a
      resizable Settings window like the shortcuts window (the Settings window: done 2026-10-27, next entry).
-   ✅ **Settings window redesign and the highlight colour (Robbie, 2026-10-27).** Built and run unattended 2026-10-27,
+   ✅ **Settings window redesign and the highlight color (Robbie, 2026-10-27).** Built and run unattended 2026-10-27,
    commit `2a1b090` (`SETTINGS_REDESIGN.md`; base `a0474e2`):
    - Toolbar tabs: General, Files, Playback, Scopes & Guides, DeckLink Output, Sources, License, and Advanced
      (read-only debug switches) only with the Debug menu on. Why these and not the brief's list: §3. Opens 640 wide,
@@ -406,7 +406,7 @@ held back until after release, and the numbered defect entries follow.
      #D0D0D0, same hue; #645A00 for the default). A one-line note when the highlight is near the live green.
    - Pictures unchanged: 216 / 216 output, read-back and scope files byte-identical to HEAD on the 24-file control set
      (36 / 36 with a blue highlight); SDI loop 0 different, late = 0 dropped = 0. 647 / 647 tests; warnings identical
-     to HEAD. Defaults restored to the snapshot. **Not measured:** the on-screen colour of each use (no screenshots);
+     to HEAD. Defaults restored to the snapshot. **Not measured:** the on-screen color of each use (no screenshots);
      open: Robbie's by-hand checklist (§8) and decisions (§7).
    ✅ **Checklist fixes (Robbie, 2026-10-27, evening).** Built and run unattended 2026-10-27, commit
    `bc735c3` (`SETTINGS_REDESIGN.md` §9; base `2a1b090`):
@@ -418,7 +418,7 @@ held back until after release, and the numbered defect entries follow.
    - **The player window is always dark** (`.preferredColorScheme(.dark)`): control bar, pulldowns, popovers, overlays
      and the window's sheets; Settings, Keyboard Shortcuts and About follow the system. The olive text variant is now
      drawn nowhere.
-   - **Keyboard Shortcuts**: the legend and the dot's tooltip name the highlight-colour dot.
+   - **Keyboard Shortcuts**: the legend and the dot's tooltip name the highlight-color dot.
    - Pictures, scopes, exports and the SDI loop byte-identical to HEAD: see §9.1. 654 / 654 tests. Open: Robbie's
      by-eye list (§9.1) and decisions 6–7.
    ✅ **Small fixes (Robbie, 2026-10-28).** Built and run unattended 2026-10-28, commit `3dead5d`
@@ -491,7 +491,7 @@ held back until after release, and the numbered defect entries follow.
      (was Off), the Aspect rows 1.33 … 2.40 and then Custom with its W/H fields, the Social rows 9:16 … 3:2;
      separator; Social safe zones (toggle, Platform preset, Top, Bot). AX dump, tree vs `cb7d8a1`: that order, those
      labels, nothing else changed. Settings ▸ Scopes & Guides: Scopes, Broadcast safe zones, Frame guide (outside
-     colour and opacity, guide line colour and width), Social safe zones (colour, width, opacity), each row's wording
+     color and opacity, guide line color and width), Social safe zones (color, width, opacity), each row's wording
      as before. Stored values unchanged (code: no `@AppStorage` key, default or `GuideMode` raw value changed; None is
      `guideMode == .off`), so saved selections load. **Not measured:** that a saved selection shows selected; the
      radio rows expose no state to AX (launches with `-guideMode aspect -guideAspect 1.85`, `… 0.5625`,
@@ -537,14 +537,14 @@ held back until after release, and the numbered defect entries follow.
    `predictions-2.md`.
    - **One yellow, #FFE600**, the playhead's, defined once: `AppYellow` (`Packages/ManifoldCore/Sources/PlayheadSlider/
      PlayheadSlider.swift`), `Color.appYellow` in the app (`App/AppYellow.swift`). It marks something turned on or
-     asserted: the pin when pinned (was the accent colour), the playhead's default, the Color control's face when
+     asserted: the pin when pinned (was the accent color), the playhead's default, the Color control's face when
      overridden or a LUT is applied (was amber), the chain readout's override words and LUT line (was amber), the
      hold-to-compare badge (was amber), and Loop when on (was green). Green is kept for live only: the DeckLink output
      button while output runs, and the connected-stream button. The other greens (captions on, the reload button's
      highlight, the scopes tray open, the Inspector's monitored track) and every `Color.accentColor` (the framing-guide
      and empty-state radio marks, the edited stream row, the customised-shortcut dot) now read the yellow. The Bypass
      badge and the warnings stay amber.
-   - **The playhead colour setting** keeps working and changes the playhead only: every other use stays #FFE600
+   - **The playhead color setting** keeps working and changes the playhead only: every other use stays #FFE600
      (decided in the brief). Only Settings and the scrubber read `manifold.playhead.lineColor`.
    - **Text on a light background (Robbie, 2026-10-26):** text whose background follows the appearance uses a darker
      variant in LIGHT appearance only, **#645A00** (`AppYellow.textOnLightHex`, the same hue darkened): WCAG contrast
@@ -553,7 +553,7 @@ held back until after release, and the numbered defect entries follow.
      line, and nothing else (`Color.appYellowText`). Icons, the playhead, the pin, Loop, the compare badge and the Color
      control's face (text on the always-dark control bar) stay #FFE600 in both appearances.
    - **Not tinted (decided):** controls macOS draws itself (switches, segmented pickers, menu and list highlights, focus
-     rings, text selection) still follow the accent colour.
+     rings, text selection) still follow the accent color.
    - **Halved-rate stepping:** on a file whose rate decision 3 halved, one step is one frame of the halved rate (two of
      the file's samples): `FrameEngine.frameGrid` is the track's grid taken in pairs (`FrameGrid.pairingSamples`) when
      `VideoMetadata.frameRateHalvedFrom` is set, else the track's grid unchanged. Seeks and `totalFrames` follow it.
@@ -572,7 +572,7 @@ held back until after release, and the numbered defect entries follow.
      Token check 19 / 19 with the text variant (`build/token-step/token-check2.txt`); unit test resolves #FFE600 / #645A00
      in dark / light. Accessibility, both appearances (per-app launch argument; the system stays Dark): the pin reads
      "Unpin controls" when pinned; the override reached the readout ("overridden (709)", `[CHAIN]` log). Loop's state and
-     the readout popover are not exposed to Accessibility, and no Accessibility attribute carries a colour.
+     the readout popover are not exposed to Accessibility, and no Accessibility attribute carries a color.
    - **For Robbie by eye, on the LG:** the readout's override words and LUT line in light appearance (#645A00, an olive:
      is it still "the yellow"?); the yellow face and words on the control bar over a bright picture (the HUD is 55 %
      black, so over white video #FFE600 is about 3.8:1 and the bar's white text about 4.7:1, estimated as #737373 behind); the compare badge;
@@ -805,8 +805,8 @@ A multi-line-aware re-scan of `App/` + `Packages/` on 2026-09-06 found **six mor
 `AboutWindow.swift`, `LicenseManager.swift` and `DiagnosticsExport.swift` alone, five of them
 user-facing** — none of which the original scan had reported:
 
-- `AboutWindow.swift:466` — the DeckLink trademark notice in `requiredNotices`, "reproduced under
-  **Licences**". Rendered permanently in the Credits pane, not behind a popup, so it was the most
+- `AboutWindow.swift:466` — the DeckLink trademark notice in `requiredNotices`,
+  "reproduced under **Licences**". Rendered permanently in the Credits pane, not behind a popup, so it was the most
   visible hit in the file.
 - `AboutWindow.swift:365` — the NDI attribution note, "The SDK **licence** itself is at …".
 - `AboutWindow.swift:387` — the DeckLink attribution note, "the **licence** carried in that file's
@@ -844,7 +844,7 @@ half of this entry that worked:
   miniature: the string changed, the symbol did not.
 - ~~`App/AboutWindow.swift:642` — `Text("Full licence texts are under “Licences” above.")`~~ → gone
 - ~~`App/AboutWindow.swift:699` — `Text("All licences")`~~ → gone
-- ~~`App/AboutWindow.swift:619` — the missing-licence-text warning~~ → gone
+- ~~`App/AboutWindow.swift:619` — the missing-license-text warning~~ → gone
 - ~~`App/LicenseManager.swift:826` — `Label("Your licence couldn’t be read", …)`~~ → gone
 - ~~`App/LicenseManager.swift:618`~~ → now `App/LicenseManager.swift:811`, reading *"Your stored
   **license** key could not be verified. Please re-enter it, or contact support."* — the most
@@ -1051,7 +1051,7 @@ split cleanly:
 | `:2064` | `#if DEBUG` at `:2063` | fine |
 | **`:814`, `:822`, `:1838`, `:1842`, `:1906`, `:1910`** | **none — ungated** | **the six errors** |
 
-**Present at HEAD.** It predates the colour-bypass spike and is unrelated to it; the spike touched
+**Present at HEAD.** It predates the color-bypass spike and is unrelated to it; the spike touched
 `MetalVideoRenderer.swift` and `ContentView.swift` only, and that Release run reported no errors in
 either.
 
@@ -1202,7 +1202,7 @@ longer true that they all are.** A top-level **Debug** menu shipped in build 18,
 menu bar between View and Window, and it is a categorically more exposed affordance than a chord
 nobody can find by accident. Behind it:
 
-- a **tone generator that REPLACES programme audio** (⌃⌥A, which the menu item now solely owns),
+- a **tone generator that REPLACES program audio** (⌃⌥A, which the menu item now solely owns),
 - a **recorder that writes `.wav` files to the Desktop**,
 - a **renderer-input A/B**,
 - the **desktop-audio lead ladder**.
@@ -1215,7 +1215,7 @@ nobody can find by accident. Behind it:
   `DeckLinkService.audioTrimKey`.
 - `MANIFOLD_DEBUG_MENU=1` — a single run that leaves nothing behind. Same shape as
   `ScrubFrameProducer.stats`.
-- **Latched once at first read** (`static let` with an initialiser closure), so a menu cannot
+- **Latched once at first read** (`static let` with an initializer closure), so a menu cannot
   disappear while a keyboard shortcut it owns stays live.
 - It announces itself in the log when on, and is silent when off.
 
@@ -1264,7 +1264,7 @@ and back in — see *What "done" means* below.
 
 - **Export and import.** Streams go to a file and come back from it. A file with streams is always encrypted with a password the user
   chooses, at least 12 characters (§2.4, §2.5).
-- **What round-trips.** Name, URL, A/V offset, colour override and passphrase. The type and the address are worked out again from the URL,
+- **What round-trips.** Name, URL, A/V offset, color override and passphrase. The type and the address are worked out again from the URL,
   and import mints a new `id` (§1.2, §2.4). *What "done" means* expected passphrases to be named and re-entered. Decision 1 of 2026-11-03
   replaced that: they travel inside the encrypted file, and import asks for nothing beyond the file's password.
 - **Merge or replace.** Stream import never replaces, so there is no replace to confirm. It is add-only, and the preview lists Added,
@@ -1514,7 +1514,7 @@ timestamps" entry; `AUDIO_RESAMPLER_DESIGN.md` §18.11). **2026-12-03:** `script
   - `ContentView`'s ⌃⌥H reads `MANIFOLD_STREAM_DEBUG_URL` (added 2026-10-11). When it is set, ⌃⌥H dials
     that URL instead of the first saved web bookmark, through `connectToStreamURL` (WHEP or HLS by the
     URL), so WHEP and HLS can be run unattended without reading or writing `streamBookmarks`.
-  - ⌃⌥H also reads `MANIFOLD_STREAM_DEBUG_BOOKMARK` (added 2026-10-12, colour override Stage E). When it
+  - ⌃⌥H also reads `MANIFOLD_STREAM_DEBUG_BOOKMARK` (added 2026-10-12, color override Stage E). When it
     is set and the debug URL is not, ⌃⌥H dials the saved stream of that name, of any type, as its row in
     the streaming menu would; a comma list dials the next name on each press (`DebugBookmarkCursor`). It
     reads `streamBookmarks` and writes nothing; the runs that used it put a scratch list in place first.
@@ -1646,7 +1646,7 @@ to send Export Diagnostics for a sync problem.
 
 ## ☐ PRE-SHIP: remove the card-clock measurement hooks
 
-Added 2026-11-05 for `CARD_CLOCK_FINDINGS.md`. Measurement only; none changes behaviour unless its variable is set.
+Added 2026-11-05 for `CARD_CLOCK_FINDINGS.md`. Measurement only; none changes behavior unless its variable is set.
 
 **2026-12-03, one build:** `MANIFOLD_CARDCLOCK_LOG`, `MANIFOLD_AUDIO_CORR_LOG` and `DebugTransportHook`
 (`MANIFOLD_DEBUG_TRANSPORT`) are **env-only under one build**, not removals (*Decided 2026-12-03*, head of this checklist):
@@ -1683,7 +1683,7 @@ What stays and what goes at Stage 3: `CARD_CLOCK_FINDINGS.md` §10.6. The comple
   main: a crash, or the window that never comes on screen which that deinit exists to prevent.
   Nothing has shown it happening; the owning deck is a `@StateObject`, released on main.
 - **Gating:** `#if DEBUG`, so absent from Release and present in Profile (tester) builds. Log only:
-  no assert, and the deinit's behaviour is unchanged.
+  no assert, and the deinit's behavior is unchanged.
 - **Cost when present:** one `Thread.isMainThread` check per sizer teardown.
 - **Decide before ship:** keep it for Profile builds, or remove it. **Any hit** means the deinit
   fix in the post-release list is needed sooner. That fix is chosen from what this shows.
@@ -1735,7 +1735,7 @@ What stays and what goes at Stage 3: `CARD_CLOCK_FINDINGS.md` §10.6. The comple
   - **`MANIFOLD_DECKLINK_REFUSE_MODE_ONCE=1`** (launch environment, added 2026-10-22): the first DeckLink mode check
     of the process reads as refused, so the log-and-retry path can be run on a card that never refuses (*a mode
     switch to 1080p25 was refused once*, below). `#ifdef DEBUG` in `App/DeckLink/DeckLinkBridge.mm`.
-  - **`MANIFOLD_DECKLINK_SIGNAL_TRACE=1`** (launch environment, added 2026-10-22, colour S7 P5): `[SIGNAL-TRACE]`
+  - **`MANIFOLD_DECKLINK_SIGNAL_TRACE=1`** (launch environment, added 2026-10-22, color S7 P5): `[SIGNAL-TRACE]`
     lines with the scheduled-frame index at which the SDI frame's pixels change (an FNV-1a over every 64th v210
     word) and at which its output signal changes. `SignalTrace` in `App/DeckLink/DeckLinkService.swift`, `#if DEBUG`.
     The bridge's `[DeckLink] signal on scheduled frame #N: read-back …` line is NOT this hook: it ships, once per
@@ -1887,7 +1887,7 @@ causes to tell apart: the CPU copy at P010/P216, the HEVC encoder, or the scene 
 # Post-release list
 
 **Not defects, and deliberately not before release.** Work that was decided on but would change
-measured behaviour, or buys nothing for users, close to a release. Each entry says what it would take.
+measured behavior, or buys nothing for users, close to a release. Each entry says what it would take.
 
 ---
 
@@ -1917,7 +1917,7 @@ the migration is guarded.
 **B — a timeout on the launch keychain read (PARKED: medium, about 50–80 lines and 3–4 tests, `LicenseManager.swift`).** The read
 is off the main thread but unbounded: an unanswered prompt leaves the state undetermined for as long as the dialog stays up. Race
 `gatherAtLaunch` against a timer (about 20 s); on timeout take the existing refusal path (hold state, write nothing, `isUsable` on the
-fault) and apply a late result through the normal path. The call itself cannot be cancelled. **Needs a decision first:** a late key
+fault) and apply a late result through the normal path. The call itself cannot be canceled. **Needs a decision first:** a late key
 read still runs `recordLaunchAndEvaluate`, which WRITES the trial clock (`firstLaunch`, `lastSeen`, possibly `voided`), after the app
 has already published a hold. The trial is Manifold's own (not the shared `license.js` client), so it should not need to start in
 `license.js`; confirm.
@@ -2046,7 +2046,7 @@ naming and wording, then behavior that is hard to explain. Items 45-47 came from
     UNKNOWN. `App/ManifoldApp.swift:339`.
 34. ✅ BUILT 2026-11-28, uncommitted (batch 4). Unit-tested only: an attended check would need a trial with 3 days or fewer, and the trial clock is in the real Keychain and is never redirected, by design (`App/KeychainStore.swift`, `licenseItems`), so it is not checked on this Mac. `TrialNotice.text` (LicenseRecord): "3 days left in your trial." / "1 day left in your trial." for 1–3 days, else nil. `LicenseManager.apply` offers it once per launch when the state becomes `.trial` within that window (`trialNotice`, logs `[LICENSE] trial notice offered`); the first window takes it (`takeTrialNotice`) and shows `ContentView.trialNoticeBanner`, a neutral notice with a close button that hides after 9 s. Only the trial state sets it, so a licensed or beta key (`.licensed`) never shows it. Tests in `TrialNoticeTests`. Was: BATCH 4 (Robbie, 2026-11-27): a new feature. Trial days left appear only in Settings ▸ License; nothing warns before the "trial has ended" screen.
 35. ✅ BUILT 2026-11-28, uncommitted, attended check pending (batch 5, Robbie: open a window and present the sheet straight away). The sheet is hosted by a player window, so with none open `begin()` set `isPresenting` and nothing appeared until the next window opened. Help ▸ Export Diagnostics… now checks `DeckRegistry.hasVisibleDeckWindow`; with none, `DiagnosticsExporter.beginInNewWindow` (logs `[DIAG] no window open — opening one…`) and `openWindow(id: PlayerScene.windowID)`, and the new window's `ContentView.onAppear` calls `windowAppeared()`, which presents the sheet once. App-only state, no unit test. Before: UNCHANGED in batch 3: no rename proposed; still to verify with no window open. Batch 4: verify only, in the batch 4 attended checklist. Help ▸ Export Diagnostics… presents its sheet from a player window; with no window open, UNKNOWN. `App/ContentView.swift:978-979`.
-36. ✅ BUILT 2026-11-27, uncommitted, attended check pending (batch 3, naming decisions). The window title adds " — Range: Full (set)" / "Legal (set)" while the Inspector's Range is not Auto (files). Batch 3 check (2026-11-28): FAILED, setting Range to Full added nothing to the title. The marker was driven only by a deferred `engine.$rangeOverride` subscription (`DeckHostView.observeTitleInputs`); why that did not update the title is UNKNOWN (read from code, the chain looks complete, and the build held the change). Fix: the Inspector now sets the range through `WindowDeck.setRangeOverride`, which updates the title at once, as `FileColorOverride.set`, `setDisplayTransform` and the LUT do, and logs `[RANGE] override → Full (title marker on|off)`. The subscription stays as a backstop. Retest (2026-11-28): the title marker works (Window menu). Then (Robbie): show it also (a) in the Inspector's Range row, "→ Full (set)" in yellow, the override colour, and (b) in the file name overlay (N), which showed only the name and now adds the Bypass, Range and color override markers. One source of the words: `RangeOverride.setLabel` / `.marker` (FrameEngine.swift) and `WindowDeck.titleMarkers`, which the title joins and the overlay filters. Built, retest pending. The Inspector's Range override (Auto / Full / Legal) changes the picture with no badge or title marker. `App/InspectorPanel.swift:147-155`.
+36. ✅ BUILT 2026-11-27, uncommitted, attended check pending (batch 3, naming decisions). The window title adds " — Range: Full (set)" / "Legal (set)" while the Inspector's Range is not Auto (files). Batch 3 check (2026-11-28): FAILED, setting Range to Full added nothing to the title. The marker was driven only by a deferred `engine.$rangeOverride` subscription (`DeckHostView.observeTitleInputs`); why that did not update the title is UNKNOWN (read from code, the chain looks complete, and the build held the change). Fix: the Inspector now sets the range through `WindowDeck.setRangeOverride`, which updates the title at once, as `FileColorOverride.set`, `setDisplayTransform` and the LUT do, and logs `[RANGE] override → Full (title marker on|off)`. The subscription stays as a backstop. Retest (2026-11-28): the title marker works (Window menu). Then (Robbie): show it also (a) in the Inspector's Range row, "→ Full (set)" in yellow, the override color, and (b) in the file name overlay (N), which showed only the name and now adds the Bypass, Range and color override markers. One source of the words: `RangeOverride.setLabel` / `.marker` (FrameEngine.swift) and `WindowDeck.titleMarkers`, which the title joins and the overlay filters. Built, retest pending. The Inspector's Range override (Auto / Full / Legal) changes the picture with no badge or title marker. `App/InspectorPanel.swift:147-155`.
 37. ✅ BUILT 2026-11-28, uncommitted, attended check pending (batch 3 retest). History: the batch 3 corner badges (Bypass, COMPARING, A/V; `ContentView.standingMarkers`) were removed on 2026-11-28 (Robbie: nothing drawn over the picture; retest passed). Then, same day (Robbie): **the Bypass marker only comes back**, styled like the field-view marker (dark capsule, amber "BYPASS", `BypassCornerMarker` in `App/ContentView.swift`), top-right, below the field-view marker when both are up. Shown while Bypass is on and the floating bar is hidden, windowed or in full screen; not during a hold (the picture isn't in Bypass then). Logs `[BYPASS] corner marker shown/hidden`. COMPARING and A/V stay on the bar only. The field-view marker is unchanged. The floating bar hides the Bypass, COMPARING and A/V badges after 2 s; full screen shows none of the title markers either.
     `App/WindowDeck.swift:399-417`.
 
@@ -2181,13 +2181,13 @@ grid, behind its own switch) and an overnight A/B, per `CARD_PULL_MARGIN.md` §8
 
 ---
 
-## ✅ CLOSED 2026-11-20, SUPERSEDED by plain B (the 0.9.5 default): option B froze the window ~1 s on a colour-state change while SDI played (Robbie, 2026-11-19, attended check on the LG)
+## ✅ CLOSED 2026-11-20, SUPERSEDED by plain B (the 0.9.5 default): option B froze the window ~1 s on a color-state change while SDI played (Robbie, 2026-11-19, attended check on the LG)
 
-**Closed (Robbie, 2026-11-20).** The freeze was the per-tick switch to a transactional present on a colour-state tick, which plain B
+**Closed (Robbie, 2026-11-20).** The freeze was the per-tick switch to a transactional present on a color-state tick, which plain B
 removed (`WINDOW_PRESENT_PATH.md` §7.5). Plain B is now the default in Profile and Release (`MANIFOLD_PACER_PRESENT_TX` unset or `=0`;
 `=1` restores the transactional present; `PacerSwitches.presentUntransacted`). Its status and residual costs are in the FIXED entry
 below ("on a scaled 60 Hz desktop display … a window present can overrun two periods").
-- **Plain B, attended on the LG at 120 Hz** (`WINDOW_PRESENT_PATH.md` §7.6–§7.8): 24 colour installs with output on, no 1 s stall, 0 pacer
+- **Plain B, attended on the LG at 120 Hz** (`WINDOW_PRESENT_PATH.md` §7.6–§7.8): 24 color installs with output on, no 1 s stall, 0 pacer
   missed deadlines. One window hold of ≥ 0.5 s at an HDR-mode OS ↔ Bypass switch (run 2), the residual listed below.
 - **Nights 6 and 7** (`CARD_PULL_MARGIN.md` §19–§20): 0 `nextDrawable` stalls, 0 present-step overruns in every B-on block.
 
@@ -2224,9 +2224,9 @@ and recovered on the next pull. C+ cannot cover it (`CARD_PULL_MARGIN.md` §18.3
   0 window holds (0 gate timeouts, 0 nil drawables). The only misses were post-seek `perform` ticks (the low entry below).
 
 **B's residual costs: window only, output on only.** None reaches the SDI picture.
-- **A possible one-frame colour or EDR step at a mode switch.** A colour-state tick's state is committed just after its frame's
-  `cb.commit()`, not in one commit with it (`WINDOW_PRESENT_PATH.md` §7.4 option 1). That can show one composite in the wrong colour state,
-  or a one-frame EDR or tone step, at a Display Transform, LUT or colour-space change.
+- **A possible one-frame color or EDR step at a mode switch.** A color-state tick's state is committed just after its frame's
+  `cb.commit()`, not in one commit with it (`WINDOW_PRESENT_PATH.md` §7.4 option 1). That can show one composite in the wrong color state,
+  or a one-frame EDR or tone step, at a Display Transform, LUT or color-space change.
 - **Stretched frames during a live resize.** The same split applies to a new drawable size.
 - **The window may not keep up with 100 or 119.88 fps files at 120 Hz.** **A known limitation for 1.0 (Robbie, 2026-11-27):** it stays in
   the release notes' known limitations, and no 1.0 work is planned for it. Under B the present gate admits a present only with at most one
@@ -2422,10 +2422,10 @@ not these. If a factor reproduces the misses, the present path under it needs it
 ## ✅ FIXED 2026-11-20 (uncommitted): American English in log lines (Robbie, 2026-11-15)
 
 **Fixed:** all 42 log lines (43 words, 21 files) are American, and `check-us-spelling.py --logs` keeps them so.
-- **The words:** colour(s) → color(s), signalling → signaling, behaviour → behavior, synchronisable → synchronizable,
-  dialling → dialing, labelled/Labelling → labeled/Labeling, programme → program, honoured → honored,
-  quantisation/quantised → quantization/quantized, licence → license, recognised → recognized, synthesised → synthesized,
-  RE-LEVELLED → RE-LEVELED. Only the literal on each line changed. Identifiers stay as they are (`.colourDescription`,
+- **The words:** `colour(s)` → color(s), `signalling` → signaling, `behaviour` → behavior, `synchronisable` →
+  synchronizable, `dialling` → dialing, `labelled`/`Labelling` → labeled/Labeling, `programme` → program, `honoured` →
+  honored, `quantisation`/`quantised` → quantization/quantized, `licence` → license, `recognised` → recognized,
+  `synthesised` → synthesized, `RE-LEVELLED` → RE-LEVELED. Only the literal on each line changed. Identifiers stay as they are (`.colourDescription`,
   `unrecognisedScheme`, the `colour` local in `[SCRUB-GEOM]`).
 - **The lines** (line numbers as of this fix):
   - `App/ContentView.swift:322` `[DEBUG-DIAL] … dialing`
@@ -2460,7 +2460,7 @@ not these. If a factor reproduces the misses, the present path under it needs it
   state`, …) are in FIXED or SHIPPED entries, quoting past logs, and were left as recorded. Older logs keep the old
   spellings: a search over logs from before this fix needs the old text.
 - **`check-us-spelling.py`:** removed the 9 `ALLOW` entries whose text is now American (`StreamColorimetry` ×2,
-  `SRTFrameRouter` quantised, `HLSClient` honoured, `DataChannelBridge` and `SenderReportLineFit` synchronisable,
+  `SRTFrameRouter` quantized, `HLSClient` honored, `DataChannelBridge` and `SenderReportLineFit` synchronizable,
   `RE-LEVELLED`, `LicenseRecordSync`, `BitstreamColorCheck`). `--logs` scans exactly the text the default run skips;
   a clock "tick" passes in both modes. `release-mac.sh`'s preflight runs `--logs` after the default run and fails the
   release on a finding (`release-mac.sh:208-225`). Fix a finding together with every matcher of the old text.
@@ -2482,8 +2482,8 @@ or starting with a `[TAG]` prefix is skipped, and log text built outside a log c
 scripts and tests match on log text, so it changes only deliberately, and not in the week of a release soak.
 
 **What remains (2026-11-15, the check's own scanner, run over the text it skips): 42 log lines in 21 files**, 43 words:
-colour(s) 12, signalling 4, behaviour 4, synchronisable 4, dialling 3, labelled/labelling 4, programme 2, honoured 2,
-quantisation/quantised 3, licence 2, recognised 1, synthesised 1, levelled 1. By file: `App/WebRTC/DataChannelBridge.m` 6,
+`colour(s)` 12, `signalling` 4, `behaviour` 4, `synchronisable` 4, `dialling` 3, `labelled`/`labelling` 4, `programme` 2,
+`honoured` 2, `quantisation`/`quantised` 3, `licence` 2, `recognised` 1, `synthesised` 1, `levelled` 1. By file: `App/WebRTC/DataChannelBridge.m` 6,
 `App/MetalVideoRenderer.swift` 4, `App/SRT/SRTAudioDecoder.swift` 3, `App/NDI/NDIService.swift` 3,
 `App/SRT/SRTFrameRouter.swift` 3, `SenderReportLineFit.swift` 3, `App/HLS/HLSClient.swift` 2, `FrameEngine.swift` 2,
 `LicenseRecordSync.swift` 2, `App/Live/StreamColorimetry.swift` 2, `App/Preferences.swift` 2, one each in
@@ -2504,7 +2504,7 @@ quantisation/quantised 3, licence 2, recognised 1, synthesised 1, levelled 1. By
 ## ☐ PRE-SHIP: privacy hardening — P1 built and measured 2026-10-19 (`14e1ea5`); P2 built and tested unattended 2026-10-23 (`3c5526d`), real install migrated automatically 2026-10-24; the licensing port and Release builds to follow
 
 **The audit and the decisions are in `docs/PRIVACY_AUDIT.md`.** It is the input to the privacy
-policy, and the policy may not describe behaviour that has not shipped. Robbie split the fixes into
+policy, and the policy may not describe behavior that has not shipped. Robbie split the fixes into
 stages on 2026-10-19:
 - **P1**, this entry: the license data, the network disk cache, logs, diagnostics and NDI discovery.
 - **P2**, stream secrets in `streamBookmarks` (audit item 2): built 2026-10-23, below.
@@ -2565,7 +2565,7 @@ stages on 2026-10-19:
     and `/opt`;
   - display serial numbers;
   - this Mac's names and NDI senders' host names;
-  - file names, unless the new "Include file names" checkbox is ticked (off by default; folders
+  - file names, unless the new "Include file names" checkbox is checked (off by default; folders
     are withheld either way).
 
   The `[REFERENCE]` line no longer prints the display serial.
@@ -2626,7 +2626,7 @@ Denied each time, so the real install only ever ran the read-failed path):
 and the code are in the audit, *Stage P2*. In short: the existing service
 `tools.graviton.manifold.streams` and its account (the bookmark's UUID) are kept, and the item now
 holds the whole secret (the URL and the SRT passphrase). "Stage D IDs" was read as the bookmark id,
-because Stage D's `storageID` is a colour preset. There are no WHEP bearer tokens and NDI saves
+because Stage D's `storageID` is a color preset. There are no WHEP bearer tokens and NDI saves
 nothing.
 
 **What P2 changed:**
@@ -2640,7 +2640,7 @@ nothing.
 - **The logic is in the package**, `StreamSecrets` (StreamBookmarkModel), so `swift test` runs it
   against an in-memory store:
   - `resolve`: the plist entry plus the item's read gives one secret. For a pre-P2 entry it gives
-    the target the pre-P2 build dialled, byte for byte. That build's launch migration let an inline
+    the target the pre-P2 build dialed, byte for byte. That build's launch migration let an inline
     `?passphrase=` win, and its `connectURL` appended the item's passphrase last.
   - `store`: write, read back, compare. When the write went through but the read-back did not confirm
     it, the item is put back as it was.
@@ -2733,7 +2733,7 @@ items.
 - entries are independent; a machine that never had a secret;
 - an older build's re-save is linked back with no write, and its edited URL wins and keeps the
   passphrase;
-- a migrated entry with no item is "missing", never dialled bare;
+- a migrated entry with no item is "missing", never dialed bare;
 - the item format, the address and the join.
 
 **Not tested here:**
@@ -2918,7 +2918,7 @@ than a rewrite), with 100 Pauses on the wire at 59.94 and 23.976 before and afte
   and stays.
 - **Replacement:** `NSView` / `NSWindow` / `NSScreen.displayLink(target:selector:)`, which returns a
   `CADisplayLink`. Available from macOS 14, so on our 15.0 floor.
-- **Why it is a project, not a swap — the behaviour changes:**
+- **Why it is a project, not a swap — the behavior changes:**
   - Ticks arrive on a run loop (main by default) instead of `CVDisplayLink`'s own high-priority
     thread.
   - The link follows the view's screen. Today's link is created for the active displays and never
@@ -2927,7 +2927,7 @@ than a rewrite), with 100 Pauses on the wire at 59.94 and 23.976 before and afte
   - The timestamps change from `CVTimeStamp` to `timestamp` and `targetTimestamp`.
   - `displayTick` drives frame selection, the NDI video pull, live presentation, the scope feed
     and the offscreen ring that SDI reads. All of them would move with it.
-- **Re-measure, all of it:** A/V sync on every transport (file, NDI, SRT, WHEP, HLS); colour
+- **Re-measure, all of it:** A/V sync on every transport (file, NDI, SRT, WHEP, HLS); color
   byte-identity (`COLOR_MANAGEMENT_FINDINGS.md` §6.8 method, both displays); SDI cadence and
   underruns.
 
@@ -2941,7 +2941,7 @@ than a rewrite), with 100 Pauses on the wire at 59.94 and 23.976 before and afte
   The replacements are `try await asset.loadTracks(withMediaType:)` and
   `try await track.load(.nominalFrameRate)`, on our floor. `makeReader` becomes async.
 - **And:** the teardown's `emitQueue.async { [self] in … }` captures the main-actor `self` in a
-  `@Sendable` closure (#16). It is serialised behind any in-flight tick on purpose, so this is the
+  `@Sendable` closure (#16). It is serialized behind any in-flight tick on purpose, so this is the
   compiler not seeing the design. Fix with an explicit capture.
 - **Why not before release:** the file is `#if DEBUG`, reachable only by a developer keystroke. No user
   benefit, and churn in a harness that has been used for clock measurements.
@@ -3037,12 +3037,12 @@ All five share the signature: pts stuck while the clock runs on, the window pres
 
 ## ☐ OPEN 2026-11-15 — FOUND WHILE BUILDING, NOT A DEFECT YET — DeckLink connector mapping and Share Frame: what is unverified
 
-From the 2026-11-15 build of inactive-sub-device greying, Open Desktop Video Setup and Share Frame… (`docs/ROADMAP_IDEAS.md`). Each
+From the 2026-11-15 build of inactive-sub-device graying, Open Desktop Video Setup and Share Frame… (`docs/ROADMAP_IDEAS.md`). Each
 is a limit or an unknown, to close or promote after the attended steps:
 
 - **Before this build, an inactive sub-device was offered like any other.** The 8K Pro's (2)–(4) vend `IDeckLinkOutput` under
   "SDI 1 & 2 In, SDI 3 & 4 Out" (read-only probe, 2026-11-15), so they were selectable and a start on one gave no picture and no
-  reason. Now greyed, and a start on one is refused with a message.
+  reason. Now grayed, and a start on one is refused with a message.
 - **Profile callbacks cover the devices present at the first device refresh.** A card connected later has none until relaunch.
 - **A DeckLink menu left open during a mapping change may not redraw** (SwiftUI menus). UNKNOWN; the next opening is correct.
 - **Share Frame deletes its file when the service reports done.** If Mail or AirDrop still reads the file after that, the
@@ -3377,9 +3377,9 @@ the frame source's back-pressure or the display tick. *Was: "Not investigated" (
 ## ✅ BUILT 2026-10-25 (commit `6a39299`) — CHANGE (Robbie, 2026-10-25) — DeckLink: an output that ends sends a final black frame tagged SDR
 
 **Asked for (Robbie, 2026-10-25):** when output stops because the user stops it, closes the file or window that owns
-it, or quits, the card should hold black whatever its idle setting, and the last signalling it saw should be SDR.
+it, or quits, the card should hold black whatever its idle setting, and the last signaling it saw should be SDR.
 - **Before:** a stop disabled the output after the last picture, so the card fell back to its idle setting (black, or
-  the last frame) with the last frame's signalling, PQ or HLG included. **Quit ran nothing at all**: the process exited
+  the last frame) with the last frame's signaling, PQ or HLG included. **Quit ran nothing at all**: the process exited
   with the output running.
 - **Now** (`DeckLinkBridge.mm` `stop(endOnBlack)`, `showFinalBlack`; `DeckLinkService.stopScheduledOutput`,
   `stopScheduledOutputForQuit`; a `willTerminate` observer in `ManifoldApp.init`): a frame of video black (Y 64,
@@ -3470,7 +3470,7 @@ it, or quits, the card should hold black whatever its idle setting, and the last
   15 starts) came at a pull where the next frame was already due (by 0.9–10.6 ms) and not yet in front; every skipped
   frame had been in front between the two pulls (the renderer showed it; the pull missed it). This run's rate was far
   higher than the I2 runs': repeats away from edges in 13 of 36 H.264 and 5 of 31 ProRes segments. The prediction's
-  band (≥ 90 % within 2 ms of a swap) was wrong: 62 % were, because the spread is ~10 ms of tick quantisation, not ~1 ms
+  band (≥ 90 % within 2 ms of a swap) was wrong: 62 % were, because the spread is ~10 ms of tick quantization, not ~1 ms
   of jitter. The convert gate is not involved.
 - **Fix** (`MetalVideoRenderer`, `deckLinkRingCount` and `deckLinkPullSlotLocked`): the converted frames are kept in a ring
   of 4 with their source pts. While a FILE plays, the pull hands the card the newest frame due at least the margin
@@ -3565,12 +3565,12 @@ it, or quits, the card should hold black whatever its idle setting, and the last
   drops, so this neither confirms nor rules out the start race. **Cause UNKNOWN; not fixed.** The patch's completion
   lines stay (DEBUG, pre-ship list) for the next time it appears.
 
-## ⏸ PARKED 2026-10-25 — KNOWN LIMITATION (S7-5 HDMI loopback) — DeckLink: HLG is not signalled on HDMI to this sink; no SDK route changes it
+## ⏸ PARKED 2026-10-25 — KNOWN LIMITATION (S7-5 HDMI loopback) — DeckLink: HLG is not signaled on HDMI to this sink; no SDK route changes it
 
 **⏸ PARKED 2026-10-25** (with the other HDMI entries; `docs/HDMI_HDR_SIGNALLING_DECKLINK.md`). Retest: on a second Mac with a DeckLink; on Robbie's LG over HDMI (HLG-capable). (Struck 2026-11-12: "the vendored SDK (16.0) updated to match the 16.4 driver". 16.0, released 2026-04-08, is the current SDK; driver updates 16.4 and 16.5 ship without new headers. Robbie.)
 
 **Found by the HDMI loopback** (`23070cb`); **every SDK route checked 2026-10-25** (§6.11, *S7-5 HDMI follow-up*, item 3).
-- **What:** an HLG source reaches HDMI as Rec.2020 with no transfer signalled. **SDI carries HLG** (EOTF 3, dynamic
+- **What:** an HLG source reaches HDMI as Rec.2020 with no transfer signaled. **SDI carries HLG** (EOTF 3, dynamic
   range HLG, every case).
 - **Routes tried, each after a PQ marker on the same loop (no EDID or persistent setting written):** EOTF 3 with the
   HDR flag clear, set, set with static values, set with values zeroed; colorspace Rec.2020 and Rec.709; the flag set
@@ -3588,7 +3588,7 @@ it, or quits, the card should hold black whatever its idle setting, and the last
 ## ⏸ PARKED 2026-10-25 (S7-5 HDMI loopback) — DeckLink: on HDMI, a sink can stay in PQ after PQ → HLG, after HLG → SDR, and after a colorimetry change; setting the HDR flag on SDR does not help
 
 **⏸ PARKED 2026-10-25** (with the other HDMI entries; `docs/HDMI_HDR_SIGNALLING_DECKLINK.md`). Retest: on a second Mac with a DeckLink; on Robbie's LG over HDMI (HLG-capable). (Struck 2026-11-12: "the vendored SDK (16.0) updated to match the 16.4 driver". 16.0, released 2026-04-08, is the current SDK; driver updates 16.4 and 16.5 ship without new headers. Robbie.)
-Robbie's decision on the options below waits for the retest. Black on stop (below) is separate: it ends an output on SDR, it does not change signalling between files.
+Robbie's decision on the options below waits for the retest. Black on stop (below) is separate: it ends an output on SDR, it does not change signaling between files.
 
 **Found by the HDMI loopback** (`23070cb`). **Re-measured 2026-10-25 within one output session** (§6.11, *S7-5 HDMI
 follow-up*, item 2), which **corrects 23070cb**: there, "SDR with the flag set resets the sink" (control c6) came from
@@ -3664,7 +3664,7 @@ sessions reset the sink whatever the flag (s4, flag clear, reset the same way).
   received pictures match those frames by FNV.
 - **Cause UNKNOWN.** The driver or hardware may apply the colorimetry one frame ahead, or the input may report it one
   frame ahead. One card on both ends cannot separate the two.
-- **To find out:** an SDI analyser on the output, or the reference monitor's behaviour (S7-5's other half).
+- **To find out:** an SDI analyser on the output, or the reference monitor's behavior (S7-5's other half).
 - **HDMI, 2026-10-25** (`23070cb`; §6.11, *S7-5 by loopback — HDMI*): no early colorimetry frame is seen on HDMI. In that frame's
   place there is a one-frame dropout, then two partly written frames (entry above). Consistent with the same lead,
   not established.
@@ -3688,7 +3688,7 @@ sessions reset the sink whatever the flag (s4, flag clear, reset the same way).
   that reads the flag as "static metadata present" would be misled on HLG.
 - **Reproduced 2026-10-25** (`23070cb`) with a control frame (HLG, flag clear) on the SDI input: EOTF 3, flag set, no values,
   dynamic range HLG. **HDMI differs:** nothing is sent for HLG there, and the HDMI input repeats the last PQ InfoFrame,
-  flag set (entries above, *HLG is never signalled on HDMI*).
+  flag set (entries above, *HLG is never signaled on HDMI*).
 
 ---
 
@@ -3723,12 +3723,12 @@ Robbie's D1–D9 replace the "decided scope" below where they differ:
   bit-exact, scaled ones within 1 code of an independent reference, and `late=0 dropped=0` on 22 × 30 s playbacks.
   The 1920×1080 control is byte-identical to `14677a2`.
 - **Different from the scope below:** a source that fits is no longer enlarged. Joey's 1280×720p23.976 goes out
-  1:1, windowboxed, in 1080p23.98, not ×1.5 (decision 1 taken unattended, §6.11). Pixel aspect is honoured where
+  1:1, windowboxed, in 1080p23.98, not ×1.5 (decision 1 taken unattended, §6.11). Pixel aspect is honored where
   declared; the libav path still declares none (its own entry above).
 - **Follow-up 2026-10-23 (`56987a4`; F1, F4).** Decision 1 is now a setting:
   - *Settings ▸ DeckLink Output ▸ SDI scaling*, **Fit to mode** by default. The closest tier, scaled up or down to
     fill it, so Joey's 1280×720p23.976 goes out ×1.5, filling 1080p23.98, as this entry's scope first said.
-  - *1:1 pixels* is the behaviour above, byte-identical to `cb39182` on all 16 fixtures under both mode sets.
+  - *1:1 pixels* is the behavior above, byte-identical to `cb39182` on all 16 fixtures under both mode sets.
   - A live source's mode is chosen once per session and held, so an ABR rung below the top one is fitted, never a
     mode change.
     - Measured in the app, 2026-10-23, on a local throttled HLS ladder (§6.11, *in-app HLS ladder*): 12 rendition
@@ -3753,7 +3753,7 @@ defect, and that title was never written into this file.
   every source that is not exactly 1920×1080 or 3840×2160 is black. That includes 720p, 2K/DCI, vertical (1080×1920),
   square (1080×1080), anamorphic, odd encoder sizes (1920×1088) and any HLS ABR rung below the top one.
 - **The fix (decided scope, not built):** scale to FIT INSIDE the chosen mode, preserving the picture's display
-  aspect (pixel aspect included, so this depends on the geometry work above for libav sources), centred, with
+  aspect (pixel aspect included, so this depends on the geometry work above for libav sources), centered, with
   the rest of the raster at neutral black. Pillarbox for vertical and square, letterbox for wider-than-16:9, a
   plain scale for 720p → 1080p. One filtered resample, in the same pass that already does the v210 4:2:2
   reduction, so chroma is still reduced once at the output (`CLAUDE.md`, the chroma rule). A source that already
@@ -3798,8 +3798,8 @@ defect, and that title was never written into this file.
   tests (`AudioOutputLayoutTests`).
 - ⚠️ **NOT "always Mono or Stereo for 1 or 2 channels", which was the plan, because it was measured to change valid
   files' audio.** The output layout is a mapping, not a label. On generated fixtures, forcing Stereo onto a valid
-  2-channel DiscreteInOrder track decoded SILENCE on both channels; onto Center + LFE it copied the centre to both and
-  dropped the LFE; forcing Mono onto a 1-channel track labelled Left changed the samples. Keeping a validated source
+  2-channel DiscreteInOrder track decoded SILENCE on both channels; onto Center + LFE it copied the center to both and
+  dropped the LFE; forcing Mono onto a 1-channel track labeled Left changed the samples. Keeping a validated source
   layout reproduced HEAD byte for byte on all 11 valid odd layouts tried (Lt/Rt, Binaural, Mid/Side, Headphones,
   DiscreteInOrder, per-channel descriptions, none). Mono/Stereo are the fallback for an untrusted layout only.
 - `FrameEngine.beginAudioReading`: every failure on a track that exists is `AudioPresence.unreadable(channels:)`
@@ -3937,7 +3937,7 @@ censuses: `build/file-leak/`. Item: `100aa4f`'s note "scope publishes grow with 
   - Open burst 1 publish per scope at every file after the first (2 at file 1). Playing: 24 publishes/s per scope at
     every file. `late = 0`, `dropped = 0` in all 40 files.
   - CPU playing: S1 31.6 % at file 1, 34.0 % mean over files 2–20, 34.5 % at file 20; S2 33.1 / 33.4 / 33.4 %.
-  - Footprint +11 / +12 MB over 20 files, levelling off from about file 9 (slope 0.25–0.29 MB per file, files 5–20).
+  - Footprint +11 / +12 MB over 20 files, leveling off from about file 9 (slope 0.25–0.29 MB per file, files 5–20).
     Malloc heap flat in S1 (45.5 → 45.7 MB).
   - Census, file 1 → 20: `FrameEngine` 1, `FileFrameSource` 1, `VTVideoDecoder` 2, `AVAssetReader` 2, `AVPlayer`,
     `AVPlayerItem`, `AVSampleBufferAudioRenderer`, `AVSampleBufferRenderSynchronizer` 1 each, `__NSObserver` 426
@@ -3972,11 +3972,11 @@ censuses: `build/file-leak/`. Item: `100aa4f`'s note "scope publishes grow with 
   this item's memory band; a candidate for its own item.
 - **Other per-file attachments, checked** (step 3): the audio meter (S2, S4: `NSTimer` count and Observation states
   constant; its open burst varies 6–46 with the previous file's peak-hold decay, no trend), the chain readout and the
-  scope colour feed (`__NSObserver` constant), captions (`captions.clear()` on every `currentURL` change), the file
+  scope color feed (`__NSObserver` constant), captions (`captions.clear()` on every `currentURL` change), the file
   watcher (one timer, reused, `SourceFileWatcher.startTimer`), the engine's clock observer (installed once,
   `FrameEngine.installTimeObserverIfNeeded`). **DeckLink output state: not exercised** (enabling output is a persisted
   setting; no defaults were written). `DeckLinkService` is a process-wide singleton, so it is not per file; per-file
-  behaviour with output enabled is UNKNOWN.
+  behavior with output enabled is UNKNOWN.
 - **Predictions** (`build/file-leak/predictions.md`):
 
   | # | Prediction | Result |
@@ -4025,12 +4025,12 @@ before the tree matrix: `build/scope-perf/predictions.md`. Drivers, logs and sum
      scope at 23.976, 56/s for three, 127–146/s for three at 59.94. Each pass also re-ran every scope view in the tray
      (one scope in three slots: 102 scope bodies a second at 23.976). Main thread 45 % at 23.976 with three scopes,
      82–86 % at 59.94.
-  2. **Inside each scope view, every trace publish re-ran the whole scope view** (header, slider, colour picker, gear
+  2. **Inside each scope view, every trace publish re-ran the whole scope view** (header, slider, color picker, gear
      menu) and **redrew its graticule Canvas**. A main-thread `sample` after fix 1 put the waveform and parade value
      graticule (`drawHLGGraticule` and both `graticule` closures) at about a quarter of the main thread's active samples.
   3. **Compute was already correct:** once per new frame per scope (equal to frames, every run, both builds), none
      while paused (0 in every paused window).
-  4. Not in this item: the GPU kernels (parade and vectorscope 13–27 % GPU utilisation, waveform and CIE 2–4 %), and
+  4. Not in this item: the GPU kernels (parade and vectorscope 13–27 % GPU utilization, waveform and CIE 2–4 %), and
      the trace builds and SwiftUI's image preparation off the main thread (below).
 - **Fix, smallest first (three steps, each built and piloted before the next):**
   1. `ScopeModelStore` (`ContentView.swift`): the five models are held by a `@StateObject` that publishes nothing, with
@@ -4055,10 +4055,10 @@ before the tree matrix: `build/scope-perf/predictions.md`. Drivers, logs and sum
   | Waveform + vectorscope + meters | 67.4 (60.1) | 30.3 (19.9) | 69.5 (60.8) | 32.1 (20.0) | 100.5 (86.1) | 37.8 (19.1) |
 
   - **Body passes, tree, every playing run:** `ContentView` 10/s, its tray-off rate. Each scope view 10/s per slot (the
-    window's own passes), never its neighbours' rate. Per-frame redraws only in `ScopeTraceLayer` (3 × frames for three
+    window's own passes), never its neighbors' rate. Per-frame redraws only in `ScopeTraceLayer` (3 × frames for three
     slots, plus the window's passes where the image modifiers read the gutters), and the meters' own view at its tick.
     `FramingGuide` and the scrubber at 10/s. Compute = frames per scope; 0 while paused.
-  - **Live SRT** (a local ffmpeg SRT listener looping the 23.976 H.264 sync clip, dialled through
+  - **Live SRT** (a local ffmpeg SRT listener looping the 23.976 H.264 sync clip, dialed through
     `MANIFOLD_DEBUG_DIAL_URL`; not Cloudflare), waveform + parade + CIE, 20 s: HEAD 50.5–50.8 % (main 36.7–36.8 %),
     tree 33.0–33.5 % (main 6.2–6.3 %), three runs each; tray off 6.7 / 8.0 %. Tree live: `ContentView` and the scope
     views 0 passes a second, the three trace layers 72 (3 × 24). Meters live: 8.3 % both (the meter shows no level
@@ -4099,7 +4099,7 @@ before the tree matrix: `build/scope-perf/predictions.md`. Drivers, logs and sum
   - What is left costs about 6–14 points over tray-off playing (15–25 for three scopes): computing every frame, which
     the rule allows, plus SwiftUI's re-render of each trace CGImage for Core Animation (`CA::Render::copy_image`,
     vImage unpremultiply and convert). Producing the image in the format Core Animation wants, or setting it on a
-    layer directly, could remove the second. It touches the scope picture's colour path, so it needs its own check.
+    layer directly, could remove the second. It touches the scope picture's color path, so it needs its own check.
   - The CIE and vectorscope graticules are plain Canvases and still redraw on the window's 10 passes a second (they are
     not on the trace path any more). `KeyedCanvas` would cover them if wanted; their inputs are wider (the vectorscope
     reads six settings).
@@ -4127,7 +4127,7 @@ window is taller than the visible screen.
 
 **Measured** (files read in place, never copied; exiftool, mediainfo, ffmpeg):
 
-| File | Track matrix | Stored | Codec | Colour | QuickTime shows |
+| File | Track matrix | Stored | Codec | Color | QuickTime shows |
 |---|---|---|---|---|---|
 | `IMG_9457.MOV` | `0 1 0 / -1 0 0 / 2160 0 1` (90° clockwise; ffmpeg "rotation of -90") | 3840 × 2160 | H.264 High@L5.1, 8-bit 4:2:0, 24 fps | Rec. 709, limited; no Dolby Vision | 2160 × 3840, upright |
 | `IMG_5070.MOV` | `-1 0 0 / 0 -1 0 / 1920 1080 1` (180°) | 1920 × 1080 | HEVC Main 10, 4:2:0, 119.95 fps | Rec. 2020 HLG, limited; Dolby Vision 8.4 (base layer HLG, RPU, no EL) | 1920 × 1080, upright |
@@ -4152,7 +4152,7 @@ it. A 9:16 picture was therefore at least 720 × 1280 on any screen, and the scr
 
 1. **Orientation is applied once, in the offscreen pass,** beside the clean-aperture crop (`passthroughVertex`, buffer 1), so
    the window, the four scopes, both exports and the v210 / SDI convert all get the turned picture. A quarter turn draws into
-   an offscreen with its sides exchanged. Quarter turns map pixel centres onto pixel centres, so this is a permutation, not a
+   an offscreen with its sides exchanged. Quarter turns map pixel centers onto pixel centers, so this is a permutation, not a
    resample. The matrix is reduced to one of the eight axis-aligned transforms (`PictureOrientation`, new `PictureGeometry`
    target). Anything else (skew, 45°) is logged `[ORIENT] ⚠️ … drawn as stored` and not applied; the window's shape follows
    the same reading, so the two can't disagree. Sources: AVFoundation's `preferredTransform`, and on the libav path
@@ -4199,7 +4199,7 @@ it. A 9:16 picture was therefore at least 720 × 1280 on any screen, and the scr
   - **Inspector:** Resolution 3840 × 2160, Orientation "Rotated 90° clockwise", Display Size 2160 × 3840 (`IMG_9457`);
     "Rotated 180°" (`IMG_5070`); the DNxHR fixtures read the same from libav; no Orientation row on the control files.
   - **SDI:** `IMG_9457` goes out at 2160p24 as a vertical picture, 2160 × 3840 scaled to 1216 × 2160 at x = 1314
-    (centred on the v210 6-pixel grid), pillarboxed: borders 0 exceptions, the rectangle exact, within 1 code of the
+    (centered on the v210 6-pixel grid), pillarboxed: borders 0 exceptions, the rectangle exact, within 1 code of the
     scorer's own Lanczos-3 reference built from the turned export (`build/sdi-scaling` scorer). HEAD sent it native
     3840 × 2160, sideways. `IMG_5070` goes out native, bit-exact to its own turned v210 conversion.
   - **Unchanged:** the 24-file control set, 216 / 216 files byte-identical to `cfe4fd5` (exports, display read-backs, scope
@@ -4243,17 +4243,17 @@ Pre-existing; not caused by the build 21 fix (`0f74e4a`), which only made these 
 
 **Measured 2026-10-30** (Accessibility frames, LG, overlay HUD pinned; `docs/NARROW_WINDOW_LAYOUT_PLAN.md` §1):
 - At the 720-pt minimum (720 × 569 and 720 × 1280) the HUD's button row lays out at its natural **≈ 1,077 pt** (1,151 with a PQ
-  file's longer colour label) and is centred, so ≈ 180 pt is cut off each side: **Open, Play, Mute** on the left, **Display
+  file's longer color label) and is centered, so ≈ 180 pt is cut off each side: **Open, Play, Mute** on the left, **Display
   transform and Unpin** on the right. Play is unreachable.
 - **The overlays: one cause.** The HUD is held at `maxWidth: 760` + 2 × 16 padding = 792 pt, wider than the window, so the video
   region overhangs it by 36 pt each side. The raster readout (`25% — 720×1280 (window minimum)`) starts 8 pt outside the left edge
   (measured x = 1432, expected 1468); the Inspector ends 6 pt past the right edge (30 pt inside in a wide window). The file-name
-  overlay is centred and unaffected.
+  overlay is centered and unaffected.
 - MacBook Air 2048 × 1332: by calculation, a vertical window opens ≈ 728 pt wide, so the same overflow (≈ 175 pt per side).
 
 **Plan** (`docs/NARROW_WINDOW_LAYOUT_PLAN.md` §2, for Robbie to judge by eye): cap the HUD at the window's width (fixes the
 overlays on its own); three control-bar layouts chosen by `ViewThatFits` (full, compact with a More (…) menu, two-row narrow), with
-Play, the scrubber, Mute, Display transform, DeckLink-while-on and Pin never collapsing; the readout top-centre in narrow windows.
+Play, the scrubber, Mute, Display transform, DeckLink-while-on and Pin never collapsing; the readout top-center in narrow windows.
 
 Target: 0.9.1.
 
@@ -4263,11 +4263,11 @@ behind is gone.
   window narrower than 792 pt and the raster readout and the Inspector sit inside it. The 760-pt cap is now the scrubber's.
 - **Three control-bar layouts,** the first that fits (`ContentView.adaptiveButtonRows`, `ViewThatFits`), in the floating HUD and
   the docked bar alike. **Full:** the row as before. **Compact:** Edit in Flip, Refresh Metadata, Subtitles, Export Frame,
-  Framing Guides and Loop move into More (…), and the colour face is short ("709", "2020 PQ"; "●" when asserted). **Narrow:**
-  two rows: Open, Play | Mute, Audio track, Loop | Inspector, Scopes; then DeckLink, Streaming, A/V offset | Colour (icon) |
+  Framing Guides and Loop move into More (…), and the color face is short ("709", "2020 PQ"; "●" when asserted). **Narrow:**
+  two rows: Open, Play | Mute, Audio track, Loop | Inspector, Scopes; then DeckLink, Streaming, A/V offset | Color (icon) |
   Display transform | More, Pin. More is lit while anything in it is on (Refresh's file change, subtitles shown, a framing
   guide, Loop in Compact), and the framing-guides popover hangs off it.
-- **The raster readout** goes top-centre in windows under 900 pt, below the file name when that is shown, and wraps its
+- **The raster readout** goes top-center in windows under 900 pt, below the file name when that is shown, and wraps its
   parenthetical rather than being cut.
 - **NDI discovery** is held by the control bar instead of by each layout's streaming control. Held there, a resize across a
   layout boundary gave the window's hold back and discovery stopped until the NDI list was reopened.
@@ -4344,12 +4344,12 @@ scopes show the file`. Reference, Bypass, HLG and SDR are unchanged. `MetalVideo
 DEBUG switch is removed.
 
 **Why `.automatic` + `hdr10`, and not the earlier candidates:** QuickTime Player on screen (ASUS, headroom 1.0) matches neither
-AVFoundation `.forceSDR` nor Core Image (plan §3.10a). `.automatic` + `hdr10` reproduces its grey curve exactly (100 nits → 152,
+AVFoundation `.forceSDR` nor Core Image (plan §3.10a). `.automatic` + `hdr10` reproduces its gray curve exactly (100 nits → 152,
 203 → 187; every bar within 0.3 codes) and matched it by eye at headroom 4.48 on the LG (§3.10b, §3.10c).
 
-**⚠️ Open, accepted for 0.9.1:** saturated colours far outside the display's gamut differ from QuickTime by up to 16 codes on the
+**⚠️ Open, accepted for 0.9.1:** saturated colors far outside the display's gamut differ from QuickTime by up to 16 codes on the
 ASUS: bright Rec.2020 green and cyan are brighter in Manifold (for example 248 against 233), and pure Rec.2020 blue has G 0
-against QuickTime's 5. In-gamut colours match within ~2 codes. Most likely the route into the compositor (QuickTime: tagged Rec.2020 PQ
+against QuickTime's 5. In-gamut colors match within ~2 codes. Most likely the route into the compositor (QuickTime: tagged Rec.2020 PQ
 YCbCr; Manifold: converted RGB); not pursued for 0.9.1 (§3.10b finding 2, §3.10d conclusion 2).
 
 **Verification (2026-10-30, ASUS, against `b9ce869`; plan §3.10c, *Implementation and verification*):**
@@ -4376,7 +4376,7 @@ AVFoundation (QuickTime's path) **186 / 229**. So today is ~2× QuickTime in the
 The HDR10 metadata changes nothing at headroom 1.0. Headroom > 1 not measured.
 
 **Decided 2026-10-30 (Robbie): do NOT adopt `.ifSupported` for PQ** (its 0.55× mids are further from QuickTime than today's 2×).
-**Keep today's PQ behaviour for now.** The bug stays open.
+**Keep today's PQ behavior for now.** The bug stays open.
 
 **⚠️ Priority raised:** a MacBook Air is always at headroom 1.0, so Air users see PQ in As macOS Shows It **~2× too bright, and
 clipping from 100 nits**, against QuickTime, all the time. Next to measure: Core Image `CIToneMapHeadroom` against AVFoundation
@@ -4394,14 +4394,14 @@ was drawn through the previous colour state. Re-rendering to repair it.`
 - **Earlier sightings:** HLG Hold C (§6.8), an NDI colorimetry override (`COLOR_MANAGEMENT_FINDINGS.md`, the redundant-republish
   note), and at quit after a source is cleared (the I1 notes, below).
 
-**The line is printed in** `MetalVideoRenderer.swift` (the render thread's colour-state install, `presentsSinceFlush`). It was
-written for the first-frame bug: `presents=0` means a new source's colour state reached the layer before its first frame. But the
-counter counts presents **since the source loaded**, not since this colour state was published. So on a mode change it is always
+**The line is printed in** `MetalVideoRenderer.swift` (the render thread's color-state install, `presentsSinceFlush`). It was
+written for the first-frame bug: `presents=0` means a new source's color state reached the layer before its first frame. But the
+counter counts presents **since the source loaded**, not since this color state was published. So on a mode change it is always
 non-zero, and the warning fires whether or not a frame was actually shown under the wrong state.
 
 **What to find out.** §6.8 judged it "misleading wording, not a defect" from the counter's logic. Nothing has measured it. The
 question is whether a frame drawn for the NEW mode (new shader, new pixels) is ever presented while the layer still holds the OLD
-colour space, EDR flag or `edrMetadata`, or the reverse:
+color space, EDR flag or `edrMetadata`, or the reverse:
 - if never, it is a **misfire**: count presents since the publish, or log the mode change separately, and keep the warning for a
   real late install;
 - if so, it is a **one-frame flicker**: one wrong frame per switch, which the re-present repairs a tick later. Fix the ordering.
@@ -4429,7 +4429,7 @@ that state's colorspace, EDR flag, `edrMetadata` and `toneMapMode` at the presen
    clear (all three codes nil) and an override set or removed (NDI or file). Every other install logs `[EDR] colour state #N
    installed on the layer (same source: mode, LUT, display, override or teardown); re-presenting the frame on screen under it`. A
    file load still logs `… after 0 present(s) of this source — BEFORE its first frame, as intended`.
-2. **The colour state lands in the same commit as its repainted frame.** The install's transaction stays open until the tick's
+2. **The color state lands in the same commit as its repainted frame.** The install's transaction stays open until the tick's
    present (`closeColorStateTransaction()` after `drawable.present()`, or at the end of a tick that presents nothing).
 
 **Re-run after the fix, same 84 switches:** every install was committed together with a present (84 of 84; 0 commits without
@@ -4545,7 +4545,7 @@ superseded" (`MetalVideoRenderer.swift:3391-3405`). With two source frames due p
 second frame, which is correct, and is not the defect: no step of it depends on the refresh rate, and the eviction happens at
 enqueue, before any tick. **Not measured at 60 Hz:** the display link is `CVDisplayLinkCreateWithActiveCGDisplays` and is never
 retargeted (`MetalVideoRenderer.swift:3132`, no `CVDisplayLinkSetCurrentCGDisplay` in `App/`), so it ticked at 120 Hz (≈ 120 ticks/s)
-even with the window moved to the ASUS (60 Hz; the colour probe followed it to display 4). Superseded drops were therefore 0 in every
+even with the window moved to the ASUS (60 Hz; the color probe followed it to display 4). Superseded drops were therefore 0 in every
 run. By the code, on a 60 Hz link the freeze is the same, and the playing rates would add one superseded drop per tick above 60 fps.
 (A link that ignores the window's display is a separate observation; see *`CVDisplayLink` → `CADisplayLink`*, post-release.)
 
@@ -4641,7 +4641,7 @@ created with `CVDisplayLinkCreateWithActiveCGDisplays` (`MetalVideoRenderer.make
 with the 2026-10-31 fix in the tree) and never retargeted: there is no `CVDisplayLinkSetCurrentCGDisplay` anywhere in `App/`. So it ticks at the
 main display's refresh wherever the window is.
 
-**Measured:** with the window moved by AX onto the ASUS PA147 (60 Hz; the colour probe followed it, `CGDisplayCopyColorSpace
+**Measured:** with the window moved by AX onto the ASUS PA147 (60 Hz; the color probe followed it, `CGDisplayCopyColorSpace
 (displayID=4)`), the tick still ran at 120.0–120.3 a second, the LG's (the main display, 120 Hz), and 72 fps played at 70–72 frames
 a second, which a 60 Hz tick cannot show. Not measured: the reverse (window on a faster display than the main one), and what the
 compositor does with the extra presents on the 60 Hz display (half of them should never reach the glass).
@@ -4793,7 +4793,7 @@ Gate off, the card dropped 3 frames at one switch, before the flush notice and s
 
 **Follow-up 2, same day (§10.24; chain14; uncommitted). Status of each item below:**
 - **Silent start: NOT fixed, and in shipped builds.** 1 of 101 restarts at 59.94 gate on, 1 of 51 gate off on the old start sequence (today's path), 0 of 102 at 23.976. The bridge now detects it (`checkStart`) and logs `!! output start`, but flushing and rescheduling does not revive the card (its queue stayed at 5,999 through 3 restarts); only a full output stop and start has. Recovery method: Robbie's decision (§10.24).
-- **Offset start: not seen in 254 starts** (every start gap −2 to +4 samples) after three start-sequence fixes against the SDK manual: EndAudioPreroll after the audio preroll completes, StartScheduledPlayback serialised with RenderAudioSamples, the stop waiting for ScheduledPlaybackHasStopped.
+- **Offset start: not seen in 254 starts** (every start gap −2 to +4 samples) after three start-sequence fixes against the SDK manual: EndAudioPreroll after the audio preroll completes, StartScheduledPlayback serialized with RenderAudioSamples, the stop waiting for ScheduledPlaybackHasStopped.
 - **Appended edge: detected, not corrected.** 5 in chain14, all `fill` edges at the end of the file.
 - **C6 late run after a seek: fixed** (the line from the first showings; the 29.97 loop-seek run is exact). **C6 25p first showings:** 1 rewrite of +5 samples in 600 s. Each run's last frame before a Pause or seek can read 9–17 ms early: it is first shown paused, after the run ends (§10.24).
 - **Seek loss in the decode path: fixed.** Three seeks at 59.94 (two loop wraps, one seek to 310) still lose 78–126 samples, from a latch that reaches the card late. Decision pending.
@@ -4891,16 +4891,16 @@ should not choose a 2160p mode above 60 on a card that cannot run it (refuse or 
 §7.3, one in about 30 windows). The recovery (`ensureRunningOnQueue`) recreated the link at once. Seen once on the display-link
 build; not seen in the shorter HEAD runs, which is not evidence either way. The recovery logs the display of every recreated link now.
 
-## ✅ FIXED AND VERIFIED 2026-11-04 — 0.9.2 — PQ in As macOS Shows It: the colour state isn't reinstalled when the window moves to another display
+## ✅ FIXED AND VERIFIED 2026-11-04 — 0.9.2 — PQ in As macOS Shows It: the color state isn't reinstalled when the window moves to another display
 
-**What is wrong.** PQ in As macOS Shows It: the colour state isn't reinstalled when the window moves to another display, so macOS
+**What is wrong.** PQ in As macOS Shows It: the color state isn't reinstalled when the window moves to another display, so macOS
 keeps the HDR10 tone map set up for the first display (1–3 codes low on the ASUS after opening on the LG; exact after any reinstall).
 
 **Found 2026-11-03** in the Xcode 27.2 / macOS SDK 27.2 regression pass, item 1 (unattended; HEAD `91b09c2`, Profile, `.build-cc`,
 0.9.1 (22)). Treated as a display-move issue, not an SDK regression (Robbie, 2026-11-03). Generated `pq_ramp_14.mov` (2100 × 1080
 ProRes 422 HQ, 9-16-9 limited, no mastering metadata, so `hdr10 (system defaults)`). The window was opened by `manifold-proc.sh open`
 on the LG (main; in SDR mode that day, current = potential = 1.0), then moved by AX to the ASUS PA147 (headroom 1.0) at 1011 × 520.
-Window-only captures by id, G at a 12 × 12 box per bar centre (the `HLG_MACOS_MODE_PLAN.md` §3.10c verification's method); deleted
+Window-only captures by id, G at a 12 × 12 box per bar center (the `HLG_MACOS_MODE_PLAN.md` §3.10c verification's method); deleted
 after recording. Reproduced in two launches:
 
 | PQ ramp, As macOS Shows It, ASUS | 0 | 1 | 10 | 50 | **100** | 150 | **203** | 300 | 400 | 600 | 1000+ nits |
@@ -4913,7 +4913,7 @@ after recording. Reproduced in two launches:
   `[EDR] headroom (source load) on "LG TV SSCR2" …: current=1.0000 potential=1.0000`, `[EDR] layer read-back: EDRMetadata set ·
   toneMapMode automatic`, `[EDR] colour state #1 installed on the layer after 0 present(s) of this source — BEFORE its first frame`;
 - at the move: `[EDR] headroom (display change — window moved) on "ASUS PA147" …: current=1.0000 potential=1.0000` and
-  `[CHAIN] Headroom: display is in SDR mode on "ASUS PA147"`, and **no colour-state install**;
+  `[CHAIN] Headroom: display is in SDR mode on "ASUS PA147"`, and **no color-state install**;
 - the reinstall at the switch back: `[EDR] display transform → OS`, `[EDR] PQ → macOS HDR10 tone map: toneMapMode automatic · hdr10
   (system defaults …)`, `[EDR] layer read-back: EDRMetadata set · toneMapMode automatic`, `colour state #4 installed on the layer
   (same source: …)`. From then on the ramp reads the 0.9.1 values.
@@ -4923,7 +4923,7 @@ another display. **HLG in OS mode does not show it:** the same open-and-move gav
 Reference and Bypass are unaffected (no tone map). Whether the effect depends on the first display's mode (the LG was in HDR mode in
 the 2026-10-30 measurements and in SDR mode here) is UNKNOWN.
 
-**Fix:** republish the colour state on a screen change, as the display link already retargets (`retargetDisplayLink`, on the
+**Fix:** republish the color state on a screen change, as the display link already retargets (`retargetDisplayLink`, on the
 window's `didChangeScreen`, `MetalVideoRenderer.swift:1284-1331` at `91b09c2`). Verify: open on the LG, move to the ASUS, and the ramp reads the second row with no mode change; both
 LG modes.
 
@@ -4932,7 +4932,7 @@ own observer, and Bypass has no tone map. A plain republish is enough. The value
 
 **Verified 2026-11-04.** Profile, `.build-cc`, one launch, sandbox `pqm`, a regenerated `pq_ramp_14.mov` (same codes, 9-16-9 read back through
 AVFoundation). Opened on the LG (SDR mode, current = potential = 1.0), moved by AX to the ASUS at 1011 × 520. Window-only captures by id, G at a
-12 × 12 box per bar centre, deleted after recording:
+12 × 12 box per bar center, deleted after recording:
 
 | PQ ramp, As macOS Shows It, ASUS | 0 | 1 | 10 | 50 | **100** | 150 | **203** | 300 | 400 | 600 | 1000+ nits |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -4942,15 +4942,15 @@ The second row above, with no mode switch: no `display transform` line in the lo
 the move. **Not run:** the LG in HDR mode (the entry asks for both), and an SDR or HLG picture across a move. By reading, they install the values
 they already had.
 
-## ✅ FIXED AND VERIFIED 2026-11-03 (`71d168d`) — 0.9.1 BUILD 23 — 0.9.1 BUILD 22, FROM `e36976d` — the This display checkbox could be clicked while greyed, and a click silently changed the stored calibration
+## ✅ FIXED AND VERIFIED 2026-11-03 (`71d168d`) — 0.9.1 BUILD 23 — 0.9.1 BUILD 22, FROM `e36976d` — the This display checkbox could be clicked while grayed, and a click silently changed the stored calibration
 
 **What is wrong (0.9.1).** In As macOS Shows It, Bypass, and Reference with a PQ or HLG picture, the "This display is calibrated to
-BT.1886 (Rec. 709)" checkbox was clickable though the section is meant to be greyed. After a click it drew greyed and unclickable until
+BT.1886 (Rec. 709)" checkbox was clickable though the section is meant to be grayed. After a click it drew grayed and unclickable until
 the pointer moved over the picture.
 
 **⚠️ It could silently change a stored setting.** The click was not cosmetic. It wrote the record while the section said it does nothing,
 and nothing on screen in that mode shows the effect: the record is only read in Reference. Robbie's LG, ticked calibrated (white 100,
-black 0), lost its record this way on 2026-11-03: clicks in macOS mode left it unticked, and an unticked record equal to the default is
+black 0), lost its record this way on 2026-11-03: clicks in macOS mode left it unchecked, and an unchecked record equal to the default is
 deleted, so `displayCalibrations` was absent. Reference then treats that display as not calibrated, so the picture changes with no
 warning. **0.9.1 testers who clicked this checkbox outside Reference may need to re-set it:** open the chain readout in Reference with
 an SDR picture, on each display, and check the box. Clicking twice restores it, an odd number of clicks does not.
@@ -4958,7 +4958,7 @@ an SDR picture, on each display, and check the box. Clicking twice restores it, 
 **Why.** `e36976d` replaced a SwiftUI `Toggle` carrying `.disabled(inactiveNote != nil)` with an `NSButton` representable carrying its own
 `enabled` property, and dropped `.disabled`; `2249009` and earlier are not affected. `updateNSView` did apply `enabled`, but SwiftUI's host
 also writes `environment.isEnabled` onto a hosted `NSControl`, on every environment change, without calling `updateNSView`, and when a
-popover first shows. With `.disabled` gone that value was always true. So the box was enabled on opening, greyed by the update a click
+popover first shows. With `.disabled` gone that value was always true. So the box was enabled on opening, grayed by the update a click
 caused, and enabled again by the next environment change. Measured in an offscreen probe, in a window and in a real `NSPopover`, Xcode 27.2.
 
 **Fix.** `.disabled(inactiveNote != nil)` is back at the call site and `updateNSView` reads `context.environment.isEnabled`, as
@@ -4966,9 +4966,9 @@ caused, and enabled again by the next environment change. Measured in an offscre
 and black fields were never affected.
 
 **Verified 2026-11-03**, by AX in one launch (Profile, `.build-cc`, on the LG). `wedge.mov` for SDR (ProRes `apch`, 1-1-1 assumed),
-`wedge-pq-24track.mov` for PQ (9-16-9 tagged). A press was also sent in each greyed state, and did nothing:
+`wedge-pq-24track.mov` for PQ (9-16-9 tagged). A press was also sent in each grayed state, and did nothing:
 
-| State | AXEnabled | Value (record off / on) | Press while greyed |
+| State | AXEnabled | Value (record off / on) | Press while grayed |
 |---|---|---|---|
 | As macOS Shows It | false | 0 / 1 | no write |
 | Bypass | false | 1 (on only; the off read did not run) | no write |
@@ -4980,8 +4980,8 @@ holds three `[REFERENCE] display` writes in the launch, the three clicks made in
 Reference: calibrated, Lw 100, Lb 0, read back after quit. The ASUS has no record (defaults). Other preferences: only `displayCalibrations`
 and the window frame changed.
 
-**Verified by eye 2026-11-03 (Robbie):** the hover behaviour, and the section's new layout (the note at the top, the labels dimmed), in As
-macOS Shows It, Reference-PQ, and Reference-SDR ticked and unticked. Which environment change the pointer caused: UNKNOWN; the probe showed
+**Verified by eye 2026-11-03 (Robbie):** the hover behavior, and the section's new layout (the note at the top, the labels dimmed), in As
+macOS Shows It, Reference-PQ, and Reference-SDR checked and unchecked. Which environment change the pointer caused: UNKNOWN; the probe showed
 any change does it.
 
 **Section layout by AX 2026-11-03**, the build 23 prep launch (Profile, `.build-cc`, on the LG, record ticked). The note sits directly under
@@ -5048,7 +5048,7 @@ the only place several go at once.
 
 **The fix.** The wording is in `StreamDeletePrompt` (`StreamBookmarkModel`, unit tested). Stream Sources: "Delete “<name>”?", Delete (destructive) and
 Cancel. Undo Import: "Undo this import?", Undo Import (destructive) and Cancel; it counts the streams, mentions shortcuts only if the import
-changed any, and says the file can bring them back. Leaving edit mode moved from the trash button to `confirmDelete`, so cancelling leaves an
+changed any, and says the file can bring them back. Leaving edit mode moved from the trash button to `confirmDelete`, so canceling leaves an
 edit as it was. Cancel on Undo Import leaves the whole import in place, shortcuts included.
 
 **Keys.** In both, Return and Esc cancel, and the destructive button has no key. A button has one key equivalent, so Cancel can't hold both:
@@ -5064,7 +5064,7 @@ purge were headless). The list was read from the sandbox suite and the items fro
 - Undo Import (fixture 4, before its wording changed): `AXDefaultButton` = Cancel. Cancel kept all 3 and their items, and Undo Import stayed
   offered. Confirming removed them: "Everything is back as it was", 1 item left.
 - The real `streamBookmarks` hash and the 8 real stream items were unchanged. Guard clean before and after.
-- `EscapeCancelsAlert`, the shipped source, in the harness: Return cancelled, Esc cancelled and closed the alert, Esc in the parent window did
+- `EscapeCancelsAlert`, the shipped source, in the harness: Return canceled, Esc canceled and closed the alert, Esc in the parent window did
   nothing, another key did nothing, Cancel stayed the default and the destructive button had no key.
 
 **Not yet run in the app.** The final build (the Undo wording and the Esc modifier) has not been launched. Real Return and Esc presses in both
@@ -5100,7 +5100,7 @@ On the Mac Studio the installed copy rewrites license values in the real plist w
 frontmost app, not the process the script names: a ⌘Q sent the same way quit VS Code (2026-10-19). CLAUDE.md forbids keystrokes.
 
 **Done 2026-10-31:** a warning comment at the top of each: `sweep.sh` is Air-only, never on the Mac Studio; `run.sh` must not be
-run as is. Neither script's behaviour is changed.
+run as is. Neither script's behavior is changed.
 
 **Fix, not done:** `run.sh`: replace both keystrokes with AX clicks on File ▸ New Window and the SRT debug-connect menu item (if the
 DEBUG connect has one; UNKNOWN), and quit by PID with `manifold-proc.sh quit`. `sweep.sh`: launch by binary, hold the PID, quit with
@@ -5339,9 +5339,9 @@ quit it by name (go.sh runs it in the foreground; quitting Manifold ends the scr
   2. `MetalVideoRenderer.swift:537-630`: a paused window **stops its display link** after 0.5 s with nothing to draw.
      It may stop only when the source is paused and no one-shot render, tick consumer, hold floor or calibration flash
      is armed. Every input that can need a render wakes it (`wakeDisplayLink()`, line 570): refresh, present, layout
-     size, colour state, source geometry, flush, enqueue, and setting the clock or its consumers. The clock's rate
+     size, color state, source geometry, flush, enqueue, and setting the clock or its consumers. The clock's rate
      change wakes it too, through the synchronizer's `rateDidChangeNotification` (`FrameEngine.swift:585-594`,
-     `WindowDeck.swift:1057`), so Play from idle starts at once. Start, stop and wake are serialised on one queue with a
+     `WindowDeck.swift:1057`), so Play from idle starts at once. Start, stop and wake are serialized on one queue with a
      generation count, so a wake that races a stop wins.
 - **Measured, tree, paused, tray open, 30 s:**
 
@@ -5357,7 +5357,7 @@ quit it by name (go.sh runs it in the foreground; quitting Manifold ends the scr
   - **Memory per window is unchanged: about 112 MB** (HEAD about 110). At 12 windows it is mostly graphics (404 MB),
     MALLOC_SMALL (396 MB) and IOSurface (367 MB). The fix does not reduce it, and nothing here says it should be less.
 - **A change while paused still updates at once**, event by event the same as HEAD:
-  - A colour toggle, an override or a reset gives one render, one scope sample and one DeckLink convert.
+  - A color toggle, an override or a reset gives one render, one scope sample and one DeckLink convert.
   - A resize gives one render and two scope samples.
   - A move between displays matches HEAD in both modes: macOS mode gives no render and two scope samples, Reference
     mode renders.
@@ -5599,7 +5599,7 @@ fallback, as it does behind the DNxHR 4:4:4 route. DNx and every other codec on 
   Every ProRes MXF in the corpus and every ffmpeg-written one carries it. An MXF that states no standard ProRes UL
   arrives with no tag, logs `[PRORES-VT] the container states no ProRes sample-entry type` and stays on libav (no
   fixture exercises this).
-- **Colour, unchanged from libav:** libav's `prores` decoder reports a frame's colour as the frame header's three
+- **Color, unchanged from libav:** libav's `prores` decoder reports a frame's color as the frame header's three
   bytes (RDD 36), read raw. For an MXF (`FrameEngine.proResHeaderColor(for:)`) the route reads the same bytes
   (`ProResFrameHeader`, ColorimetryModel, 6 tests), tags each buffer per axis exactly as `fillPixelBuffer` does
   (`LibavPixelConversion.stampResolvedColor`: container where stated, else the header), and runs the same
@@ -5618,7 +5618,7 @@ fallback, as it does behind the DNxHR 4:4:4 route. DNx and every other codec on 
 | Playback, 60 s, `[PLAYBACK-STATS]` | 4K 4444 XQ and 4K 422 HQ: **0 dropped, 0 late**, HEAD and tree |
 | CPU over the 60 s (Manifold + `VTDecoderXPCService`) | 422 HQ **49.6 s → 13.5 + 1.1 s** (34.2 → 9.9 ms a frame, 3.4×); 4444 XQ **65.6 s → 13.7 + 1.2 s** (45.3 → 10.3 ms, 4.4×). Most of what remains is not decode: VT's own process spent ~0.8 ms a frame |
 | Scrub, Chroma Scrub Bench, seek→deliver p50 / p90 | 422 HQ 16.5 / 18.3 → **10.8 / 13.9 ms**; 4444 XQ 22.2 / 24.3 → **10.9 / 13.6 ms**. 61/61 delivered |
-| Colour and metadata | `[CHAIN]`, `[MATRIX]`, `[EDR]`, `[CHROMA]`, `[CHROMA-FILE]`, `[SCOPE-COLOR]`, `[LIBAV-COLOR]` identical to HEAD on all 8; only the two `[PRORES-VT]` lines added. Container wins on the conflict clip (`9-16-9` vs decoder `1-1-1`, readout warning as HEAD). Inspector (Premiere MXF, window screenshot): every row as HEAD, Start TC `01:00:00:00` |
+| Color and metadata | `[CHAIN]`, `[MATRIX]`, `[EDR]`, `[CHROMA]`, `[CHROMA-FILE]`, `[SCOPE-COLOR]`, `[LIBAV-COLOR]` identical to HEAD on all 8; only the two `[PRORES-VT]` lines added. Container wins on the conflict clip (`9-16-9` vs decoder `1-1-1`, readout warning as HEAD). Inspector (Premiere MXF, window screenshot): every row as HEAD, Start TC `01:00:00:00` |
 | Untouched routes, tree vs HEAD, first frame and frame 12 | byte-identical: OP1A Test, Mixed Captions (DNxHR 444 VT route), H_nofill_dnx, 10152502.999 (DNxHD 1080i), cs2020_pq, DNX As MOV 10bit, 444 Bars, hdr10_prores, H264.mp4, hdr10_hevc, both ARRI stsd-slack clips and the TEST FLIP A027 copy (logs identical too). MPEG-2, XAVC and J2K MXF have no decoder in the vendored FFmpeg in either build |
 | Fallback | `open`: sessions refused, libav decodes, exports byte-identical to HEAD's software decode. `decode:40`: playback falls back mid-file with one line and no dropped frame; scrub falls back with one line; no crash |
 
@@ -5678,12 +5678,12 @@ fallback no longer draws a frame a whole interval past the clock. Both rules are
   59.94 / 60 and 23.976 as control), with the paused trim firing 98 times and keeping the target every time.
 - **Step latency, keypress to target on screen:** median 25.0 ms, p95 29.3 ms before; median 24.6–25.1 ms, p95
   29.3 ms after. Unchanged.
-- **Exports by index** (the grey-per-index fixtures): 12 / 12 runs exact at 50, 59.94, 60 and 23.976.
+- **Exports by index** (the gray-per-index fixtures): 12 / 12 runs exact at 50, 59.94, 60 and 23.976.
 - **Long-GOP:** synthetic H.264 and HEVC with B-frames (GOP 12; the HEVC with open-GOP leading pictures, frames 21–23
   decoded after the I-frame at 24) at 23.976, 29.97 and 59.94: every step lands on its index, the last frame
   included, 12 / 12 runs (HEAD 6 / 6 as well: their bursts never reach the bound). `2997p.mov` (H.264, 87 549
   frames) with the end really reached: ←→ returns to the last frame and → stays there, byte-identical on both builds.
-- **Playback, scrub and seek unchanged:** the 16-file colour set, exports at open and after a seek, **96 / 96
+- **Playback, scrub and seek unchanged:** the 16-file color set, exports at open and after a seek, **96 / 96
   byte-identical** to HEAD; `2398p.mov` and `2997p.mov` step exports byte-identical to HEAD.
 
 **Corrected 2026-10-17:** this entry was opened saying → at the last frame of `2997p.mov` came to rest on a different
@@ -5730,7 +5730,7 @@ duration is a whole number of 600ths. So the bug was NTSC rates only.
 
 **Verified 2026-10-16**, tree vs HEAD `b4a0389`, unattended, window-only, exports read and deleted:
 
-- **Synthetic fixtures, 23.976 / 24 / 25 / 29.97 / 30 / 50 / 59.94 / 60** (ProRes 422 HQ, 30 frames, each frame a grey
+- **Synthetic fixtures, 23.976 / 24 / 25 / 29.97 / 30 / 50 / 59.94 / 60** (ProRes 422 HQ, 30 frames, each frame a gray
   that names its index, read back from the export's v210 dump): → from 0 shows 1, ← shows 0, ← at 0 stays, 30 × →
   shows 1…29 then 29. **All 8 pass** on the final build. HEAD at 23.976 / 29.97 / 59.94: → from 0 shows 0, every
   step n−1, the last frame never reached (ends 28, 28).
@@ -5742,7 +5742,7 @@ duration is a whole number of 600ths. So the bug was NTSC rates only.
   2921 s, so the "wrong picture" was → correctly moving one frame. Long-GOP stepping, the end included, is measured
   in the overshoot entry's fix (2026-10-17).
 - **libav path:** `A027C021_171116_R022.mov` (routed): all five step exports byte-identical to HEAD.
-- **Playback, scrub and seek unchanged:** the 16-file colour set, exports at open and after a seek, **96 / 96
+- **Playback, scrub and seek unchanged:** the 16-file color set, exports at open and after a seek, **96 / 96
   byte-identical** to HEAD (`png`, `rgba16f`, `v210`); presented fps the same.
 - **Variable rate:** stated, not fixed. A track whose `minFrameDuration` is more than 1e-4 from its nominal rate gets
   no grid and steps the old way, with a `[STEP]` line saying so: `IMG_5070.MOV` (iPhone HEVC, nominal 119.95 fps,
@@ -5798,7 +5798,7 @@ no-video `.mov` / `.mp4` is refused with a banner that says what the scan found.
   them): **0 dropped, 0 late**, as the clean twins on AVFoundation. App CPU 6.6 vs 6.8 s, 5.3 vs 4.7 s.
 - **Scrub** (three 3 s drags each, `MANIFOLD_SCRUB_STATS`): seek→deliver p50 within ±0.4 ms of the clean twin
   (Joey 30 s 6.9–7.2 vs 7.0–7.2 ms; 4K XQ 7.1–7.5 vs 7.1–7.3 ms; the clip itself 6.9–7.0 vs 6.8–7.1 ms).
-- **Normal files never take it:** S5's 16 files, exports and colour lines byte-identical to HEAD, **0 `[CONTAINER]`
+- **Normal files never take it:** S5's 16 files, exports and color lines byte-identical to HEAD, **0 `[CONTAINER]`
   lines**; both DNxHR MXFs among them. The scanner reports no slack on any of 171 corpus files except the four
   copies of the two defective clips (by SHA-256), TEST FLIP included.
 - **Refusals:** 1, 4 and 7 bytes of slack, an audio-only `.mov`, a truncated `.mov` with no movie box, and a sample
@@ -5878,16 +5878,16 @@ no-video `.mov` / `.mp4` is refused with a banner that says what the scan found.
   bytes of every user's list once, on the first save after the update, and is harmless to older builds. Not
   made in Stage D: it changes how the user's list is written (Robbie's call). It also bears on the export
   in the durability item above, where deterministic bytes make a diffable file.
-- **Related:** going back to a pre-Stage D build drops a saved colour override if that build then saves the
+- **Related:** going back to a pre-Stage D build drops a saved color override if that build then saves the
   list. It reads the list, but its synthesized `Codable` writes back only the keys it knows. The list stays.
 
-## ✅ FIXED 2026-10-07 (`418fcef`) — PRE-EXISTING, ALL BUILDS — SRT colour always reads UNDECLARED: the vendored FFmpeg has no H.264 decoder
+## ✅ FIXED 2026-10-07 (`418fcef`) — PRE-EXISTING, ALL BUILDS — SRT color always reads UNDECLARED: the vendored FFmpeg has no H.264 decoder
 
 **Status:** FIXED by Stage SPS (`COLOR_MANAGEMENT_FINDINGS.md` §6.9, *Stage SPS*), OBS re-check included. Pre-existing in every build that has had SRT; not caused by the
-2026-10-06 scope colour work, which only made it visible. **Found:** 2026-10-06, scope-colour device
+2026-10-06 scope color work, which only made it visible. **Found:** 2026-10-06, scope-color device
 run, by an SRT stream whose tags were known in advance.
 
-**Fixed (2026-10-07):** SRT and WHEP read declared colour per axis from the stream's own SPS VUI
+**Fixed (2026-10-07):** SRT and WHEP read declared color per axis from the stream's own SPS VUI
 (`H264SPSColor`, a ManifoldCore leaf target with 13 unit tests). They no longer use codecpar or a
 constant. No change to the FFmpeg build.
 
@@ -5912,7 +5912,7 @@ scoped as SDR 709.
 **Why:** `fillVideoFormat` (`App/SRT/SRTSession.m`) copies `codecpar->color_*` after
 `avformat_find_stream_info`. Those fields are filled by DECODING frames, and the vendored FFmpeg is built
 with `--disable-everything` plus the H.264 **parser** only — no H.264 decoder
-(`scripts/build_ffmpeg.sh`, the `--enable-*` list). The parser does not fill colour, so the probe never
+(`scripts/build_ffmpeg.sh`, the `--enable-*` list). The parser does not fill color, so the probe never
 does, and `StreamColorimetry`'s "unspecified → undeclared" branch fires on every stream.
 
 **Measured:** a test stream encoded with libx264 and `colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc`
@@ -5925,8 +5925,8 @@ The stage-2 spike finding that a real OBS→SRT feed "declares nothing" (every a
 CICP 2 — recorded in `SRTFrameRouter.swift`'s colorimetry block) may share this cause rather than being a
 property of OBS. It has to be measured again on the fixed build before anything relies on it.
 
-**Preferred direction (Robbie, 2026-10-06):** parse the SPS VUI colour signalling ourselves — the access-unit
-builder already has the SPS in hand — in code shared with WHEP, so WHEP can report declared colour too
+**Preferred direction (Robbie, 2026-10-06):** parse the SPS VUI color signaling ourselves — the access-unit
+builder already has the SPS in hand — in code shared with WHEP, so WHEP can report declared color too
 instead of its fixed `assumedRec709SDR`. **No change to the FFmpeg build** (its decoder list carries the
 LGPL/dylib provenance rules in `CLAUDE.md`).
 
@@ -5940,13 +5940,13 @@ is `assumed`, so an override is the only way to get anything but 709 SDR on SRT.
 2026-10-12, after Stage SPS: the override now sits on top of the declared reading.)
 
 **Scheduled (2026-10-06): Stage SPS** of the colorimetry override plan (`COLOR_MANAGEMENT_FINDINGS.md`
-§6.9, decision 7). It adds one shared H.264 SPS colour reader for SRT and WHEP, so both report declared
+§6.9, decision 7). It adds one shared H.264 SPS color reader for SRT and WHEP, so both report declared
 or assumed per axis. It also corrects the comments listed above and repeats the OBS→SRT check. It runs
 before Stage B.
 
 ---
 
-## ✅ FIXED 2026-10-07 (`95563f7`) — matrix 5 (BT.470BG) — PRE-EXISTING, ALL BUILDS — declared colour codes outside the renderer's vocabulary are labelled `tagged` but drawn as 709
+## ✅ FIXED 2026-10-07 (`95563f7`) — matrix 5 (BT.470BG) — PRE-EXISTING, ALL BUILDS — declared color codes outside the renderer's vocabulary are labeled `tagged` but drawn as 709
 
 **Status:** FIXED for matrix 5, the case decided on. The other codes in *What* (matrix 0, transfer
 4, primaries 11) are unchanged and not scheduled. Found by Stage SPS (`COLOR_MANAGEMENT_FINDINGS.md` §6.9)
@@ -6031,7 +6031,7 @@ the usual few seconds.
 cause is the **AAC audio probe**, measured offline against the vendored dylibs and confirmed live:
 - For PMT stream type 0x0F (AAC), the mpegts demuxer sets `request_probe`.
 - While any stream has it set, libavformat holds **every** packet, video included, in its raw buffer.
-- The probe looks for a demuxer that recognises the payload. This build compiles no `aac`, `loas` or
+- The probe looks for a demuxer that recognizes the payload. This build compiles no `aac`, `loas` or
   `mp3` demuxer, so the probe can never succeed and never changes the codec the PMT gave.
 - It ended only at `probesize` of buffered packets (2 MB) or after `max_probe_packets` (2500) audio
   packets.
@@ -6087,7 +6087,7 @@ and the steering holds: `⏸ STARVATION HOLD`, "no input for 124–244 ms".
   (`syncD-23.976p-inj0.ts`) gave 0 holds on both builds.
 
 **Relation to AUDIO_RESAMPLER_DESIGN.md §18.15:** that section found 17 frames per PES starving on
-digital silence, and noted that real programme audio packs about 6 frames (~130 ms) and plays clean.
+digital silence, and noted that real program audio packs about 6 frames (~130 ms) and plays clean.
 This entry adds that **8 frames (~171 ms) already starves at the 0.25 s target**, and that the sound
 breaks up audibly at the device.
 
@@ -6150,7 +6150,7 @@ has no gap Manifold added, against 28 gaps in 10.8 s on the 2026-10-07 HEAD reco
   breaking up. **Moved to playback start** (the first buffer within 50 ms of the anchor's future host;
   refused → the anchor rewritten without O). **Retested live 2026-10-08 18:23–18:31 (OBS): −250 refused
   (queue 329.6 ms, 169.6 available), banner shown, clean; −100 placed, clean. FIXED in
-  `6132970`.** On SRT the judgement lands ~40 ms after playback start, so a refusal is one
+  `6132970`.** On SRT the judgment lands ~40 ms after playback start, so a refusal is one
   re-anchor at the very start; heard clean.
 - **2026-10-08: first build (uncommitted), unit-tested; superseded by the above.** `LiveAudioOffsetTests`: covered →
   placed; −250 ms on a 340 ms lead → refused with queue 340 / available 180; the boundary at the
@@ -6159,7 +6159,7 @@ has no gap Manifold added, against 28 gaps in 10.8 s on the 2026-10-07 HEAD reco
 
 ---
 
-## ✅ FIXED 2026-10-11 (`3c911fb`) — PRE-EXISTING, SRT, WHEP, HLS, AVFOUNDATION FILES (NOT NDI, CORRECTED) — 8-bit sources are widened to 10-bit full-scale (×1023/255), not ×4: mid-grey and white land 2–3 codes high
+## ✅ FIXED 2026-10-11 (`3c911fb`) — PRE-EXISTING, SRT, WHEP, HLS, AVFOUNDATION FILES (NOT NDI, CORRECTED) — 8-bit sources are widened to 10-bit full-scale (×1023/255), not ×4: mid-gray and white land 2–3 codes high
 
 **Status:** FIXED (`3c911fb`), option (b), decided by Robbie 2026-10-11. Measured in the app on SRT
 (listener and MediaMTX, 4:2:0 and 4:2:2), WHEP, HLS and AVFoundation files, playback and scrub: every band reads
@@ -6184,12 +6184,12 @@ What was wrong (as measured, 2026-10-11, before the fix):
 
 - **What happens:** every 8-bit source that reaches the renderer through VideoToolbox — the decoder asked for
   `x420`/`x422`, or `VTPixelTransferSession` — is widened with a full-scale map (≈ x·1023/255, between 4x and
-  4x+3), not BT.709/BT.2100's ×4. Black (16 → 64) is exact; mid-grey 128 → **514** (or 513); white 235 →
+  4x+3), not BT.709/BT.2100's ×4. Black (16 → 64) is exact; mid-gray 128 → **514** (or 513); white 235 →
   **943**. Chroma is exact on 8-bit 4:2:0 → `x420`, and full-scale too on 8-bit 4:2:2 → `x422` and on NDI's
   `2vuy` → `x422` (neutral 128 → 513/514, 240 → 963).
 - **Where, measured:** SRT 8-bit H.264 (every OBS stream; x264 8-bit) and the AVFoundation file route (8-bit
   H.264 `.mov`) give export 64 / 514 / 943.4 and SDI wire 64 / 514 / **940** (`rgbToV210` clamps luma to
-  64–940, hiding white's +3 but not mid-grey's +2). 8-bit 4:2:2 over SRT also puts neutral chroma at 514/514.
+  64–940, hiding white's +3 but not mid-gray's +2). 8-bit 4:2:2 over SRT also puts neutral chroma at 514/514.
   **WHEP** uses the same decoder and request (the in-band route measured outside the app gives the same codes;
   not run in the app). **NDI**'s `2vuy → x422` transfer measured outside the app: 513 / 943, chroma 513 / 963.
   **Not affected:** 10-bit sources (exact), and libav files (sws widens 8-bit DNxHD exactly ×4). HLS is by
@@ -6236,7 +6236,7 @@ What was wrong:
   (`SRTFrameRouter.swift:2378`). A High 4:2:2 contribution feed therefore plays at 4:2:0, with no banner
   and nothing in the readout. The promote's own comment says so (`:2344`).
 - **How bad:** measured offline on the lines-422 fixture, an `x420` decode of H.264 4:2:2 puts every
-  chroma row at 512/512: fine vertical colour detail turns grey, on the scopes and SDI as well.
+  chroma row at 512/512: fine vertical color detail turns gray, on the scopes and SDI as well.
 - **Where it can't happen at all:** H.264 4:2:2 and 4:4:4 have no VideoToolbox software decoder (−8969),
   so on a Mac without the hardware decoder the stream does not decode, today or after the fix.
 - **Fix:** Stage 3b S3 (D7): gate H.264 on `chroma_format_idc`, decode 4:2:2 to `x422`, refuse with a
@@ -6272,13 +6272,13 @@ What was wrong:
 **Status:** FIXED (`099ca1d`). Found by reading the source in the Stage 3b audit;
 **measured** in S2 (`COLOR_MANAGEMENT_FINDINGS.md` §6.10, *Stage 3b, S2 — results*, P6): on HEAD
 `c93be09`, `checker-444-dnxhr444.mov` played through the plug-in (chroma 693/331 on row 0) and scrubbed
-through libav (512/512, grey), so the two exports differed. On S2 both decode through the plug-in at
+through libav (512/512, gray), so the two exports differed. On S2 both decode through the plug-in at
 `x444` and the scrub export is md5-identical to the playback export.
 
 - **What happens:** `LibavFrameSource` sends DNxHR 4:4:4 (CID 1270) to `DNxHRVideoToolboxDecoder`
-  because libav decodes it with the wrong colour (variable ACT: green and magenta). `LibavScrubProducer`
+  because libav decodes it with the wrong color (variable ACT: green and magenta). `LibavScrubProducer`
   has no such route, so it decodes the same file through libav. The scrub frame would then be the wrong
-  colour while the played frame is right, which breaks the "scrub frame = playback frame" property the
+  color while the played frame is right, which breaks the "scrub frame = playback frame" property the
   scrub producer exists for (*feed the scrub gesture from `AVPlayerItemVideoOutput`*, below).
 - **Fix:** Stage 3b S2 (D9): the scrub producer takes the plug-in route on the same condition
   (`DNxHRVideoToolboxDecoder.shouldRoute`), with its own session, decoding to `x444`. If the session
@@ -6293,7 +6293,7 @@ through libav (512/512, grey), so the two exports differed. On S2 both decode th
 (`COLOR_MANAGEMENT_FINDINGS.md` §6.10, *S2 — results*, P4). Not caused by S2: HEAD `c93be09` gives the
 same luma and chroma amplitude. **Fix and measurement:** §6.10, *DNxHR 444 `.mov`: the plug-in's format
 description from the file*. `DNxHRVideoToolboxDecoder` now takes the file's own format description
-when it has one (a `.mov`'s, as AVFoundation read it at load, with its `ADHR`, `ACLR` and colour
+when it has one (a `.mov`'s, as AVFoundation read it at load, with its `ADHR`, `ACLR` and color
 extensions), through `FrameEngine` to both `LibavFrameSource` and `LibavScrubProducer`; MXF has none and
 keeps the synthesized description, byte-identical to before. On the fixture: luma 502 → **511.93**,
 chroma amplitude 0.846 → **0.989 ×** libav's, and the export within ±2 of AVFoundation's own read on 100 %
@@ -6321,7 +6321,7 @@ The original report:
 ## ☐ CHECK 2026-12-03 — UNCHECKED — does a failure in the AVFoundation (.mov) path after the load starts leave the previous file on screen?
 
 A file read through libav that commits and then fails to open (MXF, or a `.mov` on the container route) is handled since
-0.9.6: `FrameEngine.showFailedOpen` blanks the picture, timeline, colour tags, geometry, scopes and Inspector, sends a
+0.9.6: `FrameEngine.showFailedOpen` blanks the picture, timeline, color tags, geometry, scopes and Inspector, sends a
 running SDI/HDMI output to black (`dropDeckLinkFrames`), and the window shows a standing error (`UnsupportedCodec` or
 `OpenFailure`). The AVFoundation path has no equivalent, and nobody has checked whether it needs one: phase 1 vets the
 asset and its video track, but whether a failure after the commit (the `AVAssetReader` not starting in `beginReading`, a
@@ -6362,13 +6362,13 @@ design (`rejectLoad`), because that file is still the loaded one.
 
 ## ☐ OPEN 2026-10-09 — SCHEDULED FOR 1.0 (files) — interlaced sources: DeckLink Follow source picks a progressive mode (1080p29.97 for 1080i59.94)
 
-**Status:** OPEN. Live: measured, not fixed (I6). Files: audited from the source 2026-10-09; detection (I1) built and run 2026-10-23, committed (`c9f0c97`); **the mode decision (I2) built and run on the SDI and HDMI loops 2026-10-25, commit `ca4d868`** (below). Open for files: the reference-monitor check (§9 P5, attended). **Window display options (I4) built and run 2026-10-27, commit `3f7daad`** (`INTERLACED_FINDINGS.md` §14): Weave, Field 1 / Field 2 and Deinterlace in the window only, labelled display only; output, scopes and export byte-identical to HEAD in every view; open: the by-hand checklist (§14.6). The on-picture marker (decision 7 changed): commit `a0474e2` (§14.8). **Per-field 4:2:0 colour (I3) built and run 2026-10-26, commit `afce63d`** (`INTERLACED_FINDINGS.md` §12): Manifold no longer mixes fields; P6 holds against the decoder's planes, and against the file for 8-bit H.264 since the decode-format fix (commit `3c9d17a`; bleed 25 % → 0.000 %, release scope, *8-bit H.264 files lose vertical chroma detail in the decode*); not for MPEG-2 (Apple's decoder mixes the fields).
+**Status:** OPEN. Live: measured, not fixed (I6). Files: audited from the source 2026-10-09; detection (I1) built and run 2026-10-23, committed (`c9f0c97`); **the mode decision (I2) built and run on the SDI and HDMI loops 2026-10-25, commit `ca4d868`** (below). Open for files: the reference-monitor check (§9 P5, attended). **Window display options (I4) built and run 2026-10-27, commit `3f7daad`** (`INTERLACED_FINDINGS.md` §14): Weave, Field 1 / Field 2 and Deinterlace in the window only, labeled display only; output, scopes and export byte-identical to HEAD in every view; open: the by-hand checklist (§14.6). The on-picture marker (decision 7 changed): commit `a0474e2` (§14.8). **Per-field 4:2:0 color (I3) built and run 2026-10-26, commit `afce63d`** (`INTERLACED_FINDINGS.md` §12): Manifold no longer mixes fields; P6 holds against the decoder's planes, and against the file for 8-bit H.264 since the decode-format fix (commit `3c9d17a`; bleed 25 % → 0.000 %, release scope, *8-bit H.264 files lose vertical chroma detail in the decode*); not for MPEG-2 (Apple's decoder mixes the fields).
 **Found:** §6.10 Stage 4, the 2× family. **Audit, plan and predictions:** `INTERLACED_FINDINGS.md`.
 
 **Decided (Robbie, 2026-10-09):** files and their SDI pass-through are in 1.0 (I1–I4, release scope item 2).
 Streams are I6, after 1.0. The decisions:
-1. Field-correct colour is in 1.0. The 4:2:2 file half merges into HEVC Stage 3b, "4:2:2 end to end"
-   (§6.10). Per-field 4:2:0 colour stays here as I3.
+1. Field-correct color is in 1.0. The 4:2:2 file half merges into HEVC Stage 3b, "4:2:2 end to end"
+   (§6.10). Per-field 4:2:0 color stays here as I3.
 2. Bottom-field-first HD files are sent untouched, with a warning.
 3. An interlaced 50/59.94/60 frame rate is halved to 25/29.97/30, logged.
 4. On-screen, 1.0 gets Weave, Field 1 / Field 2 and deinterlace at frame rate (I4); true bob after 1.0 (I5).
@@ -6380,7 +6380,7 @@ Streams are I6, after 1.0. The decisions:
 **What the 2026-10-09 audit added** (source-read, `INTERLACED_FINDINGS.md` §1–2):
 - **The file paths have the same miss.** Neither detects scan type or field order (no `field_order`, no
   frame interlace flags, no FieldCount / FieldDetail), so an interlaced file also goes out progressive.
-- **Colour is not field-correct.** The `x420` decode contract and the progressive chroma upsample blend
+- **Color is not field-correct.** The `x420` decode contract and the progressive chroma upsample blend
   the two fields' chroma, in the offscreen frame that the scopes and SDI read. Luma keeps the fields apart.
 - **NDI deinterlaces before Manifold sees the picture** (`allow_video_fields = false`), so for an
   interlaced NDI source the scopes measure a deinterlaced frame.
@@ -6438,13 +6438,13 @@ Streams are I6, after 1.0. The decisions:
   I2 makes the decision);
 - 1080i50, 1080i59.94 and 1080i60 exist and are chosen for such files;
 - the card is verified on the reference monitor with the TFF and BFF fixtures (`INTERLACED_FINDINGS.md`
-  P3–P5), and colour is field-correct (P6). P6: Manifold's part done in I3; 8-bit H.264 met since the decode-format fix
+  P3–P5), and color is field-correct (P6). P6: Manifold's part done in I3; 8-bit H.264 met since the decode-format fix
   (release scope, *8-bit H.264 files lose vertical chroma detail in the decode*, commit `3c9d17a`);
   MPEG-2 not
   (Apple's decoder).
 
 **Done means (streams, I6, after 1.0):**
-- interlaced-ness reaches the mode decision from the stream's own signalling (SPS `frame_mbs_only_flag`,
+- interlaced-ness reaches the mode decision from the stream's own signaling (SPS `frame_mbs_only_flag`,
   `field_seq_flag`, picture-timing SEI, NDI `frame_format_type`), never from a server;
 - the card is verified on an SDI analyser or monitor for MBAFF and PAFF fixtures.
 
@@ -6471,12 +6471,12 @@ Streams are I6, after 1.0. The decisions:
 
 ---
 
-## ☐ CHECK 2026-10-09 — UNTESTED — SRT frame rate on a pulldown-signalled stream (23.976 coded, 29.97 declared)
+## ☐ CHECK 2026-10-09 — UNTESTED — SRT frame rate on a pulldown-signaled stream (23.976 coded, 29.97 declared)
 
 **Status:** UNTESTED, no fixture. **Why it matters:** the SRT frame-rate rule (`SRTFrameRouter.settlePublishedRate`,
 §6.10 Stage 4) publishes the stream's declared rate, but **the rate measured from presentation timestamps wins a
 clear disagreement** (decided, Robbie, 2026-10-09).
-- **The case:** a stream coded as 23.976 progressive pictures with pulldown signalled for 29.97 display. H.264
+- **The case:** a stream coded as 23.976 progressive pictures with pulldown signaled for 29.97 display. H.264
   `pic_struct` frame doubling or tripling in picture timing SEI, with VUI timing at the 29.97 field cadence.
 - **What could happen:** it may declare 29.97 while its PTS step at 23.976 (or 29.97, depending on how the
   encoder stamps it). If they disagree, measured wins, and DeckLink Follow source picks 1080p23.98, where the
@@ -6488,7 +6488,7 @@ clear disagreement** (decided, Robbie, 2026-10-09).
 - a pulldown fixture (x264 `--pulldown 32`, or a real broadcast encoder) played over SRT;
 - its declared and measured rates and the D4a mode recorded;
 - a decision on which rule applies, and if it differs from today's, the rule changed for that case only
-  (keyed on the stream's own `pic_struct` signalling, never on a server).
+  (keyed on the stream's own `pic_struct` signaling, never on a server).
 
 ---
 
@@ -6683,7 +6683,7 @@ reaches 14.
 
 ## ✅ FIXED 2026-10-12 (`94961b9`) — NDI's Rec.2020 SDR override is flattened to 709 primaries
 
-**Fixed by colour S3** (`COLOR_MANAGEMENT_FINDINGS.md` §6.11, *S3 — results*). `makeColorSpace` now builds each
+**Fixed by color S3** (`COLOR_MANAGEMENT_FINDINGS.md` §6.11, *S3 — results*). `makeColorSpace` now builds each
 axis from `ColorimetryTable`, so (9, 14) gets 2020 primaries: it builds exactly the space a declared (9, 1) gets
 (`QuickTime 'nclc' Video (9,1,9)`). `available(on:)` returns every preset on every transport. Measured on the
 ASUS: an undeclared chart stream with the Rec.2020 SDR override equals the same stream declared 9-1-9 in its SPS,
@@ -6710,7 +6710,7 @@ The entry as it stood:
 
 ## ☐ OPEN 2026-10-06 — PARTLY EXERCISED 2026-10-12 — the HLS 601 rendition step has not been run on device since 946417a
 
-**Status:** not a known defect, a gap in verification. **Found:** 2026-10-06, scope-colour device run.
+**Status:** not a known defect, a gap in verification. **Found:** 2026-10-06, scope-color device run.
 **Partly exercised 2026-10-12** (`COLOR_MANAGEMENT_FINDINGS.md` §6.9, *Stage E*, E3): a local two-rung ladder
 (720p tagged 1/1/1, 360p tagged 6/6/6) and a throttling server moved AVPlayer down and back up. At Auto each
 step gave exactly one `[SCOPE-COLOR] source` line, both ways: `SMPTE-C · Rec. 709 — tagged (CICP 6-1-6)` going
@@ -6718,7 +6718,7 @@ down and `Rec. 709 · Rec. 709 — tagged (CICP 1-1-1)` going up, the renderer s
 the headers. **Still not checked:** the headers, readout and vectorscope target as drawn, and the one-frame
 bound. The ladder and server are in Stage E's rig, ready to reuse.
 
-- **What:** HLS is the only source whose declared colour changes mid-session. `publishColorTagsIfChanged`
+- **What:** HLS is the only source whose declared color changes mid-session. `publishColorTagsIfChanged`
   (`App/HLS/HLSClient.swift:1267`) calls `setSourceColorSpace` on every change, and since `946417a`
   `ScopeColorFeed` carries the change to the scope headers. Apple's bipbop stream steps between 601 and
   709 (`primaries=6 matrix=6` on the 416×234 rendition). That was measured before `946417a`; see *"an unrecognised
@@ -6734,11 +6734,11 @@ bound. The ladder and server are in Stage E's rig, ready to reuse.
 
 ## ☐ OPEN 2026-10-12 — PRE-EXISTING — an untagged HLS stream reads as declared Rec.709
 
-**Status:** found by measurement in colour override Stage E (`COLOR_MANAGEMENT_FINDINGS.md` §6.9, *Stage E*).
+**Status:** found by measurement in color override Stage E (`COLOR_MANAGEMENT_FINDINGS.md` §6.9, *Stage E*).
 Not changed there. **Affects:** HLS only; HEAD the same.
 
 - **What:** for an H.264 HLS stream whose SPS has no `video_signal_type`, the buffers `AVPlayerItemVideoOutput`
-  vends carry `ITU_R_709_2` on all three colour axes (measured, 371/371 frames, and in the app). `HLSClient`
+  vends carry `ITU_R_709_2` on all three color axes (measured, 371/371 frames, and in the app). `HLSClient`
   reads what the buffer carries, so the stream is `tagged (CICP 1-1-1)` in the readout and `709 709 · Declared`
   on the Color control, where the same stream over SRT is `assumed` and WHEP `assumed (CICP 1-1-1)`.
 - **Impact:** the picture is right (the assumed default is 709 anyway). The tier is wrong: the readout claims a
@@ -6753,7 +6753,7 @@ Not changed there. **Affects:** HLS only; HEAD the same.
 ## ✅ FIXED 2026-10-12 (`638b05c`) — a file's container tags vs its decoded frames' tags
 
 **Fixed** (§6.11, *MXF / DNx: the container drives the picture*), as decided (Robbie, 2026-10-12): the libav path takes
-each colour axis the container states from the container (`ContainerColorPolicy`, ColorimetryModel; the stream's
+each color axis the container states from the container (`ContainerColorPolicy`, ColorimetryModel; the stream's
 `codecpar`, read at open), on the libav route, the DNxHR 4:4:4 VideoToolbox route and the scrub producer alike. An
 axis the container does not state follows the decoder, as before. A disagreement is logged once per file
 (`[LIBAV-COLOR] … ⚠️ DISAGREE on matrix — container used`) and shown on the readout's Tags line; the override covers a
@@ -6761,7 +6761,7 @@ container that is wrong. Measured: `[MATRIX] … — agree` on **every one of th
 MXF now decodes 601; its offscreen is within 9 10-bit codes of nominal, 8-bit source; was 161 off). **S3-4 passes on
 both paths.** One real file changes: `MXF NCLc Matrix/cs709-g24.mxf`, whose descriptor says 9-16-9 and whose DNx
 header says matrix 709 (it now decodes with the 2020 matrix, and says so). Every other file: 0 codes. Correction to
-what this entry said below: ffmpeg's DNx decoder does not stamp 709 on every frame; it reads the DNxHR header's colour
+what this entry said below: ffmpeg's DNx decoder does not stamp 709 on every frame; it reads the DNxHR header's color
 field (9 on the `cs2020_*` files, 1 on ffmpeg-made files). The entry as it stood:
 
 **Was: AVFOUNDATION PATH AGREES; LIBAV PATH DISAGREES (2026-10-12).**
@@ -6800,7 +6800,7 @@ The entry as it was written:
 **Status:** a possibility found by reading, never observed. **Check it in Phase 4** (primaries and
 transfer handled independently, `COLOR_MANAGEMENT_FINDINGS.md` §6.4), which needs the same fixtures.
 
-The picture and the scopes take a file's colour from two different places:
+The picture and the scopes take a file's color from two different places:
 - **The shader's YCbCr matrix** is read per frame from the DECODED buffer's attachments
   (`MetalVideoRenderer.colorParams(for:)`).
 - **Everything else** — the scope maths' matrix, the CIE codes, the layer colorspace, the EDR
@@ -6810,13 +6810,13 @@ The picture and the scopes take a file's colour from two different places:
   MXF/DNxHR path.
 
 If a file's container tags (`colr`/`nclx`, or the MXF descriptor) differ from what the decoder puts
-on its output buffers — the bitstream's own colour signalling, or a decoder default — the picture is
+on its output buffers — the bitstream's own color signaling, or a decoder default — the picture is
 decoded with one matrix while the scopes weight luma and place chroma with the other, and the
 readouts describe the container. `FrameEngine`'s own comments call the per-frame buffer tags
 "flaky", which is why the source codes come from the format description; nothing checks the two
 agree.
 
-**To check:** a fixture whose `colr` atom and bitstream colour signalling disagree (author with
+**To check:** a fixture whose `colr` atom and bitstream color signaling disagree (author with
 ffmpeg, e.g. `-colorspace bt709` in the bitstream and a 2020 `colr` atom), on both the AVFoundation
 and the libav path; log `attachmentSummary` of a decoded frame beside the renderer's codes. **Done
 means:** either the two are shown to agree on every path, or the shader takes its matrix from the
@@ -6834,7 +6834,7 @@ nominal (were 130 and 159 off); every non-601 source **0 codes** against the bui
 601 chart's R 50 % now shows 135 (predicted 135.0; was 146). The entry as it stood:
 
 
-**Found by colour S3** (`COLOR_MANAGEMENT_FINDINGS.md` §6.11, *S3 — results*), on the 6-6-6 chart fixture; measured
+**Found by color S3** (`COLOR_MANAGEMENT_FINDINGS.md` §6.11, *S3 — results*), on the 6-6-6 chart fixture; measured
 in HEAD `e5a1909` and in the S3 tree alike, so it predates S3. Not fixed: S3 changes no matrix.
 
 - **What:** `MetalVideoRenderer.colorParams(for:)` has three coefficient sets. 709 (`a` 1.5748, `d` 1.8556) and
@@ -6842,7 +6842,7 @@ in HEAD `e5a1909` and in the S3 tree alike, so it predates S3. Not fixed: S3 cha
   `d` 2.0172) is the same thing multiplied by **255/224 = 1.1384**: the textbook limited-range 601 constants, which
   already include the chroma range scale the shader applies separately. So a 601-tagged buffer's chroma is scaled
   twice.
-- **Measured:** the 6-6-6 chart in HEAD reads R 50 % → 151 and B 50 % → 154 where a correct decode gives 139 (grey
+- **Measured:** the 6-6-6 chart in HEAD reads R 50 % → 151 and B 50 % → 154 where a correct decode gives 139 (gray
   50 % is 139, untouched). A model of the shader's 601 decode with chroma ×255/224 matches HEAD within **3 codes**
   on all 18 patches; a standard 601 decode misses by 15.
 - **Reaches:** every buffer whose `YCbCrMatrix` attachment is `ITU_R_601_4`: 601-tagged files (SD material), HLS
@@ -6864,7 +6864,7 @@ in HEAD `e5a1909` and in the S3 tree alike, so it predates S3. Not fixed: S3 cha
 it stood:
 
 
-**Found by colour S3** (§6.11, *S3 — results*). Pre-existing. Not fixed: S3 changes no matrix.
+**Found by color S3** (§6.11, *S3 — results*). Pre-existing. Not fixed: S3 changes no matrix.
 
 - **What:** `MediaInspector.colorTags` maps the format description's `YCbCrMatrix` through a table with
   `ITU_R_709_2`, `ITU_R_2020`, `SMPTE_240M_1995` and **`SMPTE_C`**, which is a primaries constant, not a matrix
@@ -6883,7 +6883,7 @@ it stood:
 
 ---
 
-## ☐ OPEN 2026-10-12 — WHEP and HLS draw their first frame before the renderer has the stream's colour codes
+## ☐ OPEN 2026-10-12 — WHEP and HLS draw their first frame before the renderer has the stream's color codes
 
 **Found by the `[MATRIX]` line** (§6.11, *S3 follow-up*), in the build before the 601 fix and after it alike.
 - **What:** on connect, the first frame arrives tagged with the stream's matrix (601 or 2020) while the renderer still
@@ -6903,7 +6903,7 @@ Probably the Opus pre-skip trim meeting the first buffer. Not investigated.
 
 ---
 
-## ✅ FIXED 2026-10-22 (`aec418e`) — COLOUR S7 — PRE-EXISTING, ALL BUILDS — SDI and HDMI never signal PQ or HLG
+## ✅ FIXED 2026-10-22 (`aec418e`) — COLOR S7 — PRE-EXISTING, ALL BUILDS — SDI and HDMI never signal PQ or HLG
 
 **Fixed, unattended part only.** S7-0 to S7-4 built and measured (§6.11, *S7 — results*). **The attended check,
 S7-5, is still to do**: whether the reference monitor switches EOTF by itself over SDI and over HDMI, and what it
@@ -6932,7 +6932,7 @@ is measured.
   - A mode change carries the new picture and its signal on the first locked frame.
   - Output `late=0 dropped=0`.
 - **Mismatches,** each its own entry above:
-  - HLG is never signalled on HDMI;
+  - HLG is never signaled on HDMI;
   - leaving PQ for SDR or HLG at the same mode sends no SDR InfoFrame, so the sink keeps PQ;
   - a colorimetry change at the same mode drops the HDMI link for a frame, then two frames arrive partly written;
   - found while running: the output intermittently stays on the neutral frame after a re-establish.
@@ -6943,12 +6943,12 @@ is measured.
 
 **What was wrong.** The DeckLink output tagged each frame with `bmdDeckLinkFrameMetadataColorspace` only. No EOTF,
 no static HDR metadata, no `bmdFrameContainsHDRMetadata` flag. A PQ or HLG source reached SDI tagged Rec.2020 with
-nothing saying it was HDR. Found during the colour S6 audit (§6.11, *S6 — LUT: audit, decisions and plan*,
+nothing saying it was HDR. Found during the color S6 audit (§6.11, *S6 — LUT: audit, decisions and plan*,
 finding 6).
 
 **What changed (decisions D1–D7, Robbie, 2026-10-22, §6.11 *S7*):**
 - **Per frame (D1).** `OutputSignal` (ColorimetryModel) is resolved from the picture codes and the source's HDR10
-  metadata on every colour change. It is installed on the render thread with the colour state, carried with each
+  metadata on every color change. It is installed on the render thread with the color state, carried with each
   rendered frame through the offscreen ring and the v210 staging, and returned by `copyLatestDeckLinkFrame` with
   the pixels. The bridge's `tagFrame` applies it to the frame it was filled into.
 - **What each frame carries.** The colorspace and the EOTF (CTA-861.3: SDR 0, PQ 2, HLG 3) on every frame. **PQ**
@@ -6980,7 +6980,7 @@ scheduled frame; exports byte-identical to HEAD except D4's P3 v210, which match
 
 ---
 
-## ✅ FIXED 2026-10-22 (`aec418e`) — COLOUR S7 D4 — PRE-EXISTING, ALL BUILDS — P3-D65 and DCI-P3 went out over SDI as Rec.2020 without conversion
+## ✅ FIXED 2026-10-22 (`aec418e`) — COLOR S7 D4 — PRE-EXISTING, ALL BUILDS — P3-D65 and DCI-P3 went out over SDI as Rec.2020 without conversion
 
 **What was wrong.** Primaries 11 and 12 were tagged Rec.2020 (`DeckLinkBridge.mm`, `BMDColorspaceForPrimaries`), but
 the v210 convert applied only the YCbCr matrix, so the P3 pixel values went out unchanged under a 2020 tag. A monitor
@@ -6998,18 +6998,18 @@ it converts.
 frame's FNV-1a equals the export's. Every other file: v210 byte-identical to HEAD.
 
 **Follow-up (closed):** the converted frame is now also encoded with the BT.2020 matrix; see *P3 sources went out
-signalled Rec.2020 but encoded with their own 709 matrix*, below.
+signaled Rec.2020 but encoded with their own 709 matrix*, below.
 
 ---
 
-## ✅ FIXED 2026-10-22 (`aec418e`) — COLOUR S7 D1 — PRE-EXISTING, ALL BUILDS — streams never updated the SDI tag mid-session
+## ✅ FIXED 2026-10-22 (`aec418e`) — COLOR S7 D1 — PRE-EXISTING, ALL BUILDS — streams never updated the SDI tag mid-session
 
 **What was wrong.** Only the file, file-override and LUT paths called `DeckLinkService.sourceColorChanged()`
-(`ContentView.swift`, `FileColorOverride.swift`, `InterpretationLUT.swift`). A stream whose colour changed after the
+(`ContentView.swift`, `FileColorOverride.swift`, `InterpretationLUT.swift`). A stream whose color changed after the
 output started (a later SPS, a stream override, an SRT HDR10 SEI) kept the old tag. Found in the S7 audit.
 
 **Fix.** Each frame carries the signal it was rendered under (D1), so every path that reaches the renderer reaches the
-tag. The Signal line follows the renderer's own colour announcement (`sourceColorStateDidChange`), so it follows
+tag. The Signal line follows the renderer's own color announcement (`sourceColorStateDidChange`), so it follows
 streams too. `sourceColorChanged()` no longer re-tags anything.
 
 **Verified:** SRT HEVC PQ with an SEI (Rec.2020 mastering, 4000 / 0.0001, MaxCLL 1000, MaxFALL 400): the read-back
@@ -7018,13 +7018,13 @@ Robbie (the stream sheet is not reachable by Accessibility).
 
 ---
 
-## ✅ FIXED 2026-10-22 (`aec418e`) — COLOUR S7 D1 — PRE-EXISTING, ALL BUILDS — an audio re-establish put back the tag from the start of output
+## ✅ FIXED 2026-10-22 (`aec418e`) — COLOR S7 D1 — PRE-EXISTING, ALL BUILDS — an audio re-establish put back the tag from the start of output
 
 **What was wrong.** `audioFormatChanged` re-established the output with `activeStart.primariesCode`, the primaries
-saved when output was first started. A file with audio loaded after a different-colour start went out with the
-earlier source's tag until the next colour change. Found in the S7 audit.
+saved when output was first started. A file with audio loaded after a different-color start went out with the
+earlier source's tag until the next color change. Found in the S7 audit.
 
-**Fix.** `activeStart` holds no colour. Every start, including a mode change and an audio re-establish, reads the
+**Fix.** `activeStart` holds no color. Every start, including a mode change and an audio re-establish, reads the
 renderer's current signal (`deckLinkStartSignal`) for the frames before the first picture. Each picture then brings
 its own.
 
@@ -7033,24 +7033,24 @@ its own.
 
 ---
 
-## ✅ FIXED 2026-10-22 (`aec418e`) — COLOUR S7 D7 — PRE-EXISTING, ALL BUILDS — HDR10 metadata never reached the output
+## ✅ FIXED 2026-10-22 (`aec418e`) — COLOR S7 D7 — PRE-EXISTING, ALL BUILDS — HDR10 metadata never reached the output
 
 **What was wrong.** A file's MDCV / CLLI (`VideoMetadata.hdr10`) reached only the Inspector, and SRT's SEI
 (`lastHDR10SEI`) was only logged. Found in the S7 audit.
 
 **Fix.** Both enter the renderer through `setSourceColorSpace(…, hdr10:)` (D7): the file through
 `FileColorOverrideModel` (stored at inspection, passed with every call, override or not; cleared on a new file),
-SRT through `LiveDisplayRoute.updateHDR10` (passed with every colour call the route makes; cleared at deactivate).
+SRT through `LiveDisplayRoute.updateHDR10` (passed with every color call the route makes; cleared at deactivate).
 
 **Verified:** P3 and P6 above, exact.
 
 ---
 
-## ✅ FIXED 2026-10-22 (`982a73e`) — COLOUR S7 FOLLOW-UP 1 — PRE-EXISTING, ALL BUILDS — P3 sources went out signalled Rec.2020 but encoded with their own 709 matrix
+## ✅ FIXED 2026-10-22 (`982a73e`) — COLOR S7 FOLLOW-UP 1 — PRE-EXISTING, ALL BUILDS — P3 sources went out signaled Rec.2020 but encoded with their own 709 matrix
 
 **Decided (Robbie, 2026-10-22):** a P3-tagged source converted to Rec.2020 primaries for SDI is also encoded with the
 BT.2020 NCL matrix, because the signal says Rec.2020 and receivers decode with that matrix. That covers every
-source signalled 2020 after conversion: 12-1-1, 12-16-1, the P3-D65 PQ preset and DCI-P3. Sources already tagged
+source signaled 2020 after conversion: 12-1-1, 12-16-1, the P3-D65 PQ preset and DCI-P3. Sources already tagged
 2020 are unchanged.
 
 **Fix.** `OutputSignal.sdiMatrixCode(pictureMatrix:)` (ColorimetryModel) gives CICP 9 when the signal converts the
@@ -7070,9 +7070,9 @@ HEAD sent the same matrix under the same tag. It was not a D4 question, so S7 le
 
 ---
 
-## ✅ ACCEPTED 2026-10-22 (Robbie, S7 follow-up 3; log only, no fix) — found in colour S7 — at a file change, one frame of the outgoing picture goes out under the incoming signal
+## ✅ ACCEPTED 2026-10-22 (Robbie, S7 follow-up 3; log only, no fix) — found in color S7 — at a file change, one frame of the outgoing picture goes out under the incoming signal
 
-At a file change the new file's colour state arrives before its first frame. The renderer re-presents the frame on
+At a file change the new file's color state arrives before its first frame. The renderer re-presents the frame on
 screen under the new state (`pendingRefresh`, by design), so one scheduled frame carries the old picture rendered
 under the new codes, and its tag (D1: the codes it was rendered with). Measured: hdr10 → pqnometa, the signal changed
 at frame #240 and the new picture arrived at #241; the same one-frame step at p3pq → hdr10 (#1296 / #1297) and HLG →
@@ -7082,13 +7082,13 @@ one frame. Not fixed.
 
 ---
 
-## ✅ FIXED 2026-10-22 (`982a73e`) — COLOUR S7 FOLLOW-UP 2 — found in colour S7 — an HDR10 file's first frames could carry the defaults until inspection
+## ✅ FIXED 2026-10-22 (`982a73e`) — COLOR S7 FOLLOW-UP 2 — found in color S7 — an HDR10 file's first frames could carry the defaults until inspection
 
 **Decided (Robbie, 2026-10-22):** HDR10 files must not start with the default metadata.
 
 **Fix.** `FrameEngine.loadAsset` reads the file's HDR10 static metadata off the main actor before any load route
 publishes `onSourceColorTags`. The edge now carries it as a fourth value, and `FileColorOverrideModel.fileTags`
-takes it from either edge. So the renderer's first colour state for the file, and the frame #0 it tags, already have
+takes it from either edge. So the renderer's first color state for the file, and the frame #0 it tags, already have
 the file's values. The read happens before the MOV, MXF and container routes branch. Unload publishes nil.
 
 **Verified:** `hdr10-9-16-9-p3mastering-hevc.mov` (the only file in the repo with container HDR10 metadata), opened
@@ -7096,7 +7096,7 @@ with output on: one `[DeckLink] signal →` line, the file's values (P3 D65 · 1
 MaxFALL 400). The first frame read back the same; output started on it, frame #0 the same. **0 `(defaults)` lines**
 in the run.
 
-**Before the fix:** a file's colour arrives twice: the engine's load edge (codes only), then inspection (codes and HDR10). The log shows
+**Before the fix:** a file's color arrives twice: the engine's load edge (codes only), then inspection (codes and HDR10). The log shows
 both signals: `… (defaults) · MaxCLL 0 …`, then `… MaxCLL 800 · MaxFALL 400`. In the S7 run only the second reached a
 frame (#1296). A slower inspection would let frames out with the defaults first. Not seen, not measured beyond this.
 
@@ -7104,7 +7104,7 @@ frame (#1296). A slower inspection would let frames out with the defaults first.
 
 ## ☐ OPEN 2026-10-12 — known limitation: PQ or HLG on primaries other than 2020 or P3-D65 keeps the Rec.709 SDR space
 
-**Found by colour S3's offline probe** (§6.11, *S3 — results*; `build/colour-s3/s3-probe.txt`). Unchanged from
+**Found by color S3's offline probe** (§6.11, *S3 — results*; `build/colour-s3/s3-probe.txt`). Unchanged from
 before S3, now logged.
 
 - **What:** asked for PQ or HLG with 709, DCI-P3, SMPTE-C or EBU primaries (e.g. 1-16-1, 11-16-1),
@@ -7252,7 +7252,7 @@ verified").**
 
 ## ✅ FIXED 2026-10-05 (`a159fd3`) — NDI: calibration reads −67…−70 ms on a sender that is in sync by construction
 
-**Found by stage D (`AUDIO_RESAMPLER_DESIGN.md` §19.10).** An NDI SDK sender synthesising the
+**Found by stage D (`AUDIO_RESAMPLER_DESIGN.md` §19.10).** An NDI SDK sender synthesizing the
 23.976 clip (audio and video per frame, one thread) reads heard A/V −66.75 … −69.80 ms in four runs.
 Calibration offers +67…+70 ms and the re-check reads ≈ 0, but on NDI the heard figure is on host
 time (pull stamps, picture delay, the direct anchor), and nobody has checked it against the device.
@@ -7353,7 +7353,7 @@ findings re-examined").**
   - **Second case:** at the start of play, a renderer prefill over 2 s overruns the 2.0 s tap window
     (§19.10's `srcT=0.014`).
   - **On the wire:** 20–35 ms of digital silence per callback, 1–4 callbacks in a row, and the
-    programme under it is skipped. 237–1158 ms of silence per minute on the MP4.
+    program under it is skipped. 237–1158 ms of silence per minute on the MP4.
   - **Proposed, not applied:** a 250 ms tap look-ahead in the AVF pump plus a 4 s tap window. In a
     scratch build: **0 underruns in 7 / 7 runs**, mid-file lead ≥ 232 ms, card cursor unchanged.
   - **Rejected:** raising the bridge's audio depth (worse: 11–14 events per run).
@@ -7369,7 +7369,7 @@ findings re-examined").**
   ProRes and a DNxHR MXF (libav). The MXF had 0 before the fix too.
   - Steady play, pause / resume × 5 and a file switch: 0.
   - Each seek, scrub release and loop seam still leaves one 20–140 ms gap, against 1–2 s before the
-    fix. Accepted as designed behaviour (closed below).
+    fix. Accepted as designed behavior (closed below).
 - **Live:**
   - Replays against b35a810 are 99 / 99 byte-identical.
   - Local SRT with SDI owning the audio: 16 / 16 O changes accepted, 0 events across them.
@@ -7392,7 +7392,7 @@ findings re-examined").**
   - pre-fix: 52–115 empty callbacks per seek (1–2 s), because the renderer's ~2 s prefill overran
     the old 2 s ring.
 - **Accepted:** silence at the cut, the same as any player or NLE at a cut. The tap holds nothing from
-  before the jump, so it is not stale audio, and not a dropout inside continuous programme.
+  before the jump, so it is not stale audio, and not a dropout inside continuous program.
 - **Rejected alternatives:**
   - *Hold the card's audio position until the new reader has primed.* The post-seek picture is
     already on SDI, so the audio after the cut would start up to ~140 ms late against it, and the
@@ -7401,7 +7401,7 @@ findings re-examined").**
   - *Delay the post-seek SDI picture to match.* That adds up to ~140 ms of transport latency to the
     reference picture at every jump, with SDI trailing the desktop after each. It is new machinery and
     a slower reference output, to remove a silence every player has.
-  - *Gate the card during the gap.* Same zeros on the wire, only relabelled. Not done. So
+  - *Gate the card during the gap.* Same zeros on the wire, only relabeled. Not done. So
     `!! UNDERRUN EVENT` logs one line per jump, and that is expected.
 
 ---
@@ -7604,7 +7604,7 @@ is total and silent to the listener: no audio for the whole session.**
 
 ---
 
-## ☐ PRE-SHIP: remove the resampler's pinned back-out switch (step 3 behaviour on demand)
+## ☐ PRE-SHIP: remove the resampler's pinned back-out switch (step 3 behavior on demand)
 
 **Status:** OPEN. It goes out with the other debug tools, after step 8. **Raised:** 2026-09-27, resampler
 step 7 (`AUDIO_RESAMPLER_DESIGN.md` §17). It pins the ratio at 1.0 and restores step 3's 10 ms
@@ -7916,7 +7916,7 @@ device matches it within +4.9 / +1.6 ms, and a local replay's in-app content A/V
 
 **Status:** OPEN, cause not established. **Found by:** the Cloudflare SRT soak,
 `AUDIO_RESAMPLER_DESIGN.md` §18.10. **Affects:** SRT, and possibly any push source whose video PTS are
-quantised (Cloudflare's SRT output stamps video on a 1 ms grid). Measured on Cloudflare SRT only.
+quantized (Cloudflare's SRT output stamps video on a 1 ms grid). Measured on Cloudflare SRT only.
 
 - **Measured:**
   - lip-sync −40.0 ms between +3 and +26 min (grid-corrected −50.5 → −90.5 ms, about −29 ppm);
@@ -7952,7 +7952,7 @@ quantised (Cloudflare's SRT output stamps video on a 1 ms grid). Measured on Clo
     WHEP.
   - How that becomes a steady lag is not established.
 - **Server-agnostic (CLAUDE.md):** a 1 ms PTS grid is legal MPEG-TS from any muxer or server. The fix,
-  when there is one, handles quantised timestamps in general and never branches on Cloudflare.
+  when there is one, handles quantized timestamps in general and never branches on Cloudflare.
 - **Next:** the local repro (`AUDIO_RESAMPLER_DESIGN.md` §18.11).
   - `cfsrt-probe.ts` served to Manifold over local SRT, with the `[AV-LAG]` telemetry.
   - Run twice: as recorded, and with the video restamped to exact 41.708 ms steps.
@@ -8177,7 +8177,7 @@ cd $HOME/Code/Manifold/fixtures/mediamtx && ./mediamtx mediamtx.yml
 | `127.0.0.1:9997` TCP | API — `curl -s localhost:9997/v3/paths/list` | names publisher, tracks, readers |
 
 ⚠️ **SRT IS ON 8890, NOT 9000** — OBS's own SRT server owns 9000 on this machine.
-⚠️ **NO AUTH, AND THAT IS ONLY SAFE BECAUSE SIGNALLING IS BOUND TO LOOPBACK.** Do not move these
+⚠️ **NO AUTH, AND THAT IS ONLY SAFE BECAUSE SIGNALING IS BOUND TO LOOPBACK.** Do not move these
 addresses to `:8889` / `:8890` without adding auth. MoQ is on by default in v1.21 and binds
 `:8892`/`:8893` on **every** interface; it is explicitly disabled for that reason.
 
@@ -8212,11 +8212,11 @@ a=ssrc:1979694597 cname:mediamtx   msid:mediamtx video
 a=ssrc:3498350393 cname:mediamtx   msid:mediamtx audio
 ```
 
-CNAME is what RFC 3550 uses to declare two streams synchronisable. **So Cloudflare is the deviation,
+CNAME is what RFC 3550 uses to declare two streams synchronizable. **So Cloudflare is the deviation,
 not the norm** — which changes what the Chrome-versus-Manifold comparison in
 `docs/AV_SYNC_FINDINGS.md` §3.3 is evidence of. Recorded there too.
 
-📌 **AND THE SENDER-REPORT CADENCE IS NOT A CLOUDFLARE ARTEFACT.** Manifold's audio RTCP counter
+📌 **AND THE SENDER-REPORT CADENCE IS NOT A CLOUDFLARE ARTIFACT.** Manifold's audio RTCP counter
 read **58 RTCP in 57.1 s — 1.0/s**, the same as Cloudflare's 66-in-66. The planned SR fix has a
 source on both servers. Still counted and dropped at `DataChannelBridge.m:1175` on both.
 
@@ -8238,7 +8238,7 @@ drops `goog-remb` from the answer, where Cloudflare keeps it.
 
 ---
 
-## ☐ OPEN 2026-09-27 — Keyframe requests (PLI) are not honoured by ffmpeg→MediaMTX or OBS→Cloudflare
+## ☐ OPEN 2026-09-27 — Keyframe requests (PLI) are not honored by ffmpeg→MediaMTX or OBS→Cloudflare
 
 **Status:** OPEN. Not a Manifold defect as far as measured. HEAD `9692f90` and step 4e-1 show it
 identically. **Found:** the step 4e-1 verification runs (`AUDIO_RESAMPLER_DESIGN.md` §14.1).
@@ -8262,7 +8262,7 @@ Robbie's standard**. That bounds both join and recovery at about a second on any
 not it forwards PLI. Not written yet.
 
 **Untested:**
-- **Chrome as a WHIP publisher.** Its encoder honours PLI, so it is the case that would show whether
+- **Chrome as a WHIP publisher.** Its encoder honors PLI, so it is the case that would show whether
   MediaMTX forwards PLI to a WebRTC publisher that can act on it.
 - Which half of OBS → Cloudflare drops it: Cloudflare not forwarding, or OBS's WHIP output not
   acting on it. Both are external.
@@ -8410,7 +8410,7 @@ all within the first 90 ms after the anchor; WHEP up to 10 lost-packet holes per
 
 **Why step 5 did not take it.** The stage cannot tell a re-pin from a lost packet: both are the same
 input-axis step. They need different fills. A lost packet is **missing** content: the timing is right
-and the question is concealment (the Opus PLC entry below). A re-pin is **relabelled** content, which
+and the question is concealment (the Opus PLC entry below). A re-pin is **relabeled** content, which
 the splice's replayed material would suit. Folding both into the splice would also flood the log with
 unmatched SPLICE warnings on every lost packet.
 
@@ -8462,7 +8462,7 @@ packet-loss concealment (PLC) or forward-error-correction (FEC) call.
    that through is unknown, and it costs one test to find out.
 2. **Vendor libopus** (BSD-3, the reference decoder). That gives `opus_decode(NULL)` for PLC and
    `decode_fec = 1` for in-band FEC. **The SDP already offers `useinbandfec=1`**
-   (`DataChannelBridge.m:337`), so a sender that honours it is already sending the redundancy that
+   (`DataChannelBridge.m:337`), so a sender that honors it is already sending the redundancy that
    would recover a single lost packet *exactly*, and the app throws it away.
 3. **Conceal in the stage**: a cross-faded repeat of the previous packet. It is codec-agnostic and
    the worst-sounding of the three; a fallback only.
@@ -8479,7 +8479,7 @@ drops input overlaps (11.1).
 ### Verification
 
 The §11.9 device-output harness, with loss injected (Network Link Conditioner) on **MediaMTX and
-Cloudflare**, because the fix is standard-codec behaviour, not a server's. Pass condition: the 20 ms
+Cloudflare**, because the fix is standard-codec behavior, not a server's. Pass condition: the 20 ms
 exact-zero runs disappear from the capture, with no new offset-track steps.
 
 **Seen again 2026-09-29, the 4.5 h Cloudflare run (`AUDIO_RESAMPLER_DESIGN.md` §18.8):**
@@ -8878,7 +8878,7 @@ entry does not restate it.
 
 **2. THE AUDIBLE DISTORTION WAS SOMETHING ELSE ENTIRELY — the sender's PTS grid.** Defect 1 was real,
 measurable and worth fixing, and fixing it **did not stop the gravel**. The renderer probe then found
-**ZERO contiguous buffers out of 468**: every audio `CMSampleBuffer` PTS was quantised to a 1 ms grid
+**ZERO contiguous buffers out of 468**: every audio `CMSampleBuffer` PTS was quantized to a 1 ms grid
 while a 1024-frame buffer is 21.3333 ms, so consecutive buffers stepped 21 or 22 ms and missed by −16
 or +32 samples in a repeating three-phase cycle, cumulative ≈ 0.
 `AVSampleBufferAudioRenderer` schedules by PTS exactly, so it spliced **every single buffer, ~47
@@ -8922,7 +8922,7 @@ built to find a fault that this paragraph had described in advance.
   the drift it produced was measured. It simply was not what was audible.
 - **Defect 2 is the one that was heard.** A stream whose sender emits sample-exact PTS never
   triggered it, which is why local SRT sounded clean — see the open question below about whether
-  local was contiguous all along or merely quantised more kindly.
+  local was contiguous all along or merely quantized more kindly.
 
 ### ✅ CONFIRMED IN A REAL SESSION, 2026-09-21 (was: STILL TO CONFIRM)
 
@@ -8997,7 +8997,7 @@ decoder fault by every reading available at the time, and the swap was measured 
 
 ### Why it was wrong
 
-**The distortion was upstream of both decoders.** Cloudflare's muxer quantised the audio PTS to a
+**The distortion was upstream of both decoders.** Cloudflare's muxer quantized the audio PTS to a
 1 ms grid, which cannot express a 1024-frame step at 48 kHz (21.3333 ms). The renderer was handed a
 16-to-32-sample discontinuity 47 times a second and resolved every one. See the SRT audio
 distortion entry above, and `docs/LIVECLOCK_AUDIO_MIRROR_FINDINGS.md` §9 for the full mechanism —
@@ -9068,7 +9068,7 @@ here so it is not lost, and deliberately not folded into this entry as work:
 justification, it would need its own measurement, and — if it were ever to handle more than stereo
 — its own channel-order derivation, established by measurement on a fixture with identifiable
 content per channel rather than read out of libav's headers. Re-deriving channel order at speed is
-how the 5.1 mislabelling arrives: dialogue on Left, LFE on a surround, six correctly-labelled
+how the 5.1 mislabeling arrives: dialogue on Left, LFE on a surround, six correctly-labeled
 meters, nothing looking broken anywhere.
 
 ### The transferable part
@@ -9232,7 +9232,7 @@ pull clock, so the renderer still holds `lead` (250 ms) of audio. The PICTURE no
 `Packages/ManifoldCore/Sources/DisplayProviders/PullSourcePictureDelay.swift`), so the A/V offset is
 zero by construction (`AUDIO_RESAMPLER_DESIGN.md` §2.5). §2.5's "start the axis early" cannot be met
 on the audio side of a pull source: FrameSync hands out audio for now, so there is no earlier audio.
-**Only while the Mac's renderer plays the programme.** While the DeckLink card owns audio the picture
+**Only while the Mac's renderer plays the program.** While the DeckLink card owns audio the picture
 is not held, so SDI is exactly as before; switching ownership mid-session moves the picture by the
 lead once (decided 2026-09-28). The renderer's queue bound is raised to hold the delay (34 frames at
 250 ms, sized for up to 120 fps; a bound, not an allocation). The Debug lead ladder moves the picture
@@ -9260,7 +9260,7 @@ selection **250.2–262.4 ms, median 256.0**, 0 skipped — the design value (25
   be probed on NDI here.
 
 **FrameSync compensation, written 2026-09-28 (`afcce50`, not yet measured):** the picture is now
-held `lead + mean FrameSync audio depth` while the desktop plays the programme. The mean is
+held `lead + mean FrameSync audio depth` while the desktop plays the program. The mean is
 `AudioQueueDepthEstimate` (DisplayProviders): time-weighted over a session's first second, then an
 EMA with τ 10 s, republished only when it moves ≥ 2 ms, clamped at 200 ms. It is fed once per pull on
 the pump and reaches the PICTURE only — never the pull size (the #NDI-AUDIO defect) or the audio
@@ -9312,7 +9312,7 @@ lead of its own and must not repeat this — see `AUDIO_RESAMPLER_DESIGN.md` §2
 > published detectability bound for audio-late (ITU-R BT.1359 puts detectability near 125 ms), so
 > the inference is strong — but nobody has been asked to judge it by ear.
 
-**Blocks:** lip-sync judgement on an NDI source monitored on the desktop. SDI is unaffected — that
+**Blocks:** lip-sync judgment on an NDI source monitored on the desktop. SDI is unaffected — that
 path reads the tap keyed to video PTS and never consults this timebase.
 
 ---
@@ -9375,7 +9375,7 @@ so.
 common wall clock. That is a change to `WHEPClient` / `WHEPAudioReceiver`, **not** to the audio
 mirror, and it needs its own measurement across many sessions — two are not a distribution.
 
-**Blocks:** any lip-sync judgement on a WHEP source. Unlike the two entries above, this one is not
+**Blocks:** any lip-sync judgment on a WHEP source. Unlike the two entries above, this one is not
 a constant that could be compensated — it is different every time you connect.
 
 ---
@@ -9427,7 +9427,7 @@ only thing here that catches that term. It applies to **all four transports**, n
   SR fix holds the first buffer. Moving audio against a running timebase is a `setRate` write, and
   `AV_SYNC_FINDINGS.md` §5.1 measured **every** rate write muting the renderer **19/19**, ~63 ms
   core, whether or not the rate value changes. A continuously-corrected version of this feature
-  would audibly gate the programme. Install once, log the residual, do not chase it.
+  would audibly gate the program. Install once, log the residual, do not chase it.
 - **The detector lives outside the repo** (`~/Desktop/manifold-avsync/`, deliberately, per §8). It
   would have to come in under test, with the injected-offset gate as its unit test — a gate that
   passes only because it was written before the answer was known.
@@ -9496,7 +9496,7 @@ deliberate.
   without a disconnect). WHEP and SRT publish per DECODED BUFFER, after the active guard — not from
   the format description, which an in-band SPS change can move under them.
 - `WindowConfigurator` now compares the aspect as a RATIO. It compared raw sizes, so any change of
-  RESOLUTION re-locked and re-centred the window — harmless at one value per file open, not
+  RESOLUTION re-locked and re-centered the window — harmless at one value per file open, not
   harmless when a sender switches spatial layer mid-stream.
 
 **Still assumed: SQUARE PIXELS.** The file value is `naturalSize × preferredTransform` —
@@ -9508,7 +9508,7 @@ plumbed: NDI's `NDIlib_video_frame_v2_t.picture_aspect_ratio` is not exposed by 
 
 ---
 
-## A file's first frame is presented before the layer knows what colour it is
+## A file's first frame is presented before the layer knows what color it is
 
 **Status:** FIXED 2026-08-11. **Found:** 2026-08-11, from the "sometimes a file opens looking flat
 and lifted, then snaps right on playback" report.
@@ -9528,7 +9528,7 @@ rgba16Float drawable is read as LINEAR, which lifts the whole picture: flat, mil
 Playback was the fix because playback is a new present.
 
 **Measured, from outside the app** (step-wedge fixture, screen captures sampled with no ColorSync,
-mid-grey patch, on the LG TV SSCR2 profile):
+mid-gray patch, on the LG TV SSCR2 profile):
 
 | | 0.10 | 0.19 | 0.50 | 1.00 |
 |---|---|---|---|---|
@@ -9558,16 +9558,16 @@ a realistic file and not a contrived one.
   `beginLibavReading` after `source.open()` for the MXF path, before its pump is armed.
 - `MediaInspector.colorCodes(for:)` — the codes alone, DELEGATING to the same `colorTags` the full
   inspection uses, so the early value and the inspector's value cannot drift apart.
-- The layer's colour properties are now written **on the render thread only**, at the top of
+- The layer's color properties are now written **on the render thread only**, at the top of
   `performDisplayTick`, from a state handed over under `refreshLock`. Writing them from main inside
   a `CATransaction` was only ever accidentally safe: a transaction orders a mutation against the
   layer-tree commit, not against another thread inside `nextDrawable`. It becomes a live hazard now
-  that a second colour change mid-session is ordinary (an NDI source switch, an in-band SPS change
+  that a second color change mid-session is ordinary (an NDI source switch, an in-band SPS change
   on WHEP/SRT).
-- A `pendingRefresh` rides with every colour change, so a state that arrives late still reaches a
+- A `pendingRefresh` rides with every color change, so a state that arrives late still reaches a
   frame that is already on screen instead of waiting for the user to press play.
 - `stop()` and `abandonLoad` publish nil codes: a failed open, or an emptied deck, no longer leaves
-  the previous file's colour space on the layer for the next source's first frame to be drawn
+  the previous file's color space on the layer for the next source's first frame to be drawn
   through.
 - `[EDR] colour state installed on the layer after N present(s) of this source` — ungated, like the
   rest of the `[EDR]` family. N is counted from the last `flush()`, i.e. from the source boundary,
@@ -9586,7 +9586,7 @@ seen to matter on a display with headroom.
 **Status:** ⚠️ **UNMEASURED ON CURRENT CODE. Do not read this entry as "fixed, awaiting
 confirmation" — it was, and that is no longer what it is.** **Reported:** 2026-08-27 by Joey on
 0.6.2; **direction corrected by him the same day.** **Never reproduced** on the build Mac.
-**Blocks:** nothing; it is a trust problem — a colourist who sees the picture move after they let
+**Blocks:** nothing; it is a trust problem — a colorist who sees the picture move after they let
 go stops believing the scrub.
 
 > ### ⚠️ RESTATED 2026-09-21 — THE ENTRY WAS DESCRIBING A MECHANISM THAT HAS BEEN DELETED
@@ -9645,7 +9645,7 @@ from Joey. Asked directly, he says the picture just jumps and **he cannot say wh
 phrase that IS his — *"almost backs up a frame"* — describes a MAGNITUDE, about one frame, and was
 read as if it described a sign.
 
-**Every conclusion this entry drew about direction was an artefact of that retelling**, including
+**Every conclusion this entry drew about direction was an artifact of that retelling**, including
 the one that kept the staleness mechanism from being a complete account. See *"the direction is not
 an anomaly"* below.
 
@@ -9814,13 +9814,13 @@ output of a lagging preview.
 
 ⚠️ **THIS SECTION PREVIOUSLY RECORDED THE DIRECTION AS UNEXPLAINED. It was answering a question
 nobody had asked.** It reasoned that a CONSISTENTLY backwards jump would require the user's final
-movement to be consistently backwards — behaviour, not code — and filed the gap as the one open
+movement to be consistently backwards — behavior, not code — and filed the gap as the one open
 anomaly standing between staleness and a complete account. **That premise was the retelling's, not
 the report's.** Joey claims no direction, so there is no consistency to explain.
 
 **Nothing about the report is unexplained now.** Staleness accounts for it whole: ~1.2 frames at
 ordinary drag speed, which is the magnitude he describes, in whichever direction the drag last
-moved, which is a sign he does not describe. No assumption about user behaviour is required, and
+moved, which is a sign he does not describe. No assumption about user behavior is required, and
 the mechanism needs no companion.
 
 ⚠️ **WHAT IS STILL UNCONFIRMED IS THE DEFECT, NOT THE MECHANISM.** The staleness figures are a
@@ -9897,7 +9897,7 @@ it ever flushes (no asset, no video track, no renderer) and can fail after flush
 create failure); in neither case does a frame arrive, so the one-shot alone would pin the overlay
 forever. 400 ms is **>3× the worst measured** first-frame latency (118 ms ProRes, 84 ms H.264) and
 short enough to read as a hesitation rather than a freeze. **On timeout the overlay is simply
-dropped — which is the OLD behaviour, i.e. a possible one-frame jump.** Degrading to the bug is
+dropped — which is the OLD behavior, i.e. a possible one-frame jump.** Degrading to the bug is
 acceptable; degrading to a stuck picture is not.
 
 Three races are closed by a **generation counter** (`scrubHandoff`), bumped on every release, every
@@ -9908,7 +9908,7 @@ themselves with it and a late answer from any of them is discarded:
   final preview would otherwise put a stale frame back on top of the correct one and leave it there;
 - a **new grab** starting while a handoff is still running — its one-shot or timeout would otherwise
   clear the overlay mid-drag;
-- the **cancelled-sleep trap** — a cancelled `Task.sleep` throws, `try?` swallows it, and the
+- the **canceled-sleep trap** — a canceled `Task.sleep` throws, `try?` swallows it, and the
   timeout body would otherwise run immediately when the frame arrives first.
 
 **NOT VERIFIED AGAINST THE REPORT.** The defect is still not reproduced in-house. What is verified
@@ -9995,7 +9995,7 @@ anything above as the current cause. **Reported:** 2026-08-27 by Joey. **Blocks:
 the picture and the luminance have to be trusted together.
 
 **The report:** scrubbing a PQ/HLG file drops the picture to SDR luminance. **Highlights clamp,
-colour stays correct, and it returns on release.**
+color stays correct, and it returns on release.**
 
 **⚠️ SEPARATE FROM the scrub-POSITION defect** — *"⚠️ UNCONFIRMED: scrub release jumps the picture
 once, backwards, on ProRes"* above. Same gesture, same overlay, two unrelated causes: that one is
@@ -10014,7 +10014,7 @@ The image is already SDR before compositing is involved:
 > maintaining color primaries and matrix**.
 
 That is the reported symptom stated as an API contract: luminance collapses to 709, highlights
-clamp, and colour still looks right because primaries and matrix are preserved.
+clamp, and color still looks right because primaries and matrix are preserved.
 
 **`FrameEngine.makeScrubPreviewGenerator(for:)` never sets it.** `grep dynamicRangePolicy` across
 `App/` and `Packages/` returns **zero hits**. The property is `macos(15.0)`, so it is available at
@@ -10172,7 +10172,7 @@ The two APIs have different activation models, which is why this is not a call s
 
 So migrating the renderer means **deciding and writing a headroom number**, not swapping a call.
 That number is a real quantity (peak ÷ diffuse white), and choosing it for PQ and for HLG is a
-colour decision of the same kind as the `edrMetadata` question already deferred in
+color decision of the same kind as the `edrMetadata` question already deferred in
 `setSourceColorSpace` — **not a detail to settle inside a mechanical migration.**
 
 #### Do the overlay and the renderer need the same API? NO — and they legitimately differ
@@ -10309,7 +10309,7 @@ guarded in our code, so `.matchSource` applies everywhere:
 |---|---|---|
 | what the CGImage is | colorSpace **nil**, PQ→709 **converted**, headroom 1.0 | **PQ-tagged** `ITUR_2100_PQ`, headroom 4.93 |
 | what reaches the screen | highlights **CLIPPED** by the transfer conversion | highlights **TONE-MAPPED** (roll-off) |
-| colour | primaries/matrix preserved | primaries/matrix preserved |
+| color | primaries/matrix preserved | primaries/matrix preserved |
 
 Documented, not inferred — `wantsExtendedDynamicRangeContent`'s own header comment: *"If NO,
 contents are clipped or tonemapped to 1.0 (SDR). `contents` with a CGColorSpaceRef conforming to
@@ -10321,14 +10321,14 @@ operation, and **an un-opted-in layer must not be described as "what it did befo
 that phrasing was in the code comment briefly and is wrong. Part 1 is also the precondition for
 either opt-in: both properties act on HDR-TAGGED content, and tagging it is what part 1 does.
 
-### ⚠️ MEASUREMENT HAZARDS FOUND IN COLOUR S5 (2026-10-13) — unattended runs
+### ⚠️ MEASUREMENT HAZARDS FOUND IN COLOR S5 (2026-10-13) — unattended runs
 
 Three traps that each produced a plausible wrong number during S5 (COLOR_MANAGEMENT_FINDINGS.md §6.11, *S5 — results*,
 *Found while building and running it*):
 
 1. **AVPlayer replays a cached HLS URL across launches.** A fixture served at a URL an earlier run used is not what
    plays: the player reported the old 80 s playlist while the server served a new 300 s one, stalled at about 20 s,
-   and every colour override after that waited for a frame that never came. Captures then show one frame throughout,
+   and every color override after that waited for a frame that never came. Captures then show one frame throughout,
    which looks like "0 codes". **Never reuse an HLS fixture URL with different content;** check the `[HLS] VOD
    playlist (finite duration …)` line against the fixture.
 2. **A window can move onto the LG by itself after a stream connects** (it resizes to the stream). A capture taken
@@ -10351,7 +10351,7 @@ While diagnosing why the HDR fix did not work on the build Mac, `NSScreen`'s
 configuration — including `wantsExtendedDynamicRangeContent = true`, the property
 `MetalVideoRenderer` uses to produce demonstrably correct EDR in this app. It read **exactly 1.0000
 for all of them, including that known-good control.** The conclusion drawn was "the metric is inert
-on this machine; do not judge the fix by it", and the field was labelled NOT-AN-INDICATOR in the
+on this machine; do not judge the fix by it", and the field was labeled NOT-AN-INDICATOR in the
 diagnostic.
 
 **That conclusion was WRONG. The display was in SDR mode for the entire probe.** A screen not in HDR
@@ -10370,7 +10370,7 @@ was observed during a drag** on the same machine.
    the LG. A probe that opens its own window may sample a different screen than the app does;
    `MetalVideoRenderer.logEDRHeadroom` uses `NSApp.mainWindow?.screen` and the scrub diagnostic uses
    the host view's own `window?.screen`. Same property, potentially different screen.
-   **Fixed by colour S4 (2026-10-13, `6d85ef2`):** every `[EDR] headroom` line except the startup one
+   **Fixed by color S4 (2026-10-13, `6d85ef2`):** every `[EDR] headroom` line except the startup one
    (which runs before any window exists) now reads the renderer's own window's screen and names it.
    It also logs on a display change: a window move, a profile or screen-parameters change, or a visible
    move in the values, which a 0.5 s read catches for brightness. COLOR_MANAGEMENT_FINDINGS.md §6.11,
@@ -10406,7 +10406,7 @@ range, so an availability branch is the ordinary resolution, not a compromise.
 and HDR previews for those formats therefore STAY SDR.** It swscales to `AV_PIX_FMT_RGBA` and builds
 an **8-bit** CGImage — SDR by construction, and no layer opt-in can rescue 8-bit RGBA. Fixing it
 means a float pipeline in a second, independent producer, which is its own change with its own
-colour decisions. Deferring it costs exactly what this line says it costs and nothing more: the
+color decisions. Deferring it costs exactly what this line says it costs and nothing more: the
 AVFoundation path (ProRes/H.264) is correct, DNx/MXF is unchanged.
 
 ### ✅ HOW PART 3 ACTUALLY CLOSED — 2026-08-30, Stage 3
@@ -10439,7 +10439,7 @@ account for the MacBook Air, and will go looking for a second bug that is not th
 `docs/scrub-fixtures/hrprobe.swift`: `CGImageCreateCopyWithContentHeadroom(0.0, …)` is silently
 ignored, and even plain `CGImageCreate` returns an image reporting it. A PQ `CGImage` on a `CALayer`
 is therefore pinned to Core Animation's **tone-mapped** path, while the Metal layer — which declares
-no headroom and no `edrMetadata` — is excluded from it. Two different colour-management modes on one
+no headroom and no `edrMetadata` — is excluded from it. Two different color-management modes on one
 screen. That divergence is what the 2026-08-28 split confirmed by eye.
 
 **Defect 2 — CODEC VALUES. Visible everywhere, including with no headroom at all.** On the libav
@@ -10548,11 +10548,11 @@ and the three dead instruments recorded below it. Prefer the probe to the paragr
 `MODE=pixdiff docs/scrub-fixtures/scrubmeas <file>` compares **PQ code values** — the space both
 paths actually hand to a PQ-tagged layer, neither having applied an EOTF. It replicates
 `passthroughFragment`'s arithmetic on the decoder's `x420` buffer rather than asking CoreGraphics to
-convert anything (a `CGBitmapContext` draw would apply a colour transform and measure that instead).
+convert anything (a `CGBitmapContext` draw would apply a color transform and measure that instead).
 
 **Resolution was handled by removing it, not by correcting for it.** PASS 1 sets
 `maximumSize = .zero` so the generator returns the full encoded raster — 1:1 with the decoder, and
-**nothing is resampled on either side**, so no difference it finds can be a filter artefact. PASS 2
+**nothing is resampled on either side**, so no difference it finds can be a filter artifact. PASS 2
 then runs the shipping 960×540 cap separately.
 
 `wedge-pq-24track.mov` (`apch`, 1920×1080, PQ/2020), t = 1.0 s, 74 250 pixels:
@@ -10565,11 +10565,11 @@ then runs the shipping 960×540 cap separately.
 | binned shape | no curve; bins ±0.00006, alternating sign | monotone, one-sided, ≤1 code mean |
 | clipped at ≥1.0 | 4725 gen / 4725 dec — identical | 5031 / 5400 |
 
-**PASS 1 is identity to within half-float quantisation.** The generator produces the same PQ code
+**PASS 1 is identity to within half-float quantization.** The generator produces the same PQ code
 values as the decoder. **Creation is cleared as the site of the difference the split shows.** The
 1.17-code maximum is accounted for by the generator's half-float storage (`float=true`, ULP ≈ 0.0005
-near 1.0) plus chroma bilinear at edges — the flat-neighbourhood subset falls to 0.20 codes, which
-is the quantisation floor and not a colour effect. PASS 2's larger, one-sided, monotone difference
+near 1.0) plus chroma bilinear at edges — the flat-neighborhood subset falls to 0.20 codes, which
+is the quantization floor and not a color effect. PASS 2's larger, one-sided, monotone difference
 is a **downsample**, not a transform: averaging pulls values toward the local mean and softens the
 clipped plateau (5031 vs 5400 at the ceiling), and its per-bin mean never exceeds one code.
 
@@ -10622,7 +10622,7 @@ the scopes disagree above the display's ceiling, and the picture moves with the 
 `COLOR_MANAGEMENT_FINDINGS.md` §6.11, *Amendment to DECISION 2026-08-28*, and the OPEN 2026-10-29 HLG and 2026-10-30 PQ
 entries above.
 
-**This closed as a colour decision, not as a scrub bug.** The investigation began as "scrubbing an
+**This closed as a color decision, not as a scrub bug.** The investigation began as "scrubbing an
 HDR file looks different from playing it" and assumed throughout that the Metal path was correct
 and the overlay had to be made to match it. The side-by-side split inverted that: with the Metal
 layer hidden (⌃⌥R), **the scrub overlay and the `AVSampleBufferDisplayLayer` agree with each
@@ -10631,7 +10631,7 @@ drawable path does not.
 
 ### What each of the three paths ends up with
 
-| path | colour state actually set | headroom | tone-mapped? |
+| path | color state actually set | headroom | tone-mapped? |
 |---|---|---|---|
 | **CAMetalLayer** (playback) | `colorspace = ITUR_2100_PQ`, `wantsExtendedDynamicRangeContent = true` — [MetalVideoRenderer.swift:1444](../App/MetalVideoRenderer.swift) | **none** (`contentsHeadroom` 0.0, no `edrMetadata` — both verified absent) | **NO** |
 | **scrub overlay** (CALayer, CGImage) | `contentsFormat`, `contents`, `preferredDynamicRange = .high` | 4.9261084, **derived from the PQ colorspace and unclearable** | YES |
@@ -10644,10 +10644,10 @@ CONTENT PATH. A tagged PQ sample buffer gets AVFoundation's HDR presentation; a 
 drawable is raw pixels plus a colorspace with unknown headroom, and CGImage.h's rule — *"The image
 with unknown content headroom will be excluded from tone mapping"* — excludes it.
 
-**This also resolves the `toneMapMode = .never` null recorded above.** Had `.never` been honoured on
+**This also resolves the `toneMapMode = .never` null recorded above.** Had `.never` been honored on
 the overlay, the overlay would have moved TOWARD the Metal layer. It did not move at all, and it now
 sits with the AVSampleBufferDisplayLayer. The only consistent conclusion is that **`.never` is not
-honoured for a CALayer with assigned CGImage `contents`.** That measurement was not a dead end; it
+honored for a CALayer with assigned CGImage `contents`.** That measurement was not a dead end; it
 was evidence that could not be read until this result arrived.
 
 ### THE DECISION, and the reasoning
@@ -10679,7 +10679,7 @@ there.
 **The scopes are the answer.** They read the offscreen — the unclamped PQ code values, upstream of
 every display mapping — so what is above the display's ceiling is fully visible on the waveform even
 when the picture clips. The information is not lost; it is in the instrument built for reading it.
-"This is beyond what your display can show" is also a fact a colourist wants stated plainly rather
+"This is beyond what your display can show" is also a fact a colorist wants stated plainly rather
 than smoothed away, and a roll-off that varies with ambient light states it differently every time.
 
 ### ⚠️ THE LIMITATION, RECORDED HONESTLY
@@ -10722,7 +10722,7 @@ Do not reopen the PROPERTY question without reading why each was eliminated:
 
    The short form: the original rejection measured ONE implementation (a second `AVAssetReader`
    path — 27 ms mean / 118 ms worst, long-GOP failing, and the reader-teardown race commit
-   `8896163` fixed) and generalised from it. `AVPlayerItemVideoOutput` on a scrub-only `AVPlayer`
+   `8896163` fixed) and generalized from it. `AVPlayerItemVideoOutput` on a scrub-only `AVPlayer`
    has none of those three problems, vends a `CVPixelBuffer` instead of a `CGImage`, and would put
    the scrub frame through the same shader, offscreen and layer as playback — **identical by
    construction rather than by matching.** It also closes the stale-scopes defect at the same time.
@@ -10732,7 +10732,7 @@ Do not reopen the PROPERTY question without reading why each was eliminated:
    on 4K ProRes and 16.1 ms on 4K H.264, against a 50 ms budget, and the shader stage that carries
    it there costs about **1 ms**. So the overlay can stop existing as a separate path, and this
    entry's mismatch stops being something to reconcile — **there is only one path left to be in a
-   mode.** ⚠️ **The route's three properties are recorded in that entry and NONE of them is a colour
+   mode.** ⚠️ **The route's three properties are recorded in that entry and NONE of them is a color
    property** — they are long-GOP frame CHOICE, network IO, and 6K margin. **This entry's defect is
    fully closed by the route; the scrub-POSITION entry's is not.** Do not carry the qualification
    across.
@@ -10749,18 +10749,18 @@ Do not reopen the PROPERTY question without reading why each was eliminated:
 
 **✅ VERIFIED BY MEASUREMENT, NOT ASSUMED: the split was run with this set and THE SEAM WAS
 UNCHANGED.** That null is the expected and desired result, and it is what closed this decision.
-The line changes nothing today because the correct behaviour was already in force by another
+The line changes nothing today because the correct behavior was already in force by another
 route — this layer declares no `contentsHeadroom` and no `edrMetadata`, so its drawables have
 UNKNOWN headroom and CGImage.h's rule excludes them from tone mapping.
 
-**It is kept because the correct behaviour was a SIDE EFFECT of two ABSENT properties**, which any
+**It is kept because the correct behavior was a SIDE EFFECT of two ABSENT properties**, which any
 future change could remove without anyone noticing. The line states the intent so that adding a
 headroom tag later cannot quietly start tone-mapping the reference picture.
 
 ⚠️ `.never` may well be ignored on a `CAMetalLayer` exactly as it was measured to be ignored on the
 scrub overlay's `CALayer` — the unchanged seam is consistent with BOTH "honoured and redundant" and
-"ignored", and the two cannot be told apart while the behaviour is already correct. It is kept for
-its declarative value under either reading. **If it is ever found to be honoured, it becomes
+"ignored", and the two cannot be told apart while the behavior is already correct. It is kept for
+its declarative value under either reading. **If it is ever found to be honored, it becomes
 load-bearing and must not be removed.**
 
 ### If this decision is ever revisited — what E3 actually is
@@ -10780,7 +10780,7 @@ work. Three candidate spellings, and they are **not** equivalent:
   luminance, and **the app already parses it**: `MasteringDisplayInfo.maxLuminance` / `.minLuminance`
   in `ManifoldCore/HDR10Metadata.swift`, read at `FrameEngine.swift:1300` into `metadata.hdr10`, and
   already trusted enough to be shown in the Inspector. It is not plumbed to the renderer, so this is
-  a ROUTING job, not a new colour input.
+  a ROUTING job, not a new color input.
 
 **If E3 is ever done, do it with the file's real mastering metadata, not a generic switch.** A
 tone-map keyed to what the content was actually mastered for is defensible and reproducible; one
@@ -10789,16 +10789,16 @@ reason 3 above rules out. Note that `hdr10(minLuminance:maxLuminance:)`'s own he
 content greater than `maxNits' may be clamped when displayed"* — so even that route clips, it just
 clips at a content-referred point instead of a display-referred one.
 
-### ⚠️ THE REFRAMING THAT LOCATES THIS PROPERLY — it is a COLOUR MANAGEMENT CONSISTENCY defect
+### ⚠️ THE REFRAMING THAT LOCATES THIS PROPERLY — it is a COLOR MANAGEMENT CONSISTENCY defect
 
-The same file opened in Video Village Screen, which exposes explicit colour-management modes,
+The same file opened in Video Village Screen, which exposes explicit color-management modes,
 behaves like this:
 
 - **"Embedded"** shows the blown-out over-cranked grade — **what our Metal layer shows.**
 - **"Match QuickTime"** tone-maps to an SDR-ish image — **what our overlay shows.**
 - **Each mode HOLDS.** The picture changes between modes and stays put within one.
 
-**So neither of our two paths is broken. Both are legitimate colour-management modes. Manifold is
+**So neither of our two paths is broken. Both are legitimate color-management modes. Manifold is
 simply in TWO MODES AT ONCE — and the defect is that one of them switches on whenever a hand is on
 the scrubber.** The overlay's Core Animation tone-map is not a rendering fault to be hunted; it is a
 different, defensible mode, arrived at by accident.
@@ -10816,7 +10816,7 @@ Note that three of those five already agree by construction: export, SDI and the
 same offscreen (see reason 1 above). It is the SCRUB path, and only the scrub path, that leaves the
 set.
 
-#### Cross-reference: this belongs with the banked colour-management work
+#### Cross-reference: this belongs with the banked color-management work
 
 `docs/COLOR_MANAGEMENT_FINDINGS.md` §6 already decided a mode picker for Manifold, with names:
 **OS / Reference / Bypass**. Two notes for whoever picks that up:
@@ -10857,18 +10857,18 @@ be cleared, `contentsHeadroom` and `toneMapMode` are both ignored on that path. 
 - In an OS-deferring mode, the paths agree only if the **Metal** path is made to tone-map — which is
   E3, and is achievable (`edrMetadata` with real mastering metadata).
 - In Reference/Embedded-style modes, the paths agree only if the **overlay stops existing as a
-  CGImage on a CALayer** — which is the scrub-architecture question below, not a colour setting.
+  CGImage on a CALayer** — which is the scrub-architecture question below, not a color setting.
 
 **So the correct statement of the requirement is: every path must be STEERABLE to the active mode.**
 Today the Metal path is steerable (E3 exists, and `toneMapMode = .never` now states its current
 intent) and the overlay path is not steerable at all — it is pinned to one mode by the platform.
-**That is the real defect, and it is why this is an architecture question rather than a colour
+**That is the real defect, and it is why this is an architecture question rather than a color
 setting.** A mode picker built while the overlay remains a CGImage-on-CALayer would ship a control
 that one of the paths ignores.
 
 **The decision above stands unchanged.** The desktop picture is the reference and does not tone-map
 — that is what the Embedded/Reference family means, and it is the correct DEFAULT. What this
-reframing changes is where the fix lives (the colour-management mode work, plus the scrub
+reframing changes is where the fix lives (the color-management mode work, plus the scrub
 architecture) and what "fixed" means (every path steerable to the active mode, and the picture
 holding across all five of play / pause / scrub / export / SDI).
 
@@ -10946,19 +10946,19 @@ is set to `FF_THREAD_SLICE` on the scrub decoder.** In the configuration that sh
 NOT pass. See *"✅ THE MXF HALF, MEASURED 2026-08-30"* below. **Read the two together: the overlay
 cannot be deleted on the strength of either one alone.** ⚠️ **The numbers are the part that makes the case, not the verdict**;
 the comparison against the `exactSeek` figures is what turns "it might be fast enough" into a
-decision. **Precondition for:** the colour-management mode work
+decision. **Precondition for:** the color-management mode work
 (`docs/COLOR_MANAGEMENT_FINDINGS.md` §6) — see the last section here, this is NOT a parallel task —
 **and for HLS as a source**, see *"✅ SHIPPED — HLS as a source"* below.
 
 ⚠️ **THIS SPIKE IS NOT ABOUT THE SCRUB PREVIEW ALONE. It is the same mechanism three features
 need**, and its result should be read as a decision about all three rather than one: (1) the scrub
-preview's colour mode, (2) live scopes during a drag, (3) **HLS ingest** — where `AVPlayer` gives
+preview's color mode, (2) live scopes during a drag, (3) **HLS ingest** — where `AVPlayer` gives
 the picture nearly free and the entire work is getting frames out of it and into our shader,
 offscreen, scopes and SDI. A cost that looks marginal against the scrub preview alone may be
 obviously worth paying against all three; measure once, decide once.
 
 **It has its own entry because it is the common fix for THREE separate recorded problems**, and
-buried inside the HDR argument it would read as a colour fix, which is the least of what it does.
+buried inside the HDR argument it would read as a color fix, which is the least of what it does.
 
 ### The three problems it closes at once
 
@@ -10978,9 +10978,9 @@ buried inside the HDR argument it would read as a colour fix, which is the least
    rect; it **never reaches the offscreen ring**. The waveform, parade, vectorscope and CIE all read
    that ring (`MetalVideoRenderer.renderPixelFormat`: *"Display, export, DeckLink and the SCOPES all
    read this target"*). So for the whole drag they display the **pre-drag frame** while the picture
-   shows a different one. **A colourist scrubbing to find a shot with a waveform up is reading a
+   shows a different one. **A colorist scrubbing to find a shot with a waveform up is reading a
    measurement of a frame they are no longer looking at, and nothing on screen says so.** No one
-   reported it and no one had noticed it; it was found while arguing about colour. Any route that
+   reported it and no one had noticed it; it was found while arguing about color. Any route that
    puts the scrub frame through the shader fixes it for free.
 
 ⚠️ **AND A FOURTH THING DEPENDS ON THE SAME MECHANISM, THOUGH IT IS NOT A PROBLEM THIS FIXES:**
@@ -11016,7 +11016,7 @@ preview is slow; it is the wrong shape.
 ### ⚠️ Why the three measured objections to "option E" do NOT apply
 
 The original rejection measured **one** implementation — building a second `AVAssetReader` path —
-and generalised from it. Against this route:
+and generalized from it. Against this route:
 
 - **Reader churn / the teardown race fixed by commit `8896163`** — there is no `AVAssetReader` to
   rebuild or tear down. That failure mode is structurally absent, not mitigated.
@@ -11035,7 +11035,7 @@ and generalised from it. Against this route:
 player.seek(to: target, toleranceBefore: .positiveInfinity, toleranceAfter: .positiveInfinity)
 ```
 
-That is the QuickTime scrub behaviour, sitting in the repository. **Manifold traded it away for
+That is the QuickTime scrub behavior, sitting in the repository. **Manifold traded it away for
 frame accuracy, timecode, SDI and scopes — which it needed more, and that trade was correct.** What
 was not noticed at the time is that it also gave up the **single-decoder property**, and all three
 problems above are the bill for that. This entry is not a proposal to undo the trade; it is a
@@ -11244,7 +11244,7 @@ the delta transfers to the app and the absolute number does not.
 routes DIRECTLY to libav."* Confirmed per file by the harness rather than assumed from the
 extension: **every MXF tested reports `AVFoundation can open it: NO`.** So
 `AVPlayerItemVideoOutput` handles ProRes, H.264 and HEVC and handles **nothing** in MXF. If the
-overlay is to stop existing — one picture path, one HDR behaviour, no `CGImage` anywhere — MXF needs
+overlay is to stop existing — one picture path, one HDR behavior, no `CGImage` anywhere — MXF needs
 the **same destination with a different producer**: libav seeking, decoding one frame, and pushing a
 `CVPixelBuffer` to `renderPixelBuffer` exactly where `AVPlayerItemVideoOutput` would.
 
@@ -11295,7 +11295,7 @@ per seek and buys steady-state throughput, and only the first half is measured h
 
 40 positions per file, spread across the duration and jittered off the frame grid by the same
 golden-ratio sub-frame offset `scrubmeas.swift` and `avpvomeas.swift` use. t0 = `av_seek_frame`;
-t1 = an x420 `CVPixelBuffer` in hand, converted, colour attachments set — the same span the spike
+t1 = an x420 `CVPixelBuffer` in hand, converted, color attachments set — the same span the spike
 above timed. `thread_count` 8, `FF_THREAD_SLICE`. ms:
 
 | fixture | transport | COLD mean / max | WARM back-to-back | **WARM @20 Hz — mean / p50 / p90 / max** | over 50 ms |
@@ -11459,12 +11459,12 @@ chroma (`INTERLACED_FINDINGS.md` §1). The 12-bit truncation is not part of that
 
 **AUDITED 2026-10-10, AND WIDENED (Robbie):** every source keeps its native chroma, 4:4:4 included
 (§6.10, *Stage 3b — 4:2:2 (and 4:4:4) end to end: audit*). Measured on the lines-422 fixture: libav's sws
-to P010 turns every chroma row grey (512/512), and to P210 is lossless (round trip md5-identical); P410
+to P010 turns every chroma row gray (512/512), and to P210 is lossless (round trip md5-identical); P410
 likewise for 4:4:4. The libav half is stage S2: `LibavPixelConversion.swsDestFormat` gains P210/P410, and
 its NV12 default branch, which would write 8-bit 4:2:0 into a 4:2:2 buffer, goes. **The 12-bit
 truncation stays out (D5), and the reason is now measured, not just scoped:** a 16-bit container
 (`sv22`/`sv44`, P216/P416) would carry 12-bit at the same memory, but the `rgba16Float` offscreen holds
-about 11 significant bits above mid-grey and v210 is 10-bit, so 12-bit needs a float32 offscreen first.
+about 11 significant bits above mid-gray and v210 is 10-bit, so 12-bit needs a float32 offscreen first.
 
 **THE 4:2:2 HALF IS DONE, 2026-10-10 (Stage 3b S2, `099ca1d`).** One resolver
 (`FileChromaProbe`, its tables in the `FileChroma` target) decides each file's format at load, before
@@ -11479,7 +11479,7 @@ byte-identity above holds at native chroma. **Still true:** 12-bit sources are c
 ⚠️ **MASTERING-DISPLAY METADATA IS PRESENT ON THE PQ FIXTURE AND THIS PATH DOES NOT CARRY IT.** It
 is decoded as frame side data and then dropped: `LibavFrameSource.convert` sets three attachments
 (matrix, primaries, transfer) and no mastering-display. That matters for E3 (`edrMetadata`) in the
-colour-management work, not for this gate — but it is the one thing `AVPlayerItemVideoOutput` gets
+color-management work, not for this gate — but it is the one thing `AVPlayerItemVideoOutput` gets
 for free from the container that this producer would have to carry deliberately.
 
 #### VERDICT — MXF does NOT need a different answer
@@ -11519,7 +11519,7 @@ in Manifold at all** — `The_Righteous_Gemstones_404.mxf` fails `avcodec_find_d
 vendored build enables only `dnxhd` and `prores`. Neither is a scrub question; both are recorded in
 `docs/scrub-fixtures/README.md` so the sweep that found them is not repeated.
 
-### ⚠️ THE REQUIREMENT THAT SHOULD GOVERN THE COLOUR-MANAGEMENT WORK
+### ⚠️ THE REQUIREMENT THAT SHOULD GOVERN THE COLOR-MANAGEMENT WORK
 
 > **Every path must be STEERABLE to the active mode — not merely agree with the other paths today.**
 
@@ -11635,7 +11635,7 @@ Bypasses `frameQueue` and the clock gate entirely; renders the buffer on the nex
   RENDER THREAD INSTALLS" discipline.
 - **It touches nothing playback reads.** The clock, the synchronizer, the queue and the strict gate
   are untouched, so nothing about normal playback, seeking, shuttle or the live routes can change
-  behaviour as a side effect.
+  behavior as a side effect.
 - **It is trivially reversible.** One method, one one-shot flag. If the route is abandoned the
   method is deleted and nothing else moves.
 
@@ -11910,9 +11910,9 @@ a completion arriving after teardown, and a completion arriving after a *differe
 
 A scrub frame decoded from the OLD file can reach the renderer **after** the new file's
 `setSourceColorSpace(...)` has been installed on the layer — old pixels drawn through the new file's
-colour state. This is not hypothetical: the renderer already has a diagnostic for exactly this
+color state. This is not hypothetical: the renderer already has a diagnostic for exactly this
 condition, printing *"⚠️ AFTER a frame was already on screen; that frame was drawn through the
-previous colour state"* when colour state installs late.
+previous colour state"* when color state installs late.
 
 So the token must be checked **at the point the buffer is handed to `presentImmediate`**, not only
 when the request is issued. A check at request time is necessary and not sufficient: the window that
@@ -11933,7 +11933,7 @@ while the scrubber is held. Rules:
 
 ### 5. STAGING — smallest first, and MXF deliberately last
 
-#### ✅ Stage 0 — the renderer entry point. No behaviour change. **DONE 2026-08-30.**
+#### ✅ Stage 0 — the renderer entry point. No behavior change. **DONE 2026-08-30.**
 
 Add `presentImmediate(pixelBuffer:pts:)` with its own `refreshLock`-guarded one-shot, alongside
 `pendingRefresh` and `pendingSeekRender`. Prove it with the existing overlay untouched, driven from
@@ -11958,7 +11958,7 @@ moment it can be used for its designed purpose.
 - the split shows the two paths agreeing on all-intra
 - **the ARRI open-gate ProRes 4444 XQ fixture scrubs at the correct geometry** (see the
   `apertureMode` note in §1 — this is the check that turns a prediction into a measurement)
-- the SDI behaviour change is confirmed working and understood (see below)
+- the SDI behavior change is confirmed working and understood (see below)
 - **the v210 conversion cost during a drag is measured** (see the open item below)
 
 #### ✅ Stage 2 — flip the default for AVFoundation files. MXF UNCHANGED. **DONE 2026-08-30.**
@@ -11997,7 +11997,7 @@ being safe.**
 
 **Checkpoint:** HDR PQ ProRes scrubs without the mode change (closes the HDR scrub entry's Parts 1
 and 2 by removing their subject); no jump at release on all-intra; the H.264 release settle
-characterised and recorded rather than treated as a regression; MXF behaves exactly as it does
+characterized and recorded rather than treated as a regression; MXF behaves exactly as it does
 today, verified rather than assumed.
 
 #### ✅ Stage 3 — libav producer for MXF. **DONE 2026-08-30.**
@@ -12042,7 +12042,7 @@ the "counted HERE and not in `presentDrawable`" rationale that keeps a teardown 
 the count — and the `[EDR]` *"colour state installed on the layer after N present(s) of this
 source"* report all stand unchanged. The only counter-related thing that went is the
 `presentsSinceFlush == 1` edge test that gated the one-shot: the counter now runs purely for the
-colour-state report. The `renderImmediateFrame` doc comment was reworded where it described that
+color-state report. The `renderImmediateFrame` doc comment was reworded where it described that
 report as the counter's *"OTHER"* reader, since it is now the only one.
 
 **2. THE INSTRUMENTS ARE KEPT PAST STAGE 4 — DECIDED, NOT DEFAULTED.** `[SCRUB]`, `[SCRUB-GEOM]`,
@@ -12066,10 +12066,10 @@ Two supporting facts, neither of which is the reason on its own:
   slightly soft preview rather than as a geometry bug.
 
 **The removal condition, so this is a decision and not a deferral: they come out when the thread
-count is characterised on a small part.** That measurement retires the open item and the instrument
+count is characterized on a small part.** That measurement retires the open item and the instrument
 that exists to serve it, together.
 
-**The colour-management mode picker's precondition is met at this point and not before** — see the
+**The color-management mode picker's precondition is met at this point and not before** — see the
 last section of the entry above. ⚠️ **As of Stage 3 the precondition is in fact already met**: there
 is one display path and it is steerable. Stage 4 removes scaffolding, not a blocker.
 
@@ -12077,7 +12077,7 @@ is one display path and it is steerable. Stage 4 removes scaffolding, not a bloc
 
 ### ✅ DECISION: THE SDI FEED FOLLOWS THE DRAG
 
-**Decided 2026-08-30. Recorded because it is a behaviour change to an output somebody may be
+**Decided 2026-08-30. Recorded because it is a behavior change to an output somebody may be
 watching, and because the alternative is defensible enough that it will be re-proposed.**
 
 `pushDeckLinkConvert` is called from inside `renderPixelBuffer`, so any frame that reaches the
@@ -12085,14 +12085,14 @@ offscreen reaches SDI. **Today a drag leaves the SDI feed frozen on the pre-drag
 overlay is a `CALayer` above the Metal layer and never touches the offscreen. After Stage 1 the SDI
 output will track the scrub.
 
-**This is correct and it is the intended behaviour.** It matches the desktop picture and the scopes.
+**This is correct and it is the intended behavior.** It matches the desktop picture and the scopes.
 **A reference tool showing three different frames on three surfaces — desktop, scopes, SDI — is
 worse than one that moves**, and the scopes-are-stale problem recorded in the entry above is the
 same defect on a different surface. Fixing two of three and leaving the third frozen would be a
 strictly worse outcome than either fixing all three or fixing none.
 
-⚠️ **IT IS STILL A BEHAVIOUR CHANGE AT STAGE 1, AND SOMEONE MAY BE MONITORING THAT FEED.** A grade
-suite watching SDI on a broadcast monitor will now see the picture move while a colourist scrubs. It
+⚠️ **IT IS STILL A BEHAVIOR CHANGE AT STAGE 1, AND SOMEONE MAY BE MONITORING THAT FEED.** A grade
+suite watching SDI on a broadcast monitor will now see the picture move while a colorist scrubs. It
 must appear in **release notes**, not be discovered by a tester who reports it as a fault. Stage 1's
 checkpoint includes confirming it works as intended, not merely that it happens.
 
@@ -12158,7 +12158,7 @@ overlay branch, `scrubPreviewImage`, `requestScrubPreview`, `previewImage` and
 
 ### ⚠️ STILL OPEN — recorded rather than omitted
 
-1. **`thread_count = cores − 1` is tuned on a 16-core machine and is UNCHARACTERISED on a small
+1. **`thread_count = cores − 1` is tuned on a 16-core machine and is UNCHARACTERIZED on a small
    part.** The SLICE-vs-FRAME measurement ran 8 and 15 threads on a 16-core Studio (19.2 vs 17.4 ms)
    and the shipping value resolved to 15 there. On a **4P/6E MacBook Air M4** that arithmetic gives
    9, spread across cores that are not interchangeable, and nothing has run there. The choice to
@@ -12170,8 +12170,8 @@ overlay branch, `scrubPreviewImage`, `requestScrubPreview`, `previewImage` and
    produces. So the pending-slot logic is **shared code with only one of its two callers stressing
    it** — the AVFoundation side coalesced 53 of 70 on a deliberately violent drag, the libav side
    never once. Not a defect; a gap in coverage, and the kind that surfaces on slower hardware.
-3. **`LibavPixelConversion` moved the PLAYBACK path and played MXF colour was not diffed against a
-   pre-Stage-3 binary.** The conversion, the colour-attachment mapping and the pool factory were
+3. **`LibavPixelConversion` moved the PLAYBACK path and played MXF color was not diffed against a
+   pre-Stage-3 binary.** The conversion, the color-attachment mapping and the pool factory were
    extracted from `LibavFrameSource` so both libav clients share one definition — which is the point
    — but that means the playback path now runs through moved code. ⚠️ **No measurement in this stage
    can catch a regression there**, because the scrub side and the played side would have shifted
@@ -12222,7 +12222,7 @@ There is no HLS code beyond that" against roughly 148 KB of shipping HLS source.
 
 **HLS is the EGRESS side. It shows what the platform actually PUBLISHED — after its transcode, at
 its latency.** The value is putting Manifold's scopes on a live delivery feed and checking what
-went out: colour, frame rate, whether the transcode mangled anything. **That is a QC question and
+went out: color, frame rate, whether the transcode mangled anything. **That is a QC question and
 nothing else answers it the same way** — you are measuring the platform's output, not your own.
 
 **⚠️ SRT IS THE CONTRIBUTION PATH AND ARRIVES UNTOUCHED. DO NOT TRADE ONE AGAINST THE OTHER WHEN
@@ -12250,7 +12250,7 @@ target"*). Without `AVPlayerItemVideoOutput` → `CVPixelBuffer` → `renderPixe
 a picture with no instruments attached to it, which is the opposite of the feature.
 
 > **ONE MECHANISM, THREE OUTCOMES.** If the spike measures well, the same route yields: the scrub
-> preview fixed (colour mode consistency), live scopes during a drag, **and HLS as a source.**
+> preview fixed (color mode consistency), live scopes during a drag, **and HLS as a source.**
 > If it measures badly, **HLS gets harder too** — the alternative is demuxing and decoding HLS
 > ourselves, which means segment fetching, playlist refresh, discontinuity handling and a decoder,
 > against a vendored FFmpeg that has no HTTP protocol at all (`PROTOCOL_IN exactly: file`) and no
@@ -12286,7 +12286,7 @@ useless while looking like it worked.
 - **The two risks that qualify the scrub use do not apply here.** There is no drag, so per-seek
   latency is irrelevant — and the pull cost that IS on the hot path is **0.1 ms**. There is no
   second decode of a local file, so the **+774 Mb/s IO amplification** recorded against the scrub
-  use has no analogue: HLS is one stream, decoded once, at the ladder's own bitrate.
+  use has no analog: HLS is one stream, decoded once, at the ladder's own bitrate.
 - **Memory is the AVPlayer stack itself, not an increment on top of something.** 555 MB for a 4K
   ladder is the whole cost of the feature, not a second pipeline's delta.
 
@@ -12317,7 +12317,7 @@ one.** YouTube live is DASH-first with no stable fetchable HLS manifest. Watchin
 means URL extraction from a page — a scraping problem that breaks whenever they change something,
 carries its own terms-of-service question, and has nothing to do with HLS ingest. **If someone asks
 for "watch a YouTube stream", that is a separate entry, not a bug in this one.** Recording it here
-so the request is recognised rather than absorbed.
+so the request is recognized rather than absorbed.
 
 ### What "done" would mean
 
@@ -12325,16 +12325,16 @@ so the request is recognised rather than absorbed.
   admitting it — no migration, by construction.
 - The picture reaches the **offscreen ring**, so waveform / parade / vectorscope / CIE all read it
   and DeckLink can embed it. A picture without the scopes does not count as done.
-- Colour tags travel: HLS carries CICP in-band, and `setSourceColorSpace` already takes primaries /
+- Color tags travel: HLS carries CICP in-band, and `setSourceColorSpace` already takes primaries /
   transfer / matrix from whatever source publishes them.
 - Latency is REPORTED, not hidden. Segment-bound latency is inherent to the transport and a viewer
   needs to know what it is looking at is seconds old — the same honesty the SRT connect line already
   applies to its negotiated latency.
 ---
 
-## ✅ FIXED 2026-10-12 (`94961b9`): an unrecognised CICP primaries code silently becomes 709, and the fallback is written twice
+## ✅ FIXED 2026-10-12 (`94961b9`): an unrecognized CICP primaries code silently becomes 709, and the fallback is written twice
 
-**Fixed by colour S3** (`COLOR_MANAGEMENT_FINDINGS.md` §6.11, *S3 — results*), the way this entry asked: ONE table,
+**Fixed by color S3** (`COLOR_MANAGEMENT_FINDINGS.md` §6.11, *S3 — results*), the way this entry asked: ONE table,
 `ColorimetryTable` in the `ColorimetryModel` package, answers what a primaries, transfer or matrix code means.
 `makeColorSpace`, the CIE kernel's RGB→XYZ matrix and curve (now passed in from the host; the shader holds no
 primaries), `CIEScopeModel.gamut(forPrimariesCode:)` and its triangles, `gamutPrimariesLabel`, Reference's gamut
@@ -12345,7 +12345,7 @@ streams but **not for files**: see *a file's 601 matrix code is lost*, added 202
 
 **Status:** BANKED, not fixed. **NOT an HLS bug** — pre-existing, app-wide, and deliberately left
 alone while HLS was built. **Found:** 2026-09-08, on the first live HLS run, which is the first
-thing that ever made it visible. **Belongs to:** the colour-management work
+thing that ever made it visible. **Belongs to:** the color-management work
 (`docs/COLOR_MANAGEMENT_FINDINGS.md`), not to the transport that surfaced it.
 
 **What happens:** a source declaring CICP primaries **6** (SMPTE-C) is treated as **1** (Rec.709) by
@@ -12379,7 +12379,7 @@ Two independent switches decide what a primaries code means, and they must agree
 | `MetalVideoRenderer.makeColorSpace` | the LAYER colorspace | `(12,_)`, `(9,16)`, `(9,18)`, `(1,1)` → else 709 |
 | `CIEScope.gamut(forPrimariesCode:)` | the CIE GAMUT TRIANGLE | `9`, `11`, `12` → else 709 |
 
-They do not even agree today about which codes are *recognised* — `makeColorSpace` keys off a
+They do not even agree today about which codes are *recognized* — `makeColorSpace` keys off a
 `(primaries, transfer)` PAIR while `gamut` keys off primaries alone, so 11 and 12 are one case in
 one and split in the other. They currently reach the same answer for code 6 by both falling
 through, which is agreement by coincidence rather than by construction.
@@ -12425,7 +12425,7 @@ assuming that is permanent.
 
 ### ✅ THE CONFIRMATION (2026-08-28)
 
-**The tester updated Desktop Video 14.5.0 → 16.x and his device was recognised immediately.** Same
+**The tester updated Desktop Video 14.5.0 → 16.x and his device was recognized immediately.** Same
 hardware, same Thunderbolt chassis, same machine, same boot path — **only the driver changed.**
 
 That is the whole diagnosis, tested directly. The IID table below predicted exactly this: a newer
@@ -12544,7 +12544,7 @@ thought experiment:
   new driver releases. A user on such a device is on 14.x *by necessity*, and for them
   old-driver support is a requirement rather than a courtesy.
 - **A facility that pins driver versions.** Post houses hold a qualified driver across a room or a
-  whole floor because a working setup — a colour suite, a review theatre, a QC bay — depends on
+  whole floor because a working setup — a color suite, a review theatre, a QC bay — depends on
   it. "Just update Desktop Video" is not available to that user at any price; the pin is the
   room's stability policy and one application does not get to override it.
 
@@ -12696,7 +12696,7 @@ commit `0b6a91c`; the drift-readout fix is documented on `FrameEngine.liveAudioD
 during Run C of the Wi-Fi streaming tests (`docs/WHEP_LOADED_NETWORK_FINDINGS.md` §8).
 **Re-audited 2026-09-21.**
 
-> ### ✅ WHAT LANDED — the generalising half, at the right place
+> ### ✅ WHAT LANDED — the generalizing half, at the right place
 >
 > This entry argued that the cap *"belongs at the point the message is stored, not at each display
 > site"*. **That is where it is.**
@@ -12763,11 +12763,11 @@ which nobody files a bug about; they just paste the right URL the second time.
   message a user can act on, and the cap belongs at the point the message is stored, not at each
   display site. **DONE — 200 characters, at the storage point.** See the status block above.
 
-The second half is the one that generalises. Fixing only the HTML detection leaves the same defect
+The second half is the one that generalizes. Fixing only the HTML detection leaves the same defect
 one unusual server response away.
 
 ⚠️ **THE ORDER THEY LANDED IN IS WORTH NOTING, BECAUSE IT READS AS DONE AND IS NOT.** The
-generalising half went in first, which was the right call — it is the one that protects against
+generalizing half went in first, which was the right call — it is the one that protects against
 responses nobody has seen yet. But it also removed the *visible* symptom, and a 200-character
 banner of markup is quiet enough that the remaining half can sit indefinitely. **A cap is not a
 diagnosis.**
@@ -12946,7 +12946,7 @@ found a low-latency x264 encode is 100% reference frames, and disposable frames 
 or temporal layers. B-frames are unavailable — disabled in the OBS profile, and found to break
 playback on Cloudflare's WHIP/WHEP path during DC Color Live's development, which is a **platform
 constraint rather than a settings choice**. So every skipped frame is a reference frame, the fix
-degenerates to "request a keyframe on every loss", and that is the behaviour removed the previous
+degenerates to "request a keyframe on every loss", and that is the behavior removed the previous
 day for costing ~22 frames per loss event.
 
 The choice is therefore binary — tearing or freezing — and both were viewed side by side:
@@ -12956,7 +12956,7 @@ The choice is therefore binary — tearing or freezing — and both were viewed 
 | tearing (**shipping**) | 92% |
 | freezing (keyframe wait) | 83% |
 
-Tearing was judged substantially better. That is a viewing judgement, made by watching both.
+Tearing was judged substantially better. That is a viewing judgment, made by watching both.
 
 **Why nobody has reported it:** it needs real loss to appear at all. Every clean-link session
 looks perfect, and the tearing scales with packet loss, so a wired tester never sees it.
@@ -13022,8 +13022,8 @@ not back up. There is no Opus decoder anywhere in the app.
 **SRT.** Audio elementary streams are identified at demux and skipped, with the reason stated in
 the log: *"stream %u: %s / %s (ignored — audio is a later arc)"* (`SRTSession.m`).
 
-**Why it matters more than it looks.** This is arguably where metering matters MOST. A colourist
-reviewing a local file can hear it, scrub it, or open it in something else; a colourist on a
+**Why it matters more than it looks.** This is arguably where metering matters MOST. A colorist
+reviewing a local file can hear it, scrub it, or open it in something else; a colorist on a
 remote stream has no other instrument at all. "Is the feed carrying audio, and on which channels"
 is a question they currently cannot answer from inside Manifold — and cannot answer by any other
 means either, because the stream is ephemeral.
@@ -13119,7 +13119,7 @@ neither touches the video path. Once either lands, its meters light up with no c
 meter code — the tap is the seam.
 
 **Related:** the meters themselves are `App/AudioMeterScope.swift`; the audio path audit that
-found this is summarised there and in `AudioTapBuffer.peaks(endingAt:)`. The full discovery chain
+found this is summarized there and in `AudioTapBuffer.peaks(endingAt:)`. The full discovery chain
 — this was the first of four gaps found from one feature request — is `docs/AUDIO_PATH_FINDINGS.md`.
 
 ---
@@ -13131,7 +13131,7 @@ multichannel fold scoping. **Blocks:** nothing structurally; what it costs is di
 tester who hits this sends a log that says nothing is wrong.
 
 **Reproduction:** set OBS's audio output to 5.1 while its publish to Cloudflare has negotiated
-`opus/48000/2`. Manifold's audio is noise — not distorted programme, not intermittent, noise.
+`opus/48000/2`. Manifold's audio is noise — not distorted program, not intermittent, noise.
 
 **Diagnostics:** `NOISE.txt` (Desktop/MBA_ManifoldTests), first session `16:12:00 → 16:14:17`.
 
@@ -13320,13 +13320,13 @@ entry was written.** Getting them wrong points the fix in the wrong direction:
 previously read as a defect ("there is no downmix, and there should be a choice"). That framing
 was wrong and is retracted.** SDI usually feeds an amp and speakers expecting six discrete
 channels, and folding to stereo by default would send a stereo mix into a surround room with half
-of it in the centre speaker. A stereo fold on SDI is a real want for a real case — a colourist
+of it in the center speaker. A stereo fold on SDI is a real want for a real case — a colorist
 with a stereo monitoring pair on the SDI output, working a 5.1 or 7.1 deliverable — but it is an
 **optional** per-destination capability for a non-default room, scoped in *"BANKED: an OPTIONAL
 stereo fold for multichannel tracks…"* below, not a fix owed here. Items 2 and 3 are the actual
 defects in this entry.
 
-**2. The mapping is never stated.** Whichever behaviour is active, nothing in the UI or the
+**2. The mapping is never stated.** Whichever behavior is active, nothing in the UI or the
 inspector says what is on the wire. A discrete 6-channel feed and a stereo downmix are different
 signals and the user cannot tell which they are receiving.
 
@@ -13362,7 +13362,7 @@ and `layoutName(forRoles:)` already distinguishes `"L R C LFE Ls Rs"` → 5.1 SM
 terminates in a display string. The work is to publish it, carry the role array on
 `AudioTapBuffer.Format`, and replace `d[c] = s[c]` with a role→wire-index table.
 
-Undeclared files remain unfixable and must be labelled rather than guessed: a 6-channel track with
+Undeclared files remain unfixable and must be labeled rather than guessed: a 6-channel track with
 no `chan` atom yields no roles, gets `"5.1 (inferred)"` as a name from the count, and can only
 honestly be sent in source order.
 
@@ -13457,7 +13457,7 @@ AudioTap[AVF]: format → 48000Hz · 1ch (→ 2ch on SDI)
 **The phase-1 plan** (audited as workable; not yet implemented):
 
 - A **track selector in the control bar**, first in the group with scopes / DeckLink / streaming.
-  It governs **playback**, not just metering — a colourist with mono, stereo and 5.1 in one file
+  It governs **playback**, not just metering — a colorist with mono, stereo and 5.1 in one file
   needs to *hear* each of them — so it belongs with the output controls, not inside a scope slot
   that may not be open.
 - **Mirrored in the inspector's Audio section**, where the tracks are already described. Same
@@ -13484,14 +13484,14 @@ AudioTap[AVF]: format → 48000Hz · 1ch (→ 2ch on SDI)
   failure and would need to degrade per-track instead.
 - ~~**The libav path cannot offer the choice.** MXF/DNxHR files hold no `AVAssetTrack` list, so a
   multi-track MXF still cannot be switched. That is a separate implementation, not a wiring gap,
-  and the UI must say so rather than offering a control it cannot honour.~~
+  and the UI must say so rather than offering a control it cannot honor.~~
   ⚠️ **STRUCK — THIS WAS CORRECT AS A SCOPING NOTE AND IS FALSE AS A STATEMENT ABOUT THE CODE.**
   It was right that the libav path is a *separate implementation* rather than a wiring gap. It was
   wrong to conclude that the choice therefore could not be offered: the separate implementation was
   **built**. `LibavAudioSource` selects by `AVStream` index
   (`ManifoldCore/LibavAudioSource.swift:435`) and the engine translates array position to stream
   index at `ManifoldCore/FrameEngine.swift:1110`, so **a multi-track MXF switches today** and the
-  UI honours the control on both paths. The residual truth in the original bullet is narrower and
+  UI honors the control on both paths. The residual truth in the original bullet is narrower and
   still worth knowing: the counts come from different sources per path
   (`FrameEngine.audioTrackCount` branches on `useLibav` because counting `audioTracks` reported 0
   while four MXF streams were selectable), and the `.mov`-DNxHR sub-path takes AVFoundation's rows
@@ -13518,7 +13518,7 @@ something broken.
 ### The desktop default is already right — MEASURED 2026-08-27
 
 Local file playback in Manifold: a 6-channel file with signal isolated to C, monitored on the
-Mac's own stereo output. **The centre channel is audible** — dialogue is clearly heard through the
+Mac's own stereo output. **The center channel is audible** — dialogue is clearly heard through the
 stereo speakers.
 
 The meters corroborate that the buffers really are six discrete channels with the signal only on
@@ -13528,7 +13528,7 @@ roles read from the file (`L R C LFE Ls Rs`), **C at ≈ −6 dBFS, L and R at �
 So CoreAudio's output unit already folds a layout-tagged multichannel buffer to stereo on the real
 playback path (`AVSampleBufferAudioRenderer` → CoreAudio). **Dialogue is not being lost on the
 desktop today.** The desktop side of this feature is therefore about **CONTROL** — choosing *not*
-to fold, or choosing the coefficients — and it is **low priority**, because the default behaviour
+to fold, or choosing the coefficients — and it is **low priority**, because the default behavior
 is the one you would pick anyway.
 
 ### ⚠️ The near-miss, recorded because the method is the reusable part
@@ -13541,7 +13541,7 @@ stereo **discards rather than mixes** — with signal on one channel at a time, 
 survive; C, LFE, Ls and Rs all come out at **−99 dB**. That number is real and reproducible. It is
 also about a component **the real playback path never calls.** Playback runs through
 `AVSampleBufferAudioRenderer` into CoreAudio's output unit, which has its own multichannel→stereo
-matrix behaviour, and which is what the listening test above actually exercised.
+matrix behavior, and which is what the listening test above actually exercised.
 
 A whole feature — "restore the lost dialogue on the desktop" — was scoped on a measurement of the
 wrong component. **What caught it was this entry's own instruction to verify before building.**
@@ -13556,12 +13556,12 @@ Measuring a component in isolation says what that component does, not what the a
 
 `d[c] = s[c]` is deliberate and correct for the room SDI usually feeds: an amp and speakers
 expecting six discrete channels. **Folding there by default would be wrong** — it would send a
-stereo mix into a surround room and put half of that mix in the centre speaker. Pass-through is
+stereo mix into a surround room and put half of that mix in the center speaker. Pass-through is
 the default and stays the default.
 
 ### The feature: an optional per-destination stereo fold
 
-The real and specific case it serves: **a colourist with a stereo monitoring pair on the SDI
+The real and specific case it serves: **a colorist with a stereo monitoring pair on the SDI
 output, working on a 5.1 or 7.1 deliverable**, who wants to hear the whole mix — dialogue included
 — without rewiring the room.
 
@@ -13597,7 +13597,7 @@ rather than buried here.
 Folding `L C R Ls Rs LFE` correctly means knowing which channel is C. Channel COUNT cannot tell
 you: 5.1 SMPTE is `L R C LFE Ls Rs` and 5.1 Film is `L C R Ls Rs LFE` — same six channels in a
 different order, and a fold that assumes the wrong one puts dialogue into a surround leg and the
-LFE into the centre image.
+LFE into the center image.
 
 **7.1 must be supported too** — it is common in delivery and handling only 5.1 would be an
 arbitrary gap. It carries the same ordering hazard plus one of its own: it distinguishes SIDE
@@ -13674,7 +13674,7 @@ hangs off is `FrameEngine.selectAudioTrack`; the role derivation is
 
 **Status:** ✅ **CAUSE CONFIRMED 2026-08-29.** **NOT a regression in Manifold** — nothing in this
 app's history touched the path, and the code is byte-identical to the day it landed. **NOT a defect
-in Flip either** — the behaviour that defeats us is deliberate there and documented. **FIX LANDED
+in Flip either** — the behavior that defeats us is deliberate there and documented. **FIX LANDED
 2026-08-29:** the highlight is now armed from INTENT (the Edit in Flip press) as well as from
 detection. **Found:** 2026-08-28, during a demo. **Blocked, until the fix:** the Flip round-trip —
 a file edited externally has to be noticed, and the highlight is the only signal.
@@ -13712,7 +13712,7 @@ Flip's three write sites, for whoever checks this next:
 - `electron/parser/patch.js:27-35` — `preserveMtime` stats, writes, then
   `fs.utimesSync(filePath, mtimeMs/1000, mtimeMs/1000)`. Every patch write is wrapped in it.
 - `electron/parser/moov.js:310` and `:636` — `writeMoovBack` ends in
-  `fs.utimesSync(filePath, atime, mtime)`. This is the colour-tag / HDR10 / track-name / language
+  `fs.utimesSync(filePath, atime, mtime)`. This is the color-tag / HDR10 / track-name / language
   path, i.e. the one this feature exists for.
 - `electron/parser/mxf.js:1058` — MXF goes through `preserveMtime` too, and MXF header edits
   absorb growth from KLV fill under an assertion that the new buffer length equals the old.
@@ -13730,8 +13730,8 @@ atomic replace was always caught. It was never the problem.
 ### ⚠️ FLIP PRESERVING THE MTIME IS DELIBERATE. DO NOT OPEN A BUG AGAINST IT
 
 A metadata edit is not a content change, and the file's modification date carries information a
-facility depends on — when the master was made, not when someone last corrected a colour tag.
-Flip restoring it is the correct behaviour for the product it is.
+facility depends on — when the master was made, not when someone last corrected a color tag.
+Flip restoring it is the correct behavior for the product it is.
 
 **Flip already documents the consequence, in as many words** — `electron/scan/scan.js:292-297`:
 
@@ -13813,7 +13813,7 @@ own note lists — **Resolve, Finder, another user, another app** — plus the F
 change the file's length (a MOV grow with no adjacent `free` atom to absorb it, which is a real and
 common case). Those are writes by things that do not restore the mtime, which is most things.
 
-What it structurally cannot see is a Flip edit, and that is the one case a colourist hits daily.
+What it structurally cannot see is a Flip edit, and that is the one case a colorist hits daily.
 
 ### The fix, landed 2026-08-29
 
@@ -13901,7 +13901,7 @@ reading 32 columns of black at each end.** The waveform, the parade, the vectors
 plot, the DeckLink v210 output and the ⌃⌥E frame export all read the offscreen ring, and the
 offscreen ring is the encoded 2944-wide raster including the codec-alignment padding.
 
-It became visible only when honouring the pixel aspect ratio changed the drawable's aspect. Before
+It became visible only when honoring the pixel aspect ratio changed the drawable's aspect. Before
 that the window was shaped 4:3 from `naturalSize`, which also applies the clean aperture, so the
 same proportional inset was present and read as "the picture" rather than as bars.
 
@@ -13916,7 +13916,7 @@ One frame pulled from each fixture at full encoded geometry, with libav's own `c
 | `M001C008_161207_R00H.mov` (ProRes 4444 XQ, pasp 1:1) | 2944×2160 | **32** | **2911** | **2880** |
 
 Columns 0–31 and 2912–2943 are **literal zero** in both files. The active picture is columns
-32–2911 — 2880 wide at offset 32, which is the declared clean aperture, centred.
+32–2911 — 2880 wide at offset 32, which is the declared clean aperture, centered.
 
 **ARRI's own metadata inside the file agrees:** `com.arri.camera.sensor.PhotoSites: 2880x2160`,
 sitting in a 2944 raster. ARRI documents the padding publicly — the Alexa Mini LF writes 4480
@@ -13926,7 +13926,7 @@ padding, and no instrument should report it.**
 #### ⚠️ 32 IS THE PER-SIDE OFFSET, NOT THE ALIGNMENT — and the alignment the two samples support is 128
 
 Easy to conflate, because 32 is the number you measure at the left edge. It is `(2944 − 2880) ÷ 2`,
-a consequence of centring, and it is not even constant across the two files: the Mini LF's per-side
+a consequence of centering, and it is not even constant across the two files: the Mini LF's per-side
 offset is 16, not 32.
 
 **The alignment has to be a width the ACTIVE image violates and the PADDED width satisfies**, or
@@ -14044,12 +14044,12 @@ and because a human can read it when a viewer silently ignores the chunk.
 - **`kCGImagePropertyPNGXPixelsPerMeter` / `…YPixelsPerMeter` are IGNORED ON WRITE.** They produce
   **no `pHYs` chunk at all** — verified by writing a file and walking its chunk list. No error, no
   warning, just no chunk.
-- **The top-level `kCGImagePropertyDPIWidth` / `DPIHeight` DO write one**, unit=1 (metre).
+- **The top-level `kCGImagePropertyDPIWidth` / `DPIHeight` DO write one**, unit=1 (meter).
 - **ImageIO converts DPI → px/m as `round(dpi / 0.0254)`**, so the naive 72/144 dpi pair for a 2:1
   squeeze lands on **2835/5669** and states a ratio of **1.99965, not 2**.
 
 So the code picks the INTEGER px/m pair first and expresses it back as DPI (`ppm × 0.0254`), which
-round-trips exactly. `pHYs` is pixels PER METRE, so the axis with the WIDER pixels has the LOWER
+round-trips exactly. `pHYs` is pixels PER METER, so the axis with the WIDER pixels has the LOWER
 density: `yPPM / xPPM == h / v`. A scale factor anchors the larger density at 72 dpi so the nominal
 figure stays in a sane print range; the ratio is exact for any factor.
 
@@ -14115,8 +14115,8 @@ fail on somebody else's machine.** It must move to the texture's own dimensions 
 
 **2. A non-integral clap offset is undecided policy.**
 A `clap` offset is a rational and need not be integral, and the decode is 4:2:0, so an odd offset
-cannot be honoured exactly on the chroma plane. **32 is even and integral, so on these files the
-crop stays bit-exact 1:1** — texel centres still align and the offscreen pass introduces no
+cannot be honored exactly on the chroma plane. **32 is even and integral, so on these files the
+crop stays bit-exact 1:1** — texel centers still align and the offscreen pass introduces no
 resample. The policy for a non-integral offset — round and record, or decline to crop — does not
 exist yet, and A is what forces the decision.
 
@@ -14140,7 +14140,7 @@ where `outSize` is only ever 3840×2160 or 1920×1080.
   (`ContentView.swift:772`), which are the ENCODED dimensions and are not what A changes.
 - **But a file whose clean aperture is exactly 1920×1080 inside a padded 1088 coded raster flips
   from refused to passing.** That flip is CORRECT — the guard is currently refusing such a file on
-  padding alone — but it is a behaviour change on the SDI path and **wants a fixture.**
+  padding alone — but it is a behavior change on the SDI path and **wants a fixture.**
 - Trap specific to B, recorded in case A is ever reconsidered: crop in the v210 kernel while the
   guard still tests `src.width` and the guard is judging the wrong number.
 
@@ -14162,13 +14162,13 @@ verified against them. `[GEOM-DIAG]`, `[WINPROBE]` and `geomDiagSeen` now return
 
 **EXPERIMENT 3 came out in the same sweep**, per its own `DELETE WHOLESALE` banner: the
 `DebugDestination` enum, `debugDestination` and its `/tmp/manifold_debug_cs` seed,
-`sourceDerivedColorSpace`, `cycleDebugDestination()`, `logCSDebug`, the synthesised g2.4 ICC
+`sourceDerivedColorSpace`, `cycleDebugDestination()`, `logCSDebug`, the synthesized g2.4 ICC
 (`synthesisedGamma24ColorSpace`), `resolvedDestinationColorSpace(_:)`, and the ⌃⌥D keystroke in
 `ContentView`. `setSourceColorSpace` now hands the source-derived space to the layer directly
 (`PendingColorState(colorSpace: cs, …)`) with no override interposed.
 
 - The block's own removal note cited "the `applyLayerColorSpace()` call sites in
-  `setSourceColorSpace`". **That function no longer exists** — it had already gone when the colour
+  `setSourceColorSpace`". **That function no longer exists** — it had already gone when the color
   state moved to the main→render parking pattern. The note was stale; nothing was missed.
 - `[CSDEBUG]` was emitted only from inside that block, so its tag registration came out too. The
   tag list audits clean against its own documented regeneration grep: nothing emitted-but-unlisted,
@@ -14180,7 +14180,7 @@ verified against them. `[GEOM-DIAG]`, `[WINPROBE]` and `geomDiagSeen` now return
   misleading result, so it fails loudly. Delete it whenever E3's captures stop mattering.
 
 **⚠️ `[CSPROBE]` WAS NOT TOUCHED, AND THE DISTINCTION IS EASY TO GET WRONG.** The `[CSPROBE]`
-colourspace dump (`dumpColorSpaceDiagnostic`) carries its own "TEMPORARY DIAGNOSTIC — DELETE
+colorspace dump (`dumpColorSpaceDiagnostic`) carries its own "TEMPORARY DIAGNOSTIC — DELETE
 WHOLESALE" banner and **predates this arc entirely** — a grep for that phrase hits it. It is not
 part of this work and was left exactly as it was, tag registration included.
 
@@ -14190,7 +14190,7 @@ crop becomes visible; `[EXPORT]` states what actually went into the written PNG.
 
 ### Shipped alongside, and unrelated to the defect above
 
-**The pixel aspect ratio is now honoured on the AVFoundation path**, and the inspector reports
+**The pixel aspect ratio is now honored on the AVFoundation path**, and the inspector reports
 **resolution, clean aperture, pixel aspect and display size as four separate declarations** rather
 than one conflated number. `naturalSize` applies the clean aperture and NOT the pixel aspect, so an
 anamorphic file and a square-pixel one were indistinguishable downstream and both drew at 4:3.
@@ -14277,11 +14277,11 @@ With both registered, `AVAssetReader` requesting `kCVPixelFormatType_420YpCbCr10
 
 | fixture | codec | result |
 |---|---|---|
-| `Mixed Captions.mxf` | DNxHR **444 12-bit**, `ACT=1` | 3840×2160 `x420`, **natural colour** |
+| `Mixed Captions.mxf` | DNxHR **444 12-bit**, `ACT=1` | 3840×2160 `x420`, **natural color** |
 | `OP1A Test.mxf` | DNxHR HQX 422 10-bit | 3840×2160 `x420`, correct |
 | `DNX As MOV 10bit.mov` | DNxHR HQX 422 10-bit | 3840×2160 `x420`, correct |
 
-**The 444 frame renders in natural colour where libav renders green and magenta.** The Avid
+**The 444 frame renders in natural color where libav renders green and magenta.** The Avid
 decoder handles the variable ACT flag that libav's `dnxhd` refuses (`Unsupported: variable ACT
 flag.`, identical output across FFmpeg 5.2 → 8.1.1 → trunk 2025-07, byte-for-byte). **So this is a
 correctness fix, not a performance one**, and it covers both profiles.
@@ -14315,11 +14315,11 @@ two of the four fourCCs are routed away from a decoder that exists and two from 
 
 Recorded because each cost real time and each looked convincing:
 
-- **Notarization.** Hypothesised as the gate. A probe signed Developer ID + hardened runtime +
+- **Notarization.** Hypothesized as the gate. A probe signed Developer ID + hardened runtime +
   Apple secure timestamp, **submitted to Apple's notary service (Accepted), stapled, verified
   `source=Notarized Developer ID`**, failed identically — `−12906`, run both directly and via
   LaunchServices. Also failed on `v210`, which is not DNxHR at all.
-- **File provenance.** Hypothesised that VideoToolbox only accepts format descriptions from
+- **File provenance.** Hypothesized that VideoToolbox only accepts format descriptions from
   Apple's own demuxers. A **Resolve-authored** `.mov` (`FormatName = Avid DNxHR HQX 10-bit`,
   proper `ACLR` + `ADHR` atoms) failed exactly like an ffmpeg-remuxed one.
 - **The format description.** Varied across empty extensions, the real container's, `Vendor=AVID`,
@@ -14409,7 +14409,7 @@ at the time — that this was the unsigned build's `SecurityAgent` prompt. That 
 **trigger** and false of the **shape**, and the shape ships.
 
 > ⚠️ **THE DIAGNOSIS BELOW IS PRESERVED IN THE PRESENT TENSE AND NO LONGER DESCRIBES THE CODE.**
-> It is kept because it is what makes a regression recognisable — the shapes it names are the ones
+> It is kept because it is what makes a regression recognizable — the shapes it names are the ones
 > to watch for coming back. **What actually landed, and why each route was chosen over its
 > alternative, is at the end under "✅ WHAT LANDED".** Read that before acting on anything here.
 >
@@ -14425,7 +14425,7 @@ on the stalled process showed the main thread parked in
 **DERIVED FROM THE CODE 2026-09-09**, everything below. The call counts, the isolation, the
 ordering and the gate's opening frame are read off the source and are checkable by inspection.
 **The signed-build stall conditions in the last section are predicted from the mechanism and have
-NOT been reproduced** — they are named so the shape is recognisable, not asserted as measured.
+NOT been reproduced** — they are named so the shape is recognizable, not asserted as measured.
 
 ### The isolation, which is the part that makes it straight-line blocking
 
@@ -14516,7 +14516,7 @@ something the app controls. Signed-build conditions that produce the same stall:
 - **A locked login keychain — the one most likely to reach a customer.** The write path sets
   `kSecAttrAccessibleAfterFirstUnlock` (`KeychainStore.swift:173`), but that is an iOS
   data-protection attribute; a generic-password item in `login.keychain-db` on macOS is governed by
-  the keychain's own lock state. The login keychain desynchronises from the login password after a
+  the keychain's own lock state. The login keychain desynchronizes from the login password after a
   **password change, an MDM-driven reset, or a FileVault/admin recovery** — ordinary support
   scenarios — and it locks on schedule with lock-after-inactivity or lock-on-sleep enabled. In
   every one of those states the call raises an unlock dialog and blocks until it is answered. Same
@@ -14528,7 +14528,7 @@ something the app controls. Signed-build conditions that produce the same stall:
   mobile account or a home redirected over SMB/NFS, that file is on the network and `securityd`
   reads it through the file system. Keychain latency inherits network latency; a hung mount blocks
   without bound. Enterprise and education facilities are exactly the population with this setup.
-- **Login-time system load.** `securityd` is one process per session and serialises. Spotlight,
+- **Login-time system load.** `securityd` is one process per session and serializes. Spotlight,
   Time Machine, MDM agents and every other launch agent hitting it at once is the normal condition
   at login, which is the normal time to launch an app.
 - **iCloud Keychain.** These items are not `kSecAttrSynchronizable` and do not sync, but enabling,
@@ -14587,7 +14587,7 @@ user-initiated export only; `activate` / `deactivate` are user-initiated.
 `StreamBookmarkStore`'s migration (usually zero calls, non-zero for legacy users, **writes**), then
 `bootstrap`'s four to eight.
 
-### ⚠️ THE APP ALREADY MADE THIS JUDGEMENT, IN THE OTHER DIRECTION, AND WROTE IT DOWN
+### ⚠️ THE APP ALREADY MADE THIS JUDGMENT, IN THE OTHER DIRECTION, AND WROTE IT DOWN
 
 `App/StreamBookmarksSheet.swift:391` deliberately **declines** a keychain read. It shows the
 passphrase-removal control for every SRT bookmark without first checking whether one is stored,
@@ -14601,7 +14601,7 @@ and the comment states the reason:
 
 It accepted a redundant `SecItemDelete` rather than take a synchronous keychain read on a UI path,
 **to avoid a prompt on a pencil click.** The launch path takes four to eight of them, on the main
-thread, holding the first window's paint. The same judgement, applied consistently, argues against
+thread, holding the first window's paint. The same judgment, applied consistently, argues against
 the launch path far more strongly than it argued against the sheet — a prompt on a pencil click is
 at least attributable by the user; one before the first window is not.
 
@@ -14631,7 +14631,7 @@ first would have shipped a regression more visible than the bug it fixed, to pre
 the fix existed for.
 
 **Built:** `LicenseState` gained `case indeterminate` as the initial value of `state`; `trial` now
-initialises to `TrialStatus.unknown` instead of `TrialStatus(active: false, daysRemaining: 0,
+initializes to `TrialStatus.unknown` instead of `TrialStatus(active: false, daysRemaining: 0,
 expired: true)`; and a new three-way `GateDecision { open, gated, undetermined }` is what
 `LicenseGate` reads.
 
@@ -14653,7 +14653,7 @@ not an answer.
 | `LicenseGate` | rendered the opaque, hit-capturing `LicenseGateView` — the accusation itself |
 | `LicenseSettingsSection.statusRow` | final `else` rendered **"Trial expired"** in Settings |
 | the control block under it | fell into its `else` and offered **"Deactivate on this machine"** — proposing to tear down a license never confirmed to exist. Needed a third branch rendering neither control, not a clause on the first |
-| `DiagnosticsExport.LicenseContext` | wrote a confident, wrong **`TRIAL EXPIRED`** into a tester's diagnostics file — a support artefact that reads as evidence |
+| `DiagnosticsExport.LicenseContext` | wrote a confident, wrong **`TRIAL EXPIRED`** into a tester's diagnostics file — a support artifact that reads as evidence |
 
 That last row is why this change was **independently correct before any async work**: the
 diagnostics path could already produce the false claim with the blocking still in place.
@@ -14712,7 +14712,7 @@ cross-process and unbounded — the whole premise is that it can sit for seconds
 dialog. An actor's executor and `Task.detached` both run on Swift's **cooperative thread pool**,
 roughly one thread per core and explicitly not to be blocked; parking one of those on a modal
 dialog **trades a main-thread stall for pool starvation**, which is a worse bug somewhere harder to
-see. Serial rather than concurrent, because `securityd` serialises anyway and a concurrent queue
+see. Serial rather than concurrent, because `securityd` serializes anyway and a concurrent queue
 would let two launches race the trial clock's read-modify-write.
 
 **⚠️ ONE GATHER, NOT TWELVE AWAITS.** Every suspension point is a main-actor re-entry and SwiftUI
@@ -14730,7 +14730,7 @@ and the window.
 `recordLaunchAndEvaluate` moved **whole**, writes included — it stamps `firstLaunch`/`lastSeen` and
 can set `voided`, so this was never a read-gathering exercise. Its rule that the trial is not
 evaluated when the key read was refused moved with it intact; that rule is load-bearing, not an
-optimisation, because stamping a clock we were not allowed to read is the exact tamper the Keychain
+optimization, because stamping a clock we were not allowed to read is the exact tamper the Keychain
 placement prevents.
 
 **Also removed:** `refreshValidation` re-read `storedLicenseKey`, which `bootstrap` had already read
@@ -14750,7 +14750,7 @@ attributable, expected, and outside the launch path.
 ### ⚠️ WHAT IS STILL TRUE — this made launch RESPONSIVE, not FASTER
 
 **Do not read this entry as saying the stall is fixed.** It is not, and it cannot be from here.
-`securityd` still serialises. The calls take exactly as long as they always took. The
+`securityd` still serializes. The calls take exactly as long as they always took. The
 `SecurityAgent` prompt on an unsigned build, and the unlock dialog on a locked login keychain,
 still appear whenever the conditions in the section above call for them — **every one of those
 conditions is still live.**
@@ -14782,7 +14782,7 @@ gate, which exists so a failed write can never destroy the only copy of a creden
 defect and must not be "fixed" by dropping the retry or relaxing the gate.
 
 **Where the trigger went, and why that point is after the first frame.** `init` ran from
-`ContentView`'s **stored property initialiser** (`ContentView.swift:336`), i.e. inside the
+`ContentView`'s **stored property initializer** (`ContentView.swift:336`), i.e. inside the
 `WindowGroup` content closure, before the scene's `.task` modifiers were attached at all — earlier
 in launch than licensing, which is why no restructuring of `bootstrap` could reach it. `.task`
 cannot run before the view appears, so the Keychain work can no longer precede the window's
@@ -14830,7 +14830,7 @@ still reading "NOTHING BUILT AND NOTHING CHANGED IN THE APP" against a shipping 
 > landed, and the narrowness held.
 >
 > - **`ManifoldCore/DNxHRVideoToolboxDecoder.swift`** — the hand-built `VTDecompressionSession`,
->   including the synthesised 28-byte `ADHR` atom the measurement identified as the one thing that
+>   including the synthesized 28-byte `ADHR` atom the measurement identified as the one thing that
 >   makes it work (libav reports 0 bytes of `extradata` and a `0x00000000` `codec_tag` on every MXF
 >   fixture, so both are supplied).
 > - **Engaged only for the profile libav cannot handle** —
@@ -14880,7 +14880,7 @@ asked for `kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange`.
 | `OP1A Test.mxf` (1.46 GB, 16.642 s) | DNxHR **HQX 422 10-bit** | `profile=4`, `bits_per_raw=10` | 3,641,344 B | **max \|Δ\| = 0, both planes** |
 
 ⚠️ **The 444 fixture is the one that matters, because libav is known-incorrect on it.** libav prints
-`Unsupported: variable ACT flag.` and renders green and magenta; this path renders natural colour
+`Unsupported: variable ACT flag.` and renders green and magenta; this path renders natural color
 and is bit-identical to the decoder that `docs/mxf-fixtures/README.md` already treats as the
 reference. **So this is a correctness fix, not a performance one** — the same conclusion the
 registration entry reached, now established for a route that keeps libav demuxing.
@@ -14895,7 +14895,7 @@ Decoded 10-bit code ranges, identical across every arm that produced a frame:
 ### ⚠️ ONE ATOM IS NECESSARY AND SUFFICIENT — `ADHR`, 28 bytes, and nothing else
 
 Not `ACLR`, not `mtdt`, not `FormatName`, `Depth`, `CVFieldCount` or the three `CVImageBuffer…`
-colour keys. Apple's MXF reader hands out a format description with **seven** extension keys; six of
+color keys. Apple's MXF reader hands out a format description with **seven** extension keys; six of
 them are decoration as far as the decoder is concerned.
 
 Measured, every row on `Mixed Captions.mxf`, all with codec `'AVdh'` and 3840×2160:
@@ -14904,7 +14904,7 @@ Measured, every row on `Mixed Captions.mxf`, all with codec `'AVdh'` and 3840×2
 |---|---|---|
 | **NULL** | **0** | callback **−17696**, no frame — *and see the crash section* |
 | **empty dictionary** | **0** | callback **−17696**, no frame — *same* |
-| `FormatName` + `Depth` + `CVFieldCount` + the 3 colour keys, no atoms | **−12902** | — |
+| `FormatName` + `Depth` + `CVFieldCount` + the 3 color keys, no atoms | **−12902** | — |
 | atoms = `{ACLR}` only | **−12902** | — |
 | atoms = `{mtdt}` only | **−12902** | — |
 | atoms = **`{ADHR}`** only | **0** | **bit-identical** |
@@ -14945,7 +14945,7 @@ decode, and on the 444 fixture it is the only non-zero one of the four unknowns.
 with everything else zeroed fails on **both** fixtures — **the compression ID alone is not enough**,
 which is the obvious wrong guess.
 
-### Provenance is decisively NOT the blocker, and the description can be synthesised
+### Provenance is decisively NOT the blocker, and the description can be synthesized
 
 The 2026-09-08 entry lists **file provenance** and **the format description** among its false
 trails. Both were measured *before* registration, when nothing reached a decoder at all, so neither
@@ -14954,7 +14954,7 @@ result carried any information. **Re-established here, after registration:**
 **A completely hand-built `ADHR` — 28 bytes assembled in the probe, nothing lifted from the
 container, no Apple demuxer involved — decodes bit-identically on both fixtures.** Provenance is
 not a blocker. The description does not have to come from Apple's MXF reader; it can be
-**synthesised from libav's stream parameters**, which is what makes the narrow plan narrow.
+**synthesized from libav's stream parameters**, which is what makes the narrow plan narrow.
 
 ⚠️ **Two libav gaps to code around**, both confirmed on both fixtures:
 
@@ -15005,11 +15005,11 @@ On a correct format description, every requested format was delivered, `Mixed Ca
 | `kCVPixelFormatType_422YpCbCr10` | `v210` | packed |
 | **nothing requested** | **`b64a`** | packed 16-bit RGBA — the decoder's native for 444 |
 
-Colour attachments come back tagged `ITU_R_709_2` on primaries, transfer and matrix.
+Color attachments come back tagged `ITU_R_709_2` on primaries, transfer and matrix.
 
 ### Sustained decode, not one frame
 
-**60 consecutive libav packets pushed through ONE session** built from a synthesised `ADHR`, 4K
+**60 consecutive libav packets pushed through ONE session** built from a synthesized `ADHR`, 4K
 DNxHR 444 12-bit off SMB: **60 decoded, 0 failed**, 1.42 s total, **23.7 ms/frame, 42.1 fps** —
 and that figure *includes* the SMB read and the libav demux, so the decode itself is faster. Above
 real time for 24000/1001. No session rebuild between frames, no format-description change.
@@ -15048,7 +15048,7 @@ to open and is supplied verbatim either way — so it is not chased here.
 **It is a shipping defect, has its own entry, and is now FIXED:** *"an MXF whose range libav reports
 as UNSPECIFIED rendered as legal range"*, **below**. ⚠️ **Two things that entry establishes matter
 back here:** `ACLR` is **not** the range tag (a matched full/legal pair carries byte-identical
-`ACLR` atoms), and **neither `ADHR` nor `ACLR` is in the MXF at all** — Apple's reader synthesises
+`ACLR` atoms), and **neither `ADHR` nor `ACLR` is in the MXF at all** — Apple's reader synthesizes
 both from the SMPTE picture descriptor, which is where the range actually lives and what the fix
 reads. It also corrects a published row in
 [`full-range-chroma-convention-findings.md`](full-range-chroma-convention-findings.md).
@@ -15080,7 +15080,7 @@ the three-state honesty the app enforces everywhere else, on the one axis where 
 changes pixels.
 
 > ⚠️ **THE DIAGNOSIS BELOW IS PRESERVED IN THE PRESENT TENSE AND NO LONGER DESCRIBES THE CODE.** It
-> is kept because it is what makes a regression recognisable. **What actually landed is at the end
+> is kept because it is what makes a regression recognizable. **What actually landed is at the end
 > under "✅ WHAT LANDED".**
 
 ### ⚠️ TWO PREMISE CORRECTIONS, AND THE SECOND ONE INVALIDATED THIS ENTRY'S OWN PROPOSED FIX
@@ -15093,7 +15093,7 @@ Opened twice on a wrong mechanism. Both recorded, because each looked settled:
 2. **⚠️ `ADHR` field 6 carries the range, so read f6 off the MXF.** ❌ **IMPOSSIBLE — AND THE FIRST
    VERSION OF THIS ENTRY PRESCRIBED IT AS THE FIX.** **`ADHR` IS NOT IN THE CONTAINER AT ALL.**
    Grepping all four fixtures for the literal bytes `ADHR` and `ACLR` finds **neither, anywhere**.
-   Apple's MXF reader **synthesises** both atoms from the MXF descriptor. Reading `ADHR` would
+   Apple's MXF reader **synthesizes** both atoms from the MXF descriptor. Reading `ADHR` would
    therefore require AVFoundation to open the container — exactly what the libav path exists to
    avoid. **What `ADHR` f6 *encodes* IS in the container, and that is what is read instead.**
 
@@ -15152,7 +15152,7 @@ is simply not the right thing to *read*, because it is not in the file.
 | | what it is | does it change the picture? |
 |---|---|---|
 | **A. The false claim** | `UNSPECIFIED` collapsed to `.videoLegal`, so the inspector printed **"Video (Legal)"** about a file that had said nothing | ⚠️ **NO.** Under the default `.auto`, [`updateEffectiveRange`](../Packages/ManifoldCore/Sources/ManifoldCore/FrameEngine.swift#L1738) computes `isFull = (sourceRange == .full)`, so `.untagged` and `.videoLegal` behave **identically**. This half was purely a false statement about the file |
-| **B. The render defect** | a file **declaring full** whose declaration never arrived, so `sourceRange` became `.videoLegal` and the shader **expanded legal→full on codes that were already full** | ✅ **YES.** The picture was wrong, not merely mislabelled |
+| **B. The render defect** | a file **declaring full** whose declaration never arrived, so `sourceRange` became `.videoLegal` and the shader **expanded legal→full on codes that were already full** | ✅ **YES.** The picture was wrong, not merely mislabeled |
 
 **And the metadata that would have said otherwise is in the container.** ⚠️ **This is NOT the ProRes
 case, where the range tag is genuinely absent from the file.** Here it is present in the MXF, and it
@@ -15166,8 +15166,8 @@ a fact about us.
 `41434c52 30303031 00000001 00000000`, i.e. f1 = 1 — while being full and legal respectively. A
 field that does not change across a matched full/legal pair is not the range field. `ACLR` f1 = 2
 appears only on `Mixed Captions.mxf`, the only 4:4:4 12-bit fixture, so it plausibly tracks
-colour/subsampling; **that has not been established and is not chased here.** ⚠️ And like `ADHR`,
-`ACLR` is **synthesised by Apple's reader** — it is not in the MXF either.
+color/subsampling; **that has not been established and is not chased here.** ⚠️ And like `ADHR`,
+`ACLR` is **synthesized by Apple's reader** — it is not in the MXF either.
 
 ⚠️ **[`full-range-chroma-convention-findings.md`](full-range-chroma-convention-findings.md)'s summary
 table carries the row `Range tag (DNxHR/MXF): ACLR=1 (legal) … ACLR=2 (Resolve full)`. That row is
@@ -15326,7 +15326,7 @@ The window closes when the empty state's `.onAppear` reaches `startDiscovery()`,
 the call site is explicit that the direct call exists as *"an ordering-safe fallback should the
 empty state render before the flag publishes"* — so the ordering hazard was known. **What was not
 weighed is that the fallback's side effect is enormously larger than the question it answers**: it
-initialises the whole runtime to decide which of two disabled menu labels to draw.
+initializes the whole runtime to decide which of two disabled menu labels to draw.
 
 ⚠️ **This already cost something.** `NDIService.runtimePresence` — the three-state filesystem check
 added 2026-09-09 for the conditional menu item — exists **because `runtimeAvailable` could not be
@@ -15338,7 +15338,7 @@ reason it had to be written at all is this entry.
 The obvious shapes are to publish through `NDIService` instead of calling the bridge directly, or to
 have the empty state use `runtimePresence` for its "runtime not installed" label and stop calling
 `loadRuntime` in a view body at all. **Neither is attempted here** — it is a live UI path, the
-current behaviour is at least self-consistent, and nothing depends on changing it today.
+current behavior is at least self-consistent, and nothing depends on changing it today.
 
 ---
 
@@ -15460,7 +15460,7 @@ identically either way and this decision can be reversed without touching them.
 (trackID 1) → **0 callbacks**; bare `AVMutableAudioMixInputParameters()`
 (`kCMPersistentTrackID_Invalid`) → **235 callbacks**; bare params with `.trackID` set explicitly →
 **0 callbacks**. It is not the initializer — **any non-invalid trackID silences it.** An HLS
-`AVURLAsset` vends no `AVAssetTrack`s at all (`asset.tracks.count == 0`) and the synthesised
+`AVURLAsset` vends no `AVAssetTrack`s at all (`asset.tracks.count == 0`) and the synthesized
 `AVPlayerItemTrack.assetTrack.trackID` is **not stable across sessions** (1 in one run, 5 in
 another), so it is not an identity worth keying to. Do not "fix" this by looking the track up.
 
@@ -15477,7 +15477,7 @@ than 16 channels is **refused and counted**, never folded.
 unexercised — do not read it as verified.**
 
 Roles come back empty, and that is **measured absence, not an unimplemented feature**: the HLS
-`AVURLAsset` vends no `AVAssetTrack`s, the item's synthesised audio track carries **no
+`AVURLAsset` vends no `AVAssetTrack`s, the item's synthesized audio track carries **no
 `AudioChannelLayout`** (checked at runtime — its format description reports 22050 Hz AAC and a nil
 layout), and the tap's ASBD has none either. Empty means the meters show NUMBERS, which is this
 codebase's stated answer for a source that declares nothing.
@@ -15489,7 +15489,7 @@ session, never main, never migrating, QoS unspecified. `MTAudioProcessingTap.h` 
 and blocking calls there, and `pushInterleavedInt32` → `append` both allocates on a format change
 and takes an `NSLock` **that DeckLink's audio callback also takes at 50 Hz**. So the callback
 follows **WHEP's rule** (`WHEPAudioReceiver.receive`: *"Copies and gets off immediately"*) with a
-preallocated target, handing off to a drain thread modelled on **NDI's** `startAudioPump` /
+preallocated target, handing off to a drain thread modeled on **NDI's** `startAudioPump` /
 `stopAudioPump`. Both disciplines already existed; neither was invented.
 
 **Teardown** is `HLSClient`'s existing shape: `retired` flag first (an in-flight callback reads it
@@ -15594,7 +15594,7 @@ opposite** — `LibavAudioSource`, `FileFrameSource`, `LibavFrameSource` and `be
 drive a `requestMediaDataWhenReady` + `while isReadyForMoreMediaData` pump. The live path is the only
 consumer in the codebase that pushes blind, so this class of failure is structurally invisible on it.
 
-**MEASURED** with a runtime-adjustable lead (`Debug ▸ Desktop Audio Lead`), real programme,
+**MEASURED** with a runtime-adjustable lead (`Debug ▸ Desktop Audio Lead`), real program,
 reproducible in both directions:
 
 | lead | result |
@@ -15668,7 +15668,7 @@ believing instruments nobody had ever watched respond to a known change.**
 
 | instrument | what it read | what it was blind to |
 |---|---|---|
-| **the meters** | plausible levels | 82% of the samples were synthesised by FrameSync (#1) — a level is a level whoever made it |
+| **the meters** | plausible levels | 82% of the samples were synthesized by FrameSync (#1) — a level is a level whoever made it |
 | **`cum` / `real=Nf` / `underruns=0`** | 48000 Hz, ring read, no underruns | *whether the bytes were right*. These count transactions, not contents. "SDI plays this cleanly" rested on them and was never true as stated — nobody had listened |
 | **`recordPTSContinuity`** | `0.000 ms` residual | it compared `Double`s, and #4 was a rounding that happened in `CMTime`. A PTS can be exact to twelve decimals in seconds and unrepresentable on its own timescale — which is how #4 hid behind the fix for #3 |
 | **`hasSufficientMediaDataForReliablePlaybackStart`** | `NO` | everything. It reads NO at every lead, clean or broken (#5) |
@@ -15711,7 +15711,7 @@ of 8. This is the test to apply to any audio PTS on a foreign timescale.
 noted in a comment at each call site:
 
 * **WHEP** — Opus at 48 kHz is **960 samples** per packet and the PTS is a running multiple of 960.
-  960 % 8 == 0, so every value lands on the grid. Any other packetisation breaks it silently.
+  960 % 8 == 0, so every value lands on the grid. Any other packetization breaks it silently.
 * **SRT** — the PTS *is* a 90 kHz value (`packet.pts × 1/90000`), so nothing is rounded on the way
   in; and AAC-LC's **1024** frames → 1920 ticks at 48 kHz, HE-AAC's 2048 → 3840. Both integral.
   ⚠️ **At 44.1 kHz it would NOT be**: 1024 × 90000/44100 = 2089.79… ticks, and SRT would crackle
@@ -15726,7 +15726,7 @@ noted in a comment at each call site:
 ⚠️ **AND THE WRONG NUMBER IN A COMMENT IS WHAT PROPAGATED IT.** `WHEPAudioReceiver.makeSampleBuffer`
 said 48 kHz frames land on 90 kHz ticks "only every 15 samples". It is every 8. That comment is why
 the timescale looked safe to reuse for NDI. It has been corrected in place (comment-only; WHEP's
-behaviour is untouched). **This is the third time in this file that a confident, mechanism-shaped
+behavior is untouched). **This is the third time in this file that a confident, mechanism-shaped
 comment has been the actual propagation vector for a bug** — see also the two inverted
 `framesync_audio_queue_depth` claims. Treat prose here as a claim to check.
 
@@ -15742,7 +15742,7 @@ alone (metered and SDI-capable, but silent on the desktop)"*. ⚠️ **That comm
 the wiring site now carries the four desktop-audio seams and a note that the tap is the FALLBACK
 route. The quote is the code as it stood before commit `786c0d8`.
 
-**Manifold is a desktop player first, so this is a defect and not a scoping choice.** A colourist
+**Manifold is a desktop player first, so this is a defect and not a scoping choice.** A colorist
 without a card can see an NDI feed and cannot hear it.
 
 ### ⚠️ AS FOUND (2026-09-17): WHEP AND SRT ARE *NOT* THE SAME SHAPE — NDI IS THE ONLY SILENT ONE
@@ -15793,7 +15793,7 @@ produces silence, not drift**, and then drift once it is made to play. Four find
    failure — total silence.
 
 2. **NDI cannot even fabricate one.** `LiveClock.Mapping` (`LiveClock.swift`, the `Mapping` struct) declares three
-   `public let`s and **no explicit `public init`**, so its memberwise initialiser is internal to
+   `public let`s and **no explicit `public init`**, so its memberwise initializer is internal to
    `ManifoldCore`. `NDIService` is in the app module. This is a compile-time wall, not a style
    preference.
 
@@ -15975,7 +15975,7 @@ Three facts, and the third is the one that matters:
 
 1. **The sender and receiver clocks genuinely differ** — +0.094%, and the observed depth creep
    (−0.0044 s/s) matches the creep predicted from that rate (−0.0041 s/s), which is what the
-   `REAL DRIFT` verdict tests. It is a clock offset, not a measurement artefact.
+   `REAL DRIFT` verdict tests. It is a clock offset, not a measurement artifact.
 2. **`LiveClock` is at its rail**: `clockRate=1.0050` against `maxSlew = 0.005`. The control loop has
    no authority left either.
 3. ⚠️ **THE LOG LINE IS THE CODE ASKING FOR A LARGER `maxSlew`.** `need maxSlew ≥ 0.094% + margin` is
@@ -16071,7 +16071,7 @@ the differences decide how much you can trust each one.**
 | **SRT** | `av_guess_frame_rate` | a guess from the demuxer probe | nothing, but it is already a measurement |
 
 Every one of them screens against the same plausible range, `1.0...240.0`, and publishes **nil**
-rather than a garbage rate — deliberately identical refusals, so the card's behaviour does not depend
+rather than a garbage rate — deliberately identical refusals, so the card's behavior does not depend
 on which transport happened to connect.
 
 ⚠️ **NDI HAS NO CROSS-CHECK AND THAT IS STRUCTURAL, NOT UNFINISHED WORK.** Frames arrive through
@@ -16089,7 +16089,7 @@ This is why HLS reads the playlist at all, and why **WHEP's fit gate must never 
 
 Capture instants are snapped to the **display tick**. Over a span of N intervals each endpoint
 carries up to half a tick, so precision is `~(tick / span)` and improves **only with a longer span**.
-Modelled against the real beat pattern:
+Modeled against the real beat pattern:
 
 ```
 N=120   4.0 s  ±0.415%  two modes      N=480  16.0 s  ±0.104%  two modes
@@ -16127,7 +16127,7 @@ preferences last held — 2160p23.98 against a 1080 source, i.e. a black picture
 saying everything was fine. It is now a disabled `Button` rather than a tagged `Picker` option, and
 the binding reports `currentMode` so the checkmark names the mode the card is **actually** on.
 
-⚠️ **AUTO-ADOPTING THE MODE AS A MANUAL PICK WAS CONSIDERED AND REJECTED**, and the reason generalises:
+⚠️ **AUTO-ADOPTING THE MODE AS A MANUAL PICK WAS CONSIDERED AND REJECTED**, and the reason generalizes:
 **HLS publishes its raster long before its measured rate**, so adopting on "no rate yet" would
 permanently disable follow-source on HLS after every single connect. The selection is therefore
 presentational and reversible — `manualMode` stays nil and the selection returns to Follow source on
@@ -16212,7 +16212,7 @@ conditioned on a FILE being the source.
 **⚠️ THE FIX IS NOT UNIFYING THE TWO EXPRESSIONS, AND MUST NEVER BECOME THAT.** `shuttleRate != 1`
 is a PROXY for *"the source's time is frozen"*. That proxy is sound for a paused file — the card
 asks for samples at ~50 Hz at a frozen source time, so serving PCM would re-send the same window
-forever (a drone), and silence is the honest answer. **That behaviour is deliberate and survives
+forever (a drone), and silence is the honest answer. **That behavior is deliberate and survives
 unchanged.** The proxy is simply false for a live feed, whose ring is being filled in real time.
 
 **`hasMedia` is the term, and it already existed** — no new flag was invented:
@@ -16284,7 +16284,7 @@ short-circuits first, so:
 * **destination `.computer` → the card is still silenced**, for every source, file or live — via the
   same `scheduleSilence()` path, so the stream stays continuous and the card never starves, never
   re-prerolls and never drops video. Confirmed unchanged.
-* destination `.sdi` + live source + unmuted → real PCM, which is the behaviour this fix restores.
+* destination `.sdi` + live source + unmuted → real PCM, which is the behavior this fix restores.
 * destination `.sdi` + paused FILE → silence, unchanged.
 
 ### ⚠️ NO DOUBLE-MONITORING ONCE THE CARD IS LIVE — VERIFIED PER TRANSPORT
@@ -16324,7 +16324,7 @@ run" line. See the instrumentation notes in `App/DeckLink/DeckLinkBridge.mm` (`l
 
 ## ✅ FIXED 2026-09-18 — Live SDI output carries NEUTRAL at a stale or default display mode — ALL FOUR live transports, not just HLS
 
-**Status:** ✅ **FIXED 2026-09-18.** **Found:** 2026-09-17, while tracing why HLS SDI behaviour did
+**Status:** ✅ **FIXED 2026-09-18.** **Found:** 2026-09-17, while tracing why HLS SDI behavior did
 not match expectations. **Affected:** NDI, WHEP, SRT and HLS equally. **Blocked:** SDI monitoring of
 any live source — which is most of the point of a broadcast output on a QC tool. **Re-confirmed
 closed in the audit of 2026-09-21**, which found the status line still reading OPEN.
@@ -16440,7 +16440,7 @@ correctly**, per frame, exactly as the other three do:
 seed at `App/WindowDeck.swift:1303-1304`. `engine.displaySize` for a connected HLS
 source is the decoded raster, not nil.
 
-**One stale comment, no behaviour:** the `displaySize` doc at
+**One stale comment, no behavior:** the `displaySize` doc at
 `ManifoldCore/FrameEngine.swift:77`
 enumerates `LIVE (NDI / WHEP / SRT)` and omits HLS — an enumeration a fourth transport joined
 without the comment following, which is the same shape as the `isLive` enumeration bug recorded
@@ -16516,7 +16516,7 @@ The mismatch guard's own log names the missing piece — *"scaling is a later st
 `resolveOutputMode`'s comment says the same
 (`App/DeckLink/DeckLinkService.swift:423-425`).
 
-What it costs: it **depends on work that is currently parked**. But it is the colourist-facing
+What it costs: it **depends on work that is currently parked**. But it is the colorist-facing
 answer — a reference output is normally pinned to the room's mode, not re-negotiated by the source
 — and it makes ABR raster hopping a **non-issue**, because the output mode stops tracking the
 source at all.
@@ -16580,11 +16580,11 @@ are measured working on the wire and share none of this code. **Re-audited 2026-
 > section already makes this point and it applies directly here: those are transaction counters,
 > they prove the ring was read and the cursor kept up, and they say **nothing about what was in
 > it**. This defect's entire character was that every counter read healthy while the audio was
-> synthesised. **What settled it the first time was writing the bytes to a `.wav` and listening.**
+> synthesized. **What settled it the first time was writing the bytes to a `.wav` and listening.**
 > Settle it the same way.
 
 **The SDI underrun was the symptom that got this looked at. It is not the serious half.** The
-serious half is that **the meters and the shared `AudioTapBuffer` have been fed synthesised audio
+serious half is that **the meters and the shared `AudioTapBuffer` have been fed synthesized audio
 for the entire life of the NDI audio path**, and a reference tool reporting levels off manufactured
 samples is a correctness failure of a different order than "SDI is quiet". Nothing in any log said
 so. The `AudioTap[NDI]` line reported a plausible sample rate, plausible channel count and a
@@ -16605,9 +16605,9 @@ NobeOmniScope 1080p24, 30 s run, via the `[NDI-AUDIO]` push trace:
 | `AudioTapBuffer` re-anchors | **~57/s** (129 in the first 2.2 s) | ~0 |
 | DeckLink real frames scheduled | 13165 of 1168810 (**1.1%**) | ~100% |
 
-**At least 82% of every sample that ever entered the NDI audio path was synthesised by FrameSync's
+**At least 82% of every sample that ever entered the NDI audio path was synthesized by FrameSync's
 resampler rather than sent by the source.** That is arithmetic from the two totals, not inference,
-and it holds regardless of whether the synthesised material turns out to be time-stretched or
+and it holds regardless of whether the synthesized material turns out to be time-stretched or
 literally re-served.
 
 ### The cause — an inverted reading of `no_samples`
@@ -16780,7 +16780,7 @@ reads 100 lines a second.
   SDI" rested on exactly this number for most of 2026-09-18 and was never verified by ear. What
   finally settled it was writing the bytes to a `.wav` and listening — see the four-instrument table
   in the desktop-audio entry.
-- **Whether the synthesised audio was time-stretched or literally duplicated.** The header's silence
+- **Whether the synthesized audio was time-stretched or literally duplicated.** The header's silence
   path ("if no current audio data is present") does not apply — the queue was deep — so dynamic
   resampling is the strong reading, but the two were never distinguished. `sndR` on a *pre-fix*
   build would settle it, if it is ever worth knowing.
@@ -16827,7 +16827,7 @@ each has its reasoning written at the site:
 - **`WindowChrome.swift` (6 keys, including `showTray`) — PER-WINDOW BY DESIGN.** These were
   `@AppStorage` on `ContentView` and that was the bug: opening the scopes tray in one window opened
   it in every window. The class exists to finish that split, with last-writer-wins seeding
-  documented in its header. **Centralising these would re-create the defect it was written to
+  documented in its header. **Centralizing these would re-create the defect it was written to
   remove.** The keys are deliberately unchanged from the `@AppStorage` era so an existing install's
   arrangement survives upgrade.
 - **`DeckLinkService.swift` (2 keys) — `defaults write` affordances**, `manifold.decklink.manualOutputMode`
@@ -16875,7 +16875,7 @@ both views look internally consistent.
 
 ⚠️ **THAT FAILURE SHAPE IS ALREADY RECORDED TWICE IN THIS FILE**, which is why it is worth
 pre-empting a third time: *"an unrecognised CICP primaries code … the fallback is written twice"*
-above makes exactly this argument about two colour-table copies (*"a file with an unusual transfer
+above makes exactly this argument about two color-table copies (*"a file with an unusual transfer
 would render one way while playing and another way while scrubbing, and nothing would say so"*),
 and `VectorscopeScopeModel.plotPoint` was extracted at its second caller for the same reason. **The
 established pattern in this codebase is to extract at the second copy, and these keys are at four.**
@@ -16888,7 +16888,7 @@ established pattern in this codebase is to extract at the second copy, and these
    broadcast-safe values (`Preferences.defaultBroadcastActionPct` and friends, `:120-137`) — the
    pattern exists and is documented as existing so *"the `@AppStorage` declarations at every site"*
    cannot drift. Extend it to the eight keys above. This removes the hazard without moving a single
-   preference or changing any behaviour.
+   preference or changing any behavior.
 2. **Then decide, separately, whether the scope-instrument keys belong in `Preferences.swift`** — a
    presentation question with no correctness content, and not urgent.
 
@@ -16909,14 +16909,14 @@ its four corner pixels masked**, and on a QC tool that is a real observation rat
 one — the app's whole claim is that what is on screen is what is in the file.
 
 **The only way to get true square corners is a `.borderless` `styleMask`.** That is not a flag, it
-is a different kind of window, and it takes the rest of the titled window's behaviour with it:
+is a different kind of window, and it takes the rest of the titled window's behavior with it:
 
 - **The traffic lights go.** They would have to be re-added by hand, and then drawn into both
   control modes — the floating HUD and the docked bar — because the window has two arrangements.
 - **`canBecomeKey` and `canBecomeMain` must be overridden.** A borderless window returns `false`
   from both by default, so without the overrides the window cannot take focus or become main at
   all.
-- **⌘W and ⌘M need menu backstops.** Close and minimise are behaviours of the title bar's buttons
+- **⌘W and ⌘M need menu backstops.** Close and minimise are behaviors of the title bar's buttons
   as much as of the menu; losing the frame loses the standard handling and each has to be
   re-established and then kept working.
 
@@ -16965,7 +16965,7 @@ else; this entry exists so the next reader does not have to ask.
   Audio for the short name after the table (`AudioChannelLayoutBridge.simpleName`), except for Unknown and DiscreteInOrder tags. The
   Inspector row of a video file with such a layout changes the same way. **Measured:** a 6-channel WAV with no channel mask also reads
   5.1, because Core Audio itself supplies that layout. AIFF, MP3 and raw AAC state none and keep the count.
-- **Color control:** the greyed control named the renderer's default colorimetry for a file with no picture. It now reads "Audio".
+- **Color control:** the grayed control named the renderer's default colorimetry for a file with no picture. It now reads "Audio".
 - **Verified:** by AX on the fixtures. **Not yet through a real session.**
 
 ## ☐ Settings ▸ Files audio rows: the accept path has run for WAV only (2026-11-04, narrowed 2026-11-05)

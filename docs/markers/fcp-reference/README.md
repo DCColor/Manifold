@@ -50,3 +50,6 @@ PY
 ```
 
 Check: no output contains `Users/`, `bookmark`, the library name or any original id.
+
+The tests read copies of both, unchanged, as `Packages/ManifoldCore/Tests/MarkersTests/Fixtures/fcp-reference-13.0-*.fcpxml`
+(`FCPXMLMarkersTests`).

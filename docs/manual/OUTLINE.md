@@ -23,7 +23,7 @@ explain (moved to docs/BUGS.md) · 5 Inventory (menus, Settings, player window, 
 | Bundle | `Manifold.app/Contents/Resources/Guides/sync-and-color/index.html`. Offline, always matches the build. | `App/Help/HelpGuides.swift:4-6, 40-48` |
 | Help menu | `CommandGroup(replacing: .help)` lists **every** `HelpGuide` case at the top of Help (replacing the stock "Manifold Help"), then a divider, Keyboard Shortcuts…, Download Sync Clips…, a divider, Export Diagnostics…, Export Frame for Support…. | `App/ManifoldApp.swift:279-302` |
 | Window | One single-instance `Window` scene per guide, 820×900, removed from the Window menu (`.commandsRemoved()`). | `App/ManifoldApp.swift:417-422` |
-| Viewer | `WKWebView` loading the bundled file with read access to `Guides/` only. The app fills the version (`CFBundleShortVersionString`) and the highlight color (live). Light/dark follow the window. Find is in the toolbar: ⌘F, ⌘G / ⇧⌘G, placeholder "Find in Guide". Links inside `Guides/` open in the same view; http/https/mailto open in the browser; anything else is cancelled. With no page bundled: "The guide isn't included in this build." | `App/Help/HelpGuides.swift:53-94, 103-120, 230-245, 270-280` |
+| Viewer | `WKWebView` loading the bundled file with read access to `Guides/` only. The app fills the version (`CFBundleShortVersionString`) and the highlight color (live). Light/dark follow the window. Find is in the toolbar: ⌘F, ⌘G / ⇧⌘G, placeholder "Find in Guide". Links inside `Guides/` open in the same view; http/https/mailto open in the browser; anything else is canceled. With no page bundled: "The guide isn't included in this build." | `App/Help/HelpGuides.swift:53-94, 103-120, 230-245, 270-280` |
 | Images | From `docs/guides/images/`, which **does not exist yet**. The guide has 16 `<!-- IMAGE: -->` shots, none taken, so it ships with no pictures today. | `ls docs/guides`; `grep -c "<!-- IMAGE:"` |
 
 **Could the manual ship the same way? Yes.** The code was written for it: "A NEW GUIDE (the "Manifold User Guide") is a
@@ -137,7 +137,7 @@ Key for the color and sync chapters: **[S]** = summarized in the manual, ends wi
 - Start and stop (TV button, ⇧⌘D), choose the device, Audio destination, Output mode (Follow source / a fixed mode).
 - Reading the Signal rows; scaling and DCI modes (Settings).
 - What goes out: always the picture with any override or LUT, never the display mode; stills send black.
-  **[S]** for color labelling and HDR metadata, P3→Rec. 2020 conversion **[G]**.
+  **[S]** for color labeling and HDR metadata, P3→Rec. 2020 conversion **[G]**.
 - Errors: card busy, inactive in connector mapping, SDI sound stopped, another window owns the output.
 - **Uses:** 5A File; 5B §5; 5C §1.3 DeckLink, §5.3; 5D §1.
 - **Reuse:** 0.9.4 *DeckLink setup* (`0.9.4.md:45`); 0.9.3 SDI sections (`0.9.3.md:18, 28`); 0.9.5 *SDI/HDMI output*
@@ -987,7 +987,7 @@ reach these (`App/ManifoldApp.swift:363-366`).
 | Section **Signal**, first row: `<mode> · 10-bit 4:2:2 · <colorspace> · <SDR/PQ/HLG>` | Describes the signal being sent. The format is always 10-bit 4:2:2 (v210): chroma is reduced to 4:2:2 only at this output. | Always | `App/ContentView.swift:2296`; `App/DeckLink/DeckLinkService.swift:82, 177, 202`; EOTF names `Packages/ManifoldCore/Sources/ColorimetryModel/OutputSignal.swift:29-40` |
 | Colorspace part, e.g. "Rec. 709" or "<name> (converted from <name>)" | Says when P3 is converted to Rec.2020 for SDI | — | `DeckLinkService.swift:165`; `OutputSignal.swift:249-251` |
 | Placement row "SDI <w>×<h><rate> · <summary>" | Shows how the picture sits in the output raster when it isn't native | Not native | `DeckLinkService.swift:185-188`; `App/ContentView.swift:2299-2301` |
-| Row "HDMI: mastering <gamut> · <max> / <min> cd/m² … · MaxCLL n · MaxFALL n" | **HDR signalling**: the static HDR metadata sent. Adds "(defaults)" or "(0 = unknown)" when values are missing. There is no user control: it follows the picture. | HDR picture with static metadata | `App/ContentView.swift:2304-2306`; `OutputSignal.swift:254-271`; `DeckLinkService.swift:1585` |
+| Row "HDMI: mastering <gamut> · <max> / <min> cd/m² … · MaxCLL n · MaxFALL n" | **HDR signaling**: the static HDR metadata sent. Adds "(defaults)" or "(0 = unknown)" when values are missing. There is no user control: it follows the picture. | HDR picture with static metadata | `App/ContentView.swift:2304-2306`; `OutputSignal.swift:254-271`; `DeckLinkService.swift:1585` |
 | "⚠️ <advisory>" | Warnings about the source, e.g. interlace field order, or "source rate X fps has no output mode — nearest is …: SDI repeats or drops frames" | Source mismatch | `App/ContentView.swift:2312-2314`; `DeckLinkService.swift:875-920` |
 | Raster mismatch line, "source WxH cannot be placed in output WxH — no picture" | The card is locked but sending black | Source too large for the mode | `App/MetalVideoRenderer.swift:5985`; `DeckLinkService.swift:202` |
 | Held reasons: "Still images aren't sent to SDI or HDMI. Output is black." / "Audio-only file: SDI and HDMI show its card, with its sound." / "Audio-only files aren't sent to SDI or HDMI with the card lock off. Output is black." | What SDI shows for stills and audio-only files | Still or audio-only file | `App/WindowDeck.swift:1340, 1346, 1350` |

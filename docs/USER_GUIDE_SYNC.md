@@ -91,7 +91,7 @@ An offset you set while connected lasts until you disconnect. To keep it:
 
 The next time you connect to that stream, Manifold starts with the saved value.
 **Revert to Saved** goes back to the saved value if you have nudged away from it. Both items are
-greyed out when the current offset already matches the saved one.
+grayed out when the current offset already matches the saved one.
 
 A saved value is right for as long as the sender and its settings stay the same. Calibrate again
 after you change them (section 6).
@@ -197,7 +197,7 @@ you press Apply.
   the proposal is the new total, not an amount to add.
 - **"Not applicable."** If the fix is to make the sound earlier by more than the stream has room for
   (section 2), the sheet says so: "Not applicable: moving sound 27 ms earlier needs more of the stream
-  buffered than it has. At most 0 ms is available on this stream right now." Apply is greyed out. The
+  buffered than it has. At most 0 ms is available on this stream right now." Apply is grayed out. The
   measurement is still correct; the stream just can't be corrected from Manifold's end.
 
   [Screenshot: the "Not applicable" result — stageD/X01-result-not-applicable.png]
@@ -246,7 +246,7 @@ Download Sync Clips…** opens the download page in your browser. They also loop
 
 ### The label on the clip
 
-Each clip has a grey label burned into the picture, for example:
+Each clip has a gray label burned into the picture, for example:
 
 `Manifold sync clip   23.976p   code 23-29-31-37 x1   frame 000024`
 
@@ -292,7 +292,7 @@ the rate you will actually stream at.** Changing the sender's frame rate can cha
 
 ### Playing a clip from DaVinci Resolve over SDI
 
-Use this when your programme goes out of Resolve over SDI into an encoder.
+Use this when your program goes out of Resolve over SDI into an encoder.
 
 1. Use a **ProRes master** at your project's frame rate.
 2. Put it on a timeline whose frame rate matches the clip.
@@ -371,9 +371,9 @@ in sync, and Manifold held sync across the session.
 
 - **No audio offset and no calibration.** Apple's player plays HLS and controls its own audio, so
   Manifold can't move it.
-- The A/V control reads **"A/V offset — not on HLS"**, greyed out. Its menu still offers the sync
+- The A/V control reads **"A/V offset — not on HLS"**, grayed out. Its menu still offers the sync
   clips. Calibration says "Calibration isn't available on HLS." and Start is disabled.
-- The Audio offset field is greyed out for HLS streams: "Not for HLS — Apple's player owns the audio."
+- The Audio offset field is grayed out for HLS streams: "Not for HLS — Apple's player owns the audio."
 
 [Screenshot: the HLS A/V menu — stageD/H01-hls-av-menu.png]
 [Screenshot: the calibration sheet on HLS — stageD/H02-sheet-hls-disabled.png]
@@ -477,13 +477,13 @@ scope's item 3).
   - **Unchecked** (the default): the display is described by its profile, and Manifold converts the codes from that
     profile to BT.1886, using **White** and **Black** (Lw and Lb, in cd/m²). Black 0 is exactly gamma 2.4.
   - **Checked:** the codes go out untouched, because the display itself applies BT.1886. White and Black are
-    greyed: the display applies them.
+    grayed: the display applies them.
   - **Remembered per display**, not per window. Moving a window to another display shows that display's setting,
     so the picture can change when the window moves.
-  - ⚠️ **Fails silently** if ticked on a display that is not calibrated to BT.1886: Manifold trusts the tick and
+  - ⚠️ **Fails silently** if checked on a display that is not calibrated to BT.1886: Manifold trusts the checkbox and
     converts nothing, so the picture is wrong and nothing says so.
   - **macOS and Bypass ignore it.** In macOS mode ColorSync converts for the display; Bypass sends the codes
-    untouched. The section is greyed in both and reads "These settings apply in Reference mode only."; the values are kept and
+    untouched. The section is grayed in both and reads "These settings apply in Reference mode only."; the values are kept and
     apply as soon as Reference is chosen.
   - **Why macOS mode can look different from Reference:** macOS decodes Rec.709 at about γ1.961 (the curve every
     SDR colorspace `makeColorSpace` makes carries, `COLOR_MANAGEMENT_FINDINGS.md` §2), not BT.1886's 2.4.
@@ -639,7 +639,7 @@ reads `.mp4`.
 | NDI, Apply for Session only | `stageD/N02-result-ndi-session-only.png` (also `N01`, `N03`) | |
 | HLS A/V menu | `stageD/H01-hls-av-menu.png` (older, plain-text control: `stageB/C04-hls-control-disabled.png`) | |
 | HLS calibration sheet | `stageD/H02-sheet-hls-disabled.png` | |
-| (optional) HLS nudge banner, field greyed | `stageB/C05-hls-nudge-note.png`, `stageB/C02-sheet-field-hls-disabled.png` | |
+| (optional) HLS nudge banner, field grayed | `stageB/C05-hls-nudge-note.png`, `stageB/C02-sheet-field-hls-disabled.png` | |
 | Help ▸ Download Sync Clips… | `stageD/M02-help-menu.png` | |
 | Save Sync Clip panel (rate line, rate menu) | — | **new capture** |
 | A frame of the 23.976 clip with its label, and a flash frame | — | **new capture** (can be pulled from the clip with ffmpeg) |

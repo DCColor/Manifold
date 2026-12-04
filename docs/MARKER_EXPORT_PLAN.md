@@ -62,17 +62,17 @@ What the wording commits to:
 
 | Path | Exists? | Fields that survive | Timecode | Needs media? |
 |---|---|---|---|---|
-| **FCP 7 XML (xmeml)**, File ▸ Import | **Yes, DOC.** Adobe: "Premiere Pro retains the sequence markers, sequence settings, track layout, locked tracks, and sequence timecode start points" ([importing XML](https://helpx.adobe.com/premiere-pro/using/importing-xml-project-files-final.html)) | Sequence markers: name, comment, in/out (DOC by the xmeml spec). Colour as `<pproColor>` (P0). Type: **not written** (P0) | Sequence `<timecode>` start is retained (DOC) | **Not required by DOC**: Frame.io's file has no `<file>` at all, only a colour-matte generator (REF, `…_Premiere.xml:52`). Whether a sequence with no media imports with markers: **UNKNOWN** (P2) |
+| **FCP 7 XML (xmeml)**, File ▸ Import | **Yes, DOC.** Adobe: "Premiere Pro retains the sequence markers, sequence settings, track layout, locked tracks, and sequence timecode start points" ([importing XML](https://helpx.adobe.com/premiere-pro/using/importing-xml-project-files-final.html)) | Sequence markers: name, comment, in/out (DOC by the xmeml spec). Color as `<pproColor>` (P0). Type: **not written** (P0) | Sequence `<timecode>` start is retained (DOC) | **Not required by DOC**: Frame.io's file has no `<file>` at all, only a color-matte generator (REF, `…_Premiere.xml:52`). Whether a sequence with no media imports with markers: **UNKNOWN** (P2) |
 | Clip markers in xmeml (`<marker>` inside a `<clipitem>`) | **UNKNOWN.** Adobe documents sequence markers only; forum reports conflict. P0 had no clip marker, so it doesn't settle this. It's not needed: Manifold writes sequence markers only | — | — | — |
-| **OpenTimelineIO**, File ▸ Import | **Yes**, in current Premiere. The helpx release notes say Premiere "now supports importing and exporting OpenTimelineIO (OTIO) projects" ([release notes](https://helpx.adobe.com/premiere/desktop/whats-new/release-notes.html)). Adobe staff list **sequence markers: start, duration, name, colour** ([announcement](https://community.adobe.com/announcements-732/now-released-otio-import-and-export-311699)) | Name, duration, colour; comment **UNKNOWN** | **UNKNOWN** | **UNKNOWN** |
+| **OpenTimelineIO**, File ▸ Import | **Yes**, in current Premiere. The helpx release notes say Premiere "now supports importing and exporting OpenTimelineIO (OTIO) projects" ([release notes](https://helpx.adobe.com/premiere/desktop/whats-new/release-notes.html)). Adobe staff list **sequence markers: start, duration, name, color** ([announcement](https://community.adobe.com/announcements-732/now-released-otio-import-and-export-311699)) | Name, duration, color; comment **UNKNOWN** | **UNKNOWN** | **UNKNOWN** |
 | CSV | **No import documented.** Only a 2023 feature request exists ([idea](https://community.adobe.com/t5/premiere-pro-ideas/csv-markers-file-import-to-sequence-or-clip/idi-p/13515885)). Export to CSV exists (forum; Adobe documents it for Prelude) | — | — | — |
 | EDL | **No.** No Adobe documentation says EDL comments become markers; forum reports say they do not | — | — | — |
-| XMP in the media file | **Yes**, Premiere reads clip markers from a file's XMP ([media preferences](https://helpx.adobe.com/premiere/desktop/get-started/preferences-and-settings/media-preferences.html); Manifold reads them too, CHAPTER_MARKERS_PLAN §12) | All, typed, coloured | Frames from the first frame (§12.6) | It *is* the media |
+| XMP in the media file | **Yes**, Premiere reads clip markers from a file's XMP ([media preferences](https://helpx.adobe.com/premiere/desktop/get-started/preferences-and-settings/media-preferences.html); Manifold reads them too, CHAPTER_MARKERS_PLAN §12) | All, typed, colored | Frames from the first frame (§12.6) | It *is* the media |
 | Frame.io comments | Yes (DOC), but a service path, not a file | — | — | — |
 
 **Rejected.**
 
-- **XMP:** writing XMP would mean rewriting the user's media file, or writing a sidecar that only some formats honour.
+- **XMP:** writing XMP would mean rewriting the user's media file, or writing a sidecar that only some formats honor.
   Manifold never modifies media.
 - **CSV and EDL:** Premiere does not import them as markers.
 
@@ -84,7 +84,7 @@ What the wording commits to:
 
 **OTIO is the alternative, kept for later.**
 
-- Its colour and comment encoding for Premiere are UNKNOWN.
+- Its color and comment encoding for Premiere are UNKNOWN.
 - Its first stable Premiere version is UNKNOWN: a search excerpt says 26.2.2, a third-party source says 25.6.
 - One P0 export from 26.5 settles both, and OTIO would also open in Resolve. It is not needed for 0.9.5.
 
@@ -97,7 +97,7 @@ and Frame.io's file:
 
 - **`<marker>`** may sit in `clip`, `clipitem` or `sequence`. Its children are `name`, `comment`, `in`, `out` and
   `color` (`red`/`green`/`blue`/`alpha`) (DOC).
-  - Premiere writes colour instead as **`<pproColor>`**, one integer in A,B,G,R byte order (P0; all eight in §4.1).
+  - Premiere writes color instead as **`<pproColor>`**, one integer in A,B,G,R byte order (P0; all eight in §4.1).
     - **Green writes no `<pproColor>` at all** (P0).
     - Premiere writes no `<color>` element (P0).
     - Whether Premiere *reads* `<pproColor>` back from xmeml is **UNKNOWN** (P2).
@@ -119,7 +119,7 @@ and Frame.io's file:
 There are two files, both written by Robbie's Premiere. Each holds one sequence with one clip and 11 sequence markers.
 The markers are:
 
-- eight one-frame markers, one per Premiere colour;
+- eight one-frame markers, one per Premiere color;
 - one ranged marker;
 - one marker named as the chapter;
 - one more one-frame marker that the brief didn't describe. It is Green and has a longer comment.
@@ -131,7 +131,7 @@ The markers are:
   not inside any clipitem.
 - **Order:** not by time. The importer can't depend on order and the exporter needn't sort, but Manifold sorts anyway
   so the golden files are stable.
-- **Children:** `<comment>`, `<name>`, `<in>`, `<out>`, then `<pproColor>` when the colour isn't Green.
+- **Children:** `<comment>`, `<name>`, `<in>`, `<out>`, then `<pproColor>` when the color isn't Green.
   - Every marker has a `<comment>`, written empty when there is none.
   - **No type element.** Nothing marks the chapter marker as a Chapter except its name. **xmeml does not carry marker
     type.**
@@ -152,7 +152,7 @@ The markers are:
   `<displayformat>NDF</displayformat>`.
 - 29.97 DF: `<timebase>30</timebase><ntsc>TRUE</ntsc>`, `<displayformat>DF</displayformat>`, `;` separators in
   `<string>`.
-- **`<frame>` is a plain frame count at the timebase, and `<string>` is that count labelled in the display format.**
+- **`<frame>` is a plain frame count at the timebase, and `<string>` is that count labeled in the display format.**
   - The DF file's start is the same instant as the 23.976 file's. Premiere's `MZ.ZeroPoint` is 915372057600000 ticks
     = 3603.6 s in both.
   - At 30 frames per second that is `<frame>108000</frame>`, which Premiere labels `01;00;03;18` in DF.
@@ -207,7 +207,7 @@ One sequence named after the clip. E3 is decided: the sequence holds the media c
 - That sample settles F1's version and format-name questions and F3's duration and note encoding, before anything is
   written. Save it as `~/Code/Manifold/fixtures/markers/fcp-sample.fcpxml` (or `.fcpxmld`), read-only, and never quote
   its marker text.
-- **E1 is decided for when it's built:** no colour becomes a to-do.
+- **E1 is decided for when it's built:** no color becomes a to-do.
 - **E4** (the start override) is deferred with it.
 - Everything below is the research, kept as is so that build starts from it.
 
@@ -242,8 +242,8 @@ One sequence named after the clip. E3 is decided: the sequence holds the media c
   ([items](https://developer.apple.com/documentation/professional-video-applications/describing-final-cut-pro-items-in-fcpxml)).
 - **`keyword`** (`start`, `duration`, `value` = comma-separated keywords, `note`) is a range on the same clip.
   - So Manifold's keywords survive here, as keyword ranges over each marker's span, and nowhere else (MARKERS_PLAN §7).
-- **Colours:** none. FCP has types only: standard blue, chapter orange, to-do red, completed green
-  ([markers](https://support.apple.com/guide/final-cut-pro/intro-to-markers-ver397279dd/mac)). The DTD has no colour
+- **Colors:** none. FCP has types only: standard blue, chapter orange, to-do red, completed green
+  ([markers](https://support.apple.com/guide/final-cut-pro/intro-to-markers-ver397279dd/mac)). The DTD has no color
   attribute (DOC).
 - **Duration:** Apple says markers in FCPXML have "a duration equal to a single video frame"
   ([metadata](https://developer.apple.com/documentation/professional-video-applications/associating-ratings-keywords-markers-and-metadata-with-media)).
@@ -308,18 +308,18 @@ with embedded markers. It stands in for step A1 below: `~/Code/Manifold/fixtures
   - The field layout is not documented anywhere fetched: **UNKNOWN**.
   - Third-party tools (InqScribe, editools) describe the legacy line as
     `User⇥HH:MM:SS:FF⇥Track⇥Colour⇥Comment`, for example `Manifold⇥01:00:10:00⇥V1⇥red⇥Check grade`.
-  - Legacy colours: white, red, yellow, green, cyan, blue, magenta, black.
+  - Legacy colors: white, red, yellow, green, cyan, blue, magenta, black.
   - A duration column, `A1`/`TC` tracks, line endings and encoding (Mac Roman vs Latin-1 for accents) are all UNKNOWN.
 - **Marker XML** (`Avid:StreamItems`, `_ATN_CRM_*` attributes).
-  - Frame.io writes it (REF, MARKERS_PLAN §0.3): colour name, user, comment, `_ATN_CRM_TC` as a **frame count**,
+  - Frame.io writes it (REF, MARKERS_PLAN §0.3): color name, user, comment, `_ATN_CRM_TC` as a **frame count**,
     track `V1` and length.
 
 **Media Composer 2024.6 changed both (DOC, search excerpts of
 [What's New 2024.6](https://resources.avid.com/SupportFiles/attach/WhatsNew_MediaComposer_v24.6.pdf)).**
 
-- Marker colours went to **16**. The new ones are Purple, Violet, Pink, Denim, Forest, Orange, Gold and Grey.
+- Marker colors went to **16**. The new ones are Purple, Violet, Pink, Denim, Forest, Orange, Gold and Grey.
 - The name field split into **Marker Name** and **User**.
-- **Avid recommends XML for backward compatibility:** older versions map the new colours to the original eight. In
+- **Avid recommends XML for backward compatibility:** older versions map the new colors to the original eight. In
   **TXT** "all expanded colors will default to a single color and the Marker Name field will be ignored".
 - So the TXT layout changed in 2024.6, and its new columns are UNKNOWN.
 
@@ -331,10 +331,10 @@ with embedded markers. It stands in for step A1 below: `~/Code/Manifold/fixtures
 
 **Recommendation: marker XML, not TXT, and only after a template exists.**
 
-- The template is one marker list exported from a current Media Composer, one marker per colour, saved to
+- The template is one marker list exported from a current Media Composer, one marker per color, saved to
   `docs/markers/avid-reference/` (MARKERS_PLAN step A1).
 - Without Media Composer on hand this cannot be verified, so it is not proposed for 0.9.5.
-- Avid's 16 colours fit Manifold's 16 better than any other app's (§4.1). The exact names are UNKNOWN until A1.
+- Avid's 16 colors fit Manifold's 16 better than any other app's (§4.1). The exact names are UNKNOWN until A1.
 
 ## 4. Mapping Manifold markers to each format
 
@@ -355,16 +355,16 @@ The FCPXML and Avid columns are for the next build (§2, §3).
 | Name | `<name>` | `value` | Marker Name (2024.6+) |
 | Notes | `<comment>`, line breaks flattened to a space (P0, §1.3); P4 may allow keeping them | `note`, line breaks as `&#10;`: kept **UNKNOWN** (F3) | comment; line breaks **UNKNOWN** |
 | Keywords | No field. **E2: appended as `[a, b]` to the comment when the keywords checkbox is on** (off by default, as the EDL's D13) | **Kept** as `<keyword>` ranges over each marker's span | Lost |
-| Colour | 16 → 8 (§4.1) as `<pproColor>`, Green omitted (P0); read back **UNKNOWN** (P2) | **Lost**: types only (§4.3) | 16 → Avid's 16 (A1) |
+| Color | 16 → 8 (§4.1) as `<pproColor>`, Green omitted (P0); read back **UNKNOWN** (P2) | **Lost**: types only (§4.3) | 16 → Avid's 16 (A1) |
 | Type | **Not carried by xmeml** (P0): everything imports as Premiere's default type | `chapter-marker` for markers with the keyword "chapter" (§4.3) | — |
 | Start TC | Sequence `<timecode>` (§4.2) | asset `start` (§4.2) | Must match the sequence's |
 | Media path | `<pathurl>` | `media-rep src` (required) | None |
 
-### 4.1 Colours: 16 → Premiere's 8
+### 4.1 Colors: 16 → Premiere's 8
 
 **Premiere's palette.**
 
-- 8 colours, in its dialog order: **Green, Red, Purple, Orange, Yellow, White, Blue, Cyan**.
+- 8 colors, in its dialog order: **Green, Red, Purple, Orange, Yellow, White, Blue, Cyan**.
   - CHAPTER_MARKERS_PLAN §12.5 (recorded).
   - ExtendScript `setColorByIndex` 0–7 has the same names in the same order
     ([ppro-scripting](https://ppro-scripting.docsforadobe.dev/print_page/), Adobe's guide, community-hosted).
@@ -374,7 +374,7 @@ The FCPXML and Avid columns are for the next build (§2, §3).
 **Proposed export table.**
 
 - It is the exact reverse of that table, so those eight round-trip with no change.
-- The other eight Resolve colours go through **the hue rule Manifold already uses** to name an unmeasured Premiere value
+- The other eight Resolve colors go through **the hue rule Manifold already uses** to name an unmeasured Premiere value
   (CHAPTER_MARKERS_PLAN §16.1): White when saturation < 0.12; Red < 12° or ≥ 330°, Orange < 40°, Yellow < 75°,
   Green < 160°, Cyan < 200°, Blue < 250°, Purple < 330°.
 - That rule is applied to Manifold's own swatches (`MarkerColor.hex`). Hues were computed for this plan.
@@ -406,7 +406,7 @@ value.
 
 | Premiere | `<pproColor>` | Hex (A,B,G,R) | RGB | Agrees with |
 |---|---|---|---|---|
-| Green | **not written** | — | — | three other uncoloured markers in the same files, which are Premiere's default colour |
+| Green | **not written** | — | — | three other uncolored markers in the same files, which are Premiere's default color |
 | Red | 4281740498 | FF362CD2 | #D22C36 | §12.5 measured |
 | Purple | 4289825711 | FFB18BAF | #AF8BB1 | §12.5 measured |
 | Orange | 4280578025 | FF246FE9 | #E96F24 | §12.5 measured |
@@ -418,13 +418,13 @@ value.
 - **Green is the absence of `<pproColor>`.** The exporter omits the element for Green. An importer treats a missing
   element as Green.
   - Writing an explicit Green integer is not an option, because no measured value exists.
-- **The hue rule (§16.1) names all seven measured colours correctly.** Red 356°, Orange 23°, Yellow 43°, Cyan 172°,
+- **The hue rule (§16.1) names all seven measured colors correctly.** Red 356°, Orange 23°, Yellow 43°, Cyan 172°,
   Blue 216°, Purple 297°, White by saturation. So the import side's fallback agrees with Premiere's own palette.
 - **Follow-up, outside this plan:** the XMP reader (`XMPMarkers.swift:39-56`) knows only three measured integers.
   Yellow, White, Cyan and Blue can now be added to its table as exact matches. That is a separate change, made under
   CHAPTER_MARKERS_PLAN, and it needs to confirm that XMP uses the same integers as xmeml.
 
-**The export notice** counts what changed, for example "5 markers took the nearest of Premiere's 8 colours". It never
+**The export notice** counts what changed, for example "5 markers took the nearest of Premiere's 8 colors". It never
 names a marker.
 
 ### 4.2 Timecode and the start override
@@ -455,7 +455,7 @@ names a marker.
   - Recommended: write the media's own start (0 for a file without timecode) and say so in the export notice when an
     override is set.
   - Since marker times are relative to the asset start, the markers still land on the right frames.
-  - If F2 shows FCP honours a stated asset `start`, the override can be applied later.
+  - If F2 shows FCP honors a stated asset `start`, the override can be applied later.
 
 **Avid.** The import fails when start timecodes disagree (forum), which is one more reason to wait for A1.
 
@@ -467,15 +467,15 @@ names a marker.
   - That keyword is exactly what Convert gives a file's chapters (CHAPTER_MARKERS_PLAN §16.1, D-C4).
   - So converted chapters come out as chapters.
 - Every other marker becomes a standard `marker`.
-- **Decision for Robbie (E1):** should any colour become a **to-do** (`completed="0"`)? FCP's to-do is red.
-  - Recommended: **no**. A colour means whatever the colourist chose, and guessing "red means to-do" invents
+- **Decision for Robbie (E1):** should any color become a **to-do** (`completed="0"`)? FCP's to-do is red.
+  - Recommended: **no**. A color means whatever the colorist chose, and guessing "red means to-do" invents
     meaning.
-  - All other markers stay standard. Colour loss is stated in the notice: "Final Cut has no marker colours; 12 colours
+  - All other markers stay standard. Color loss is stated in the notice: "Final Cut has no marker colors; 12 colors
     were dropped."
 
 **Premiere.**
 
-- **xmeml carries no marker type (P0).** Premiere exported its own Chapter marker as a plain marker, recognisable only
+- **xmeml carries no marker type (P0).** Premiere exported its own Chapter marker as a plain marker, recognizable only
   by its name.
 - So every exported marker imports as Premiere's default type (Comment). Converted chapters arrive as Comment markers
   that keep their name and their "chapter" keyword in the comment, if E2's checkbox is on.
@@ -522,7 +522,7 @@ later `<clip> markers.fcpxml`.
 
 - Names, notes, keywords and the **media path** go only into the exported file.
 - **Logging:**
-  - `MarkerLog` gains `xmeml` and `fcpxml` formats with counts only: n, colours mapped, keywords dropped or kept,
+  - `MarkerLog` gains `xmeml` and `fcpxml` formats with counts only: n, colors mapped, keywords dropped or kept,
     chapters written, override ignored.
   - A sentinel test asserts the log line holds no name, note or path, like `XMPMarkersTests.testXMPLogLineHoldsCountsOnly`.
 - **Notices** show counts. Panels and alerts may show the user's own words to the user, as today.
@@ -579,9 +579,9 @@ apply then. The writers are pure functions in the Markers target, like `ResolveE
 - **FCPXML DTD validation** with `/usr/bin/xmllint --noout --dtdvalid <fcpxml-1.10.dtd>` on every golden file.
   - Whether Apple's DTD may be committed is **UNKNOWN**. Until that is settled, keep it under
     `~/Code/Manifold/fixtures/fcpxml/`, and have the test skip with a message when the file is absent.
-- **Colours:**
+- **Colors:**
   - the 16 → 8 table (§4.1);
-  - `export(import(p)) == p` for all eight Premiere colours (the reverse property);
+  - `export(import(p)) == p` for all eight Premiere colors (the reverse property);
   - the hue rule applied to `MarkerColor.hex` gives the table;
   - the `<pproColor>` integers (P0, §4.1), with Green writing no element.
 - **Comments:** CR, LF and CRLF runs flatten to one space (§1.3); an empty comment writes `<comment></comment>`.
@@ -600,7 +600,7 @@ apply then. The writers are pure functions in the Markers target, like `ResolveE
 
 - Files: `~/Code/Manifold/fixtures/markers/premiere-p0.xml` (23.976, start 01:00:00:00) and `premiere-p0-df.xml`
   (29.97 DF). They hold 11 sequence markers:
-  - eight one-frame markers, in Premiere's eight colours, in dialog order;
+  - eight one-frame markers, in Premiere's eight colors, in dialog order;
   - one ranged marker, with the comment entered on two lines;
   - one Chapter marker;
   - one extra Green marker.
@@ -623,7 +623,7 @@ apply then. The writers are pure functions in the Markers target, like `ResolveE
 **The writer exists (2026-11-17):** `Packages/ManifoldCore/Sources/Markers/PremiereXML.swift`, tests
 `PremiereXMLTests`, golden files `Tests/MarkersTests/Fixtures/premiere-*.xml`. The golden files are the writer's own
 output until P2 imports them. Save every export below to `~/Code/Manifold/fixtures/markers/p2/` (create it), never into
-the repo. Record answers here by marker **count and colour only**, never a marker's name or comment.
+the repo. Record answers here by marker **count and color only**, never a marker's name or comment.
 
 **Common to P2–P4 (Premiere 26.5.3 first).**
 
@@ -632,16 +632,16 @@ the repo. Record answers here by marker **count and colour only**, never a marke
 - **Open the sequence:** double-click it in that bin.
 - **Markers:** Window ▸ Markers. Set the panel to show sequence markers (the timeline is active, not the Source monitor).
   The list shows In, Out, Duration, Name and Comment. Double-click a marker in the timeline ruler to open its dialog,
-  which shows Name, Duration, Comments, the colour swatches and the marker type.
+  which shows Name, Duration, Comments, the color swatches and the marker type.
 - **Start timecode:** the timecode at the timeline's left edge with the playhead on the first frame (Home).
 
-**Expected colours (§4.1)**, Manifold → Premiere: Green, Mint → Green; Red, Fuchsia, Rose → Red; Lavender, Pink, Purple →
+**Expected colors (§4.1)**, Manifold → Premiere: Green, Mint → Green; Red, Fuchsia, Rose → Red; Lavender, Pink, Purple →
 Purple; Sand, Cocoa → Orange; Yellow, Lemon → Yellow; Cream → White; Blue → Blue; Cyan, Sky → Cyan.
 
 **P2: import.**
 
-1. **Colours and DF.** In Manifold, open `~/Code/Manifold/fixtures/markers/mk-2997df-tc.mov` (29.97 DF from 01:00:00;00,
-   no audio). Add 16 one-frame markers, one per colour, on frames 100, 200, … 1600 (Time field: type the frame's
+1. **Colors and DF.** In Manifold, open `~/Code/Manifold/fixtures/markers/mk-2997df-tc.mov` (29.97 DF from 01:00:00;00,
+   no audio). Add 16 one-frame markers, one per color, on frames 100, 200, … 1600 (Time field: type the frame's
    label from the burn-in). Add one ranged marker of 30 frames at frame 1790 (it crosses 01:01:00;00). Export Markers…,
    Format **Premiere Pro (XML)**, keywords off.
 2. Import it in Premiere 26.5.3 and check:
@@ -651,7 +651,7 @@ Purple; Sand, Cocoa → Orange; Yellow, Lemon → Yellow; Cream → White; Blue 
    - **(c)** step to each marker (⇧M / ⇧⌘M, or click it in the panel): the burn-in's "F n" equals the Manifold frame,
      and the Program monitor timecode equals the burn-in's label. The ranged marker's In reads **01;00;59;20** (F1790),
      and its Out **01;01;00;22** (F1820; the fixture README has F1800 = 01:01:00;02).
-   - **(d)** each marker's colour in its dialog matches the table above. Any marker that shows Green when it should not
+   - **(d)** each marker's color in its dialog matches the table above. Any marker that shows Green when it should not
      means Premiere ignores `<pproColor>` on import: record which.
    - **(e)** every marker's type in its dialog is **Comment** (§4.3).
    - **(f)** the ranged marker: Duration reads **00;00;01;00** (30 frames), and its Out is the frame after its last
@@ -727,7 +727,7 @@ timecode reads. Then a hand-edited copy with start = 01:00:00:00: is it accepted
 **Avid (A1, later):** on a Mac with Media Composer 2024.6 or later:
 
 1. Make a sequence from `mk-2997df-tc.mov`.
-2. Add one marker per colour (16).
+2. Add one marker per color (16).
 3. Export Markers as XML and as TXT to `docs/markers/avid-reference/`.
 
 ### 6.4 As built (2026-11-17)
@@ -758,7 +758,7 @@ Line counts are estimates from the existing EDL writer (`ResolveEDL.swift`, 328 
 | Item | Code | Tests | Attended | Blocked by |
 |---|---|---|---|---|
 | Shared: format cases, media URL and info accessors, notices, log formats | ~120 lines (App) | log sentinel | — | — |
-| **Premiere xmeml** writer and colour table (0.9.5) | ~220 lines (ManifoldCore) | ~250 lines, 5 golden files, P0 structure test | P2–P4 (~1 h) | Nothing. P0 is done |
+| **Premiere xmeml** writer and color table (0.9.5) | ~220 lines (ManifoldCore) | ~250 lines, 5 golden files, P0 structure test | P2–P4 (~1 h) | Nothing. P0 is done |
 | **FCPXML 1.10** writer, keywords, chapter type (next build) | ~260 lines | ~300 lines, 5 golden files, DTD validation | F1–F6 (~1 h) | Robbie's FCP sample file, then **FCP on some Mac** for F1 |
 | Avid marker XML (next build) | ~150 lines | ~150 lines | import check | Robbie's Avid sample file |
 | OTIO for Premiere (alternative) | ~200 lines | ~200 | — | not needed |
@@ -780,7 +780,7 @@ Line counts are estimates from the existing EDL writer (`ResolveEDL.swift`, 328 
 
 | # | Question | Decision |
 |---|---|---|
-| E1 | Map any colour to FCP to-do? | **No to-dos.** Applies when FCP is built: standard markers, plus `chapter-marker` for the "chapter" keyword |
+| E1 | Map any color to FCP to-do? | **No to-dos.** Applies when FCP is built: standard markers, plus `chapter-marker` for the "chapter" keyword |
 | E2 | Keywords into Premiere comments? | **Yes, opt-in:** the EDL's keywords checkbox, off by default |
 | E3 | Premiere sequence with the media clip, or media-less like Frame.io? | **The sequence holds the media clip** |
 | E4 | FCP start override | **Deferred with FCP** |
@@ -792,7 +792,7 @@ Line counts are estimates from the existing EDL writer (`ResolveEDL.swift`, 328 
    its notes must say Final Cut and Avid exports are still planned (§0, §8).
 2. **Premiere: FCP 7 XML (xmeml), sequence markers, with the media clip in the sequence (E3).** It keeps name, comment,
    frame and duration. About 220 + 250 lines, unblocked.
-3. **Colours, all eight measured (P0):** Green writes no `<pproColor>`. Red 4281740498, Purple 4289825711, Orange
+3. **Colors, all eight measured (P0):** Green writes no `<pproColor>`. Red 4281740498, Purple 4289825711, Orange
    4280578025, Yellow 4281049552, White 4294967295, Blue 4294741314, Cyan 4292277273. Resolve's 16 map to these
    through §4.1.
 4. **Encoding (P0):** one-frame `out = -1`; markers under `<sequence>` after its `<timecode>`; `version="4"`, UTF-8
@@ -823,7 +823,7 @@ not quoted here beyond what a field needs.
 
 ### 10.1 What the screenshot shows (S)
 
-- **Markers window columns:** #, colour, User, Marker Name, TC, End, Track, Part, Creation Date, Comment. Marker Name is
+- **Markers window columns:** #, color, User, Marker Name, TC, End, Track, Part, Creation Date, Comment. Marker Name is
   there, so this is the 2024.6+ layout (§3).
 - **Four markers**, one per track: TC1 (timecode track, Green), V1 (Green), V2 (Yellow), A1 (Red). All one user, all
   created 11/20/2026 3:11 PM. **Marker Name is empty on all four**, Part is empty, each comment is its track's name.
@@ -846,11 +846,11 @@ not quoted here beyond what a field needs.
 | 1 | User | the Avid login | matches the User column |
 | 2 | TC | `10:10:10:23` (`:` separators) | matches TC |
 | 3 | Track | `TC1`, `V1`, `V2`, `A1` | matches Track |
-| 4 | Colour | `Green`, `Yellow`, `Red` | matches the swatch |
+| 4 | Color | `Green`, `Yellow`, `Red` | matches the swatch |
 | 5 | Comment | the track name; **two of the four end in a space** | matches Comment |
 | 6 | Length | `1` | End − TC |
 | 7 | *(empty)* | — | **Inferred: Marker Name**, empty in the window. Still UNKNOWN: J1 had no named marker (§10.9) |
-| 8 | Colour again | same as column 4 | **The 16-colour name; column 4 is the legacy 8** (S2: `Magenta`⇥…⇥`Pink`, §10.9) |
+| 8 | Color again | same as column 4 | **The 16-color name; column 4 is the legacy 8** (S2: `Magenta`⇥…⇥`Pink`, §10.9) |
 
 - The trailing spaces match the `/13` in the XML (§10.3): the comment had a carriage return and the TXT writes it as a
   space. **S2: 4 of 4 more** (every `/13` in J1's XML is a trailing space in its TXT, and no other comment has one).
@@ -879,8 +879,8 @@ not quoted here beyond what a field needs.
 | `_ATN_CRM_USER` | string | the login | User |
 | `_ATN_CRM_DATE` (`:28-29`) | string | `11//20//2026` | the window shows `11/20/2026`: **`/` is written `//`** |
 | `_ATN_CRM_TIME` | string | `15:11` | local 24 h |
-| `_ATN_CRM_COLOR_EXTENDED` (`:38`) | string | `Green` | the 16-colour name (2024.6+) |
-| `_ATN_CRM_COLOR` | string | `Green` | the legacy 8-colour name |
+| `_ATN_CRM_COLOR_EXTENDED` (`:38`) | string | `Green` | the 16-color name (2024.6+) |
+| `_ATN_CRM_COLOR` | string | `Green` | the legacy 8-color name |
 | `_ATN_CRM_COM` (`:49`) | string | track name, two ending **`/13`** | Comment |
 | `_ATN_CRM_LONG_MOD_DATE` | int | Unix seconds | modified |
 | `_ATN_CRM_TC` (`:58`) | string | `10:10:10:23` | **a timecode string** |
@@ -914,10 +914,10 @@ not quoted here beyond what a field needs.
 ### 10.5 Recommendation: write the marker XML
 
 - **XML, not TXT, for the first build.**
-  - It carries the 16-colour name *and* the legacy name (Avid's own recommendation, §3), the comment with an escape for
+  - It carries the 16-color name *and* the legacy name (Avid's own recommendation, §3), the comment with an escape for
     line breaks, and the length.
   - The TXT has two inferred columns, can't carry a tab or a break, and Avid says it drops Marker Name and the extended
-    colours (§3, DOC).
+    colors (§3, DOC).
   - TXT is cheap (~60 lines) and kept in reserve: build it only if J2 shows the XML failing on some Media Composer
     version (AV1).
 - **Write Media Composer 25.12's shape, not Frame.io's**: the same envelope, attribute order, `NumItems`, trailing empty
@@ -951,11 +951,11 @@ not quoted here beyond what a field needs.
   export notice says: "Import onto a sequence that starts at 01:00:00:00" (the file's start, or the override).
 - **A sequence with no V1** (audio-only): the import fails or drops the marker, UNKNOWN (not in J2).
 
-### 10.7 Colours: Manifold's 16 → Avid's 16
+### 10.7 Colors: Manifold's 16 → Avid's 16
 
 Avid's 16 (§3, DOC excerpt): legacy White, Red, Yellow, Green, Cyan, Blue, Magenta, Black; 2024.6 adds Purple, Violet,
 Pink, Denim, Forest, Orange, Gold, Grey. **S2 confirms 15 spellings** (all but Gold) **and Media Composer's own legacy
-fallback for 7 of the 8 new colours** (§10.9). **S3 confirms Gold:** `_ATN_CRM_COLOR_EXTENDED` `Gold`, legacy
+fallback for 7 of the 8 new colors** (§10.9). **S3 confirms Gold:** `_ATN_CRM_COLOR_EXTENDED` `Gold`, legacy
 `_ATN_CRM_COLOR` `Yellow` (§10.10). All 16 spellings and all 8 fallbacks are now Media Composer's own.
 
 | Manifold | `COLOR_EXTENDED` | `COLOR` (legacy) | Note |
@@ -971,21 +971,21 @@ fallback for 7 of the 8 new colours** (§10.9). **S3 confirms Gold:** `_ATN_CRM_
 | Rose | Pink | Magenta | **shares Pink**; legacy S2 |
 | Lavender | Violet | **Blue** | nearest; legacy S2 (was guessed Magenta) |
 | Sky | Denim | Cyan | nearest light blue; legacy S2 |
-| Mint | Forest | Green | second green; legacy S2. Avid's Forest is dark (≈ #215238 on screen), Mint is light: poor fit, no better free colour |
+| Mint | Forest | Green | second green; legacy S2. Avid's Forest is dark (≈ #215238 on screen), Mint is light: poor fit, no better free color |
 | Lemon | Gold | Yellow | second yellow; spelling and legacy S3 |
 | Sand | Orange | **Red** | nearest; legacy S2 (was guessed Yellow) |
 | Cocoa | Orange | Red | **shares Orange**; Avid has no brown; legacy S2 |
 | Cream | White | White | nearest (S2) |
 
-- 14 Avid colours are used; Black and Grey never. Two pairs collapse (Rose/Pink, Cocoa/Sand), counted in the notice.
+- 14 Avid colors are used; Black and Grey never. Two pairs collapse (Rose/Pink, Cocoa/Sand), counted in the notice.
 - **The legacy column is Media Composer's own fallback** for every row (S2, Lemon's S3).
-- **Swatches (S2, approximate):** sampled from the screenshot (a screen capture, colour management unknown):
+- **Swatches (S2, approximate):** sampled from the screenshot (a screen capture, color management unknown):
   Red #AD2B00, Green #00BB00, Blue #0000DD, Cyan #33CCCC, Magenta #CC33CC, Yellow #FFFF00, Black #000000,
   White #FFFFFF, Pink #EF86D1, Forest #215238, Denim #5A97E2, Violet #873ED6, Purple #5C3FF5, Orange #F48131,
   Grey #8D8D8D. By hue, Manifold's Purple (#9B0FFE) is nearer Avid's **Violet** than Avid's Purple, which is
   blue-violet (its legacy fallback is Blue). The table keeps name-for-name (AV6, §14).
 - Import (§12) reads `COLOR_EXTENDED` first and `COLOR` only when it is absent (Frame.io, pre-2024.6). Reverse map: each
-  of Avid's 13 chromatic names to its row's Manifold colour (Pink → Pink, Orange → Sand, Magenta → Fuchsia); Black,
+  of Avid's 13 chromatic names to its row's Manifold color (Pink → Pink, Orange → Sand, Magenta → Fuchsia); Black,
   Grey, White → Cream (nearest neutral, UNKNOWN fit).
 
 ### 10.8 Size and tests
@@ -993,23 +993,23 @@ fallback for 7 of the 8 new colours** (§10.9). **S3 confirms Gold:** `_ATN_CRM_
 - **Writer:** `AvidMarkerXML.export`, pure, Markers target: ~160 lines. TXT writer if AV1 says so: ~60.
 - **Unit tests (~200 lines):** golden files per §6.2's cases; a **structure test against Joey's XML** (attribute set,
   order, `NumItems`, trailing `<ListElem/>`, envelope; skips when the fixture is absent; compares structure, never
-  values); escaping (`/`, `//`, `&`, CR, LF, tab, emoji, accents); DF labels across minute and hour; the colour table;
+  values); escaping (`/`, `//`, `&`, CR, LF, tab, emoji, accents); DF labels across minute and hour; the color table;
   log sentinel (counts only).
 - **Attended, Joey, Media Composer 25.12.2:**
   - **J1, a second reference export** (from Joey, before the writer is designed in detail): a 29.97 DF sequence with
-    one marker per colour (16), one **named** marker, one ranged marker (30 frames), one comment with a line break,
+    one marker per color (16), one **named** marker, one ranged marker (30 frames), one comment with a line break,
     one with `/`, one with an accent, and one with nothing typed. Export XML and TXT. Settles the Marker Name key, the
     16 spellings and legacy fallbacks, DF separators, `/13`, non-ASCII, TXT columns 7–8.
     **Received 2026-12-01 (§10.9):** settled DF separators, 15 spellings and 7 fallbacks, length > 1, TXT column 8,
     date padding. **Still open (J1b):** a named marker, a Gold marker, a return mid-comment, a `/`, an accent, and an
     empty comment. **J1b received 2026-12-03 (§10.10):** all six settled; emoji UNKNOWN.
   - **J2, import Manifold's XML** onto a sequence cut from `mk-2997df-tc.mov` (we send the fixture; Joey's own media
-    not needed). Count, frames against the burn-in, colours, length, a `/13` comment, an empty comment, a file with no
+    not needed). Count, frames against the burn-in, colors, length, a `/13` comment, an empty comment, a file with no
     `_ATN_CRM_ID`. Record any error message word for word.
     **Passed 2026-12-03:** Joey confirmed Manifold's Avid XML imports directly into Media Composer (§10.10.2).
   - **J3, import Frame.io's XML** (frame-count TC) onto any sequence: does Media Composer accept it? This says whether
     Frame.io's form is a usable fallback.
-  - **J4, an older Media Composer** (pre-2024.6) if Joey has one: import J2's file; colours should fall back to legacy.
+  - **J4, an older Media Composer** (pre-2024.6) if Joey has one: import J2's file; colors should fall back to legacy.
   - **J5, delivered media from the marker sequence** (an OP1a MXF and a MOV): **received 2026-12-01; neither carries the
     markers** (§10.9.3).
   - **J1b, the rest of J1** (one export, XML and TXT, same 29.97 DF sequence is fine): one marker with a **Marker Name**
@@ -1020,7 +1020,7 @@ fallback for 7 of the 8 new colours** (§10.9). **S3 confirms Gold:** `_ATN_CRM_
 ### 10.9 Joey's second export (J1, J5; 2026-12-02)
 
 **Files** in `~/Code/_scratch/manifold-joeyavidnew/` (outside the repo; read-only). The marker text is Joey's own typing
-(colour names, typos kept); the login and the sequence's media names are not quoted.
+(color names, typos kept); the login and the sequence's media names are not quoted.
 
 | File | What it is | Size |
 |---|---|---|
@@ -1036,7 +1036,7 @@ so line endings do not follow the platform (in these two samples).
 
 #### 10.9.1 What the files agree on (S2)
 
-- **17 markers**: one ranged on **TC1**, 16 one-frame on **V3**, one per colour, each comment the colour's name as typed.
+- **17 markers**: one ranged on **TC1**, 16 one-frame on **V3**, one per color, each comment the color's name as typed.
   XML, TXT, AAF tags and the window agree row for row, including the gold-commented marker being **Red** everywhere.
 - **Window:** same columns as §10.1. Marker Name empty on all 17. **Part** is `1 of 1` on the ranged marker only; it is
   in neither the TXT nor the XML. The ranged marker's swatch is drawn as a bracket pair.
@@ -1048,7 +1048,7 @@ so line endings do not follow the platform (in these two samples).
 - **Ranged marker:** `_ATN_CRM_LENGTH` 198, TXT column 6 `198`, window TC `01;00;00;10`, End `01;00;06;28`.
   6 s 28 f − 0 s 10 f = 198 frames (no dropped numbers inside the first minute): **End is exclusive and LENGTH is the
   frame count**, confirming §10.1 for length > 1. Every other LENGTH is 1.
-- **Colours:** both columns for each marker, which give the legacy fallbacks in §10.7:
+- **Colors:** both columns for each marker, which give the legacy fallbacks in §10.7:
 
 | Typed | `COLOR_EXTENDED` (TXT col 8) | `COLOR` (TXT col 4) |
 |---|---|---|
@@ -1062,8 +1062,8 @@ so line endings do not follow the platform (in these two samples).
 | grey | Grey | Black |
 | gold | **Red** | **Red** (swatch red, same as row 2: Red was picked) |
 
-- **TXT carries the extended colour** in column 8 (`Magenta`⇥…⇥`Pink`). Avid's note that TXT collapses the extended
-  colours (§3, DOC) is about import, or about another version: whether TXT import honours column 8 is UNKNOWN.
+- **TXT carries the extended color** in column 8 (`Magenta`⇥…⇥`Pink`). Avid's note that TXT collapses the extended
+  colors (§3, DOC) is about import, or about another version: whether TXT import honors column 8 is UNKNOWN.
 - **`/13`:** 4 comments end in `/13` (the ranged one, blue, yello, forest), none has one mid-string; exactly those 4 TXT
   comments end in a space. A return typed mid-comment, `/` in a comment, accents, emoji, an empty comment and
   Marker Name were **not in this export** (J1b).
@@ -1127,7 +1127,7 @@ What it settles:
   named marker: J1's unnamed markers have none. `AvidMarkerXML.markerNameKey` is set to it (AV4, §14.2).
 - **Empty comment: no `_ATN_CRM_COM` attribute at all**, and `NumItems` drops by one (12 with a name and no comment,
   13 with both). Markers 1 and 2 have no comment either; the one named "empty comment" was the one meant to test it.
-- **`LONG_MOD_DATE` moves:** on markers 1–3 it sits right after MARKNAME (before the colours); on marker 4 after COM,
+- **`LONG_MOD_DATE` moves:** on markers 1–3 it sits right after MARKNAME (before the colors); on marker 4 after COM,
   as in J1. It follows the marker's edit history, so the structure test compares it by presence, not position.
 - **Escapes, from marker 4's bytes** (`64 73 66 61 64 73 20 5C 2F 31 33 2F 2F 2F 31 33 3F C3 A9 2F 31 33 3F…`):
   - **`\` is literal**: a backslash is not an escape.
@@ -1149,7 +1149,7 @@ comment as `name &#8212; notes` (14 numeric references), no `/13`, no empty comm
 
 **Result (Joey, 2026-12-03): it imports directly into Media Composer.** That settles: `_ATN_CRM_ID` is not required,
 11 attributes import, numeric character references do not stop an import, `;` labels are read. Not reported, so still
-**UNKNOWN**: frames against the burn-in, colours as shown, the 30-frame length, whether `&#8212;` displayed as an em
+**UNKNOWN**: frames against the burn-in, colors as shown, the 30-frame length, whether `&#8212;` displayed as an em
 dash, an empty comment (none was in the file; S3 shows Media Composer omits COM, which the writer now does), and a
 mid-comment `/13` on import (AV5 keeps flattening).
 
@@ -1161,7 +1161,7 @@ a Manifold file in that shape has been run. A quick re-run of J2 with the new ex
 **File:** `~/Code/Manifold/fixtures/markers/fcpx/Final Cut Pro Markers A Technical Overview for Manifold.docx` (read
 with `textutil`). It is a **research write-up** (bylined Abba Shapiro, 2026-11-25), citing Apple, Intelligent
 Assistance, FCP Cafe and others. **It is not an FCPXML exported from Final Cut**, so it is documentation, not a sample:
-§2's prerequisite (a real FCP export) is still open (FC4). Its claims are labelled **ABBA** below and are not
+§2's prerequisite (a real FCP export) is still open (FC4). Its claims are labeled **ABBA** below and are not
 re-verified here.
 
 ### 11.1 What it adds to §2
@@ -1181,7 +1181,7 @@ re-verified here.
 - **Time (ABBA):** rational seconds; a marker's `start` is on its clip's local timeline;
   timeline position = clip `offset` + (marker `start` − clip `start`), applied at each nesting level. `tcStart` and
   `tcFormat` on the sequence give the timeline's start TC and DF/NDF.
-- **Colours:** none, types only (as §2).
+- **Colors:** none, types only (as §2).
 - **Delivered files (ABBA):** FCP writes **chapter markers only**, as a QuickTime chapter text track, when "Include
   chapter markers" is on. No XMP, no sidecar, nothing in source media.
 
@@ -1209,13 +1209,13 @@ in seconds (§4.2; E4's override still deferred).
 | `notes` | `note` | Breaks as `&#10;`; kept: UNKNOWN (F3) |
 | `keywords` | `<keyword>` range over the marker's span | as §2 |
 | "chapter" keyword | `chapter-marker` | as §4.3 |
-| `color` | — | **Dropped and counted** (FC1). Option: also write the colour name as a keyword range, so an editor can filter by it |
+| `color` | — | **Dropped and counted** (FC1). Option: also write the color name as a keyword range, so an editor can filter by it |
 | type | `marker`, no `completed` | E1: never a to-do |
 
 ### 11.4 Size, tests, UNKNOWNs
 
 - **Writer:** ~260 lines, tests ~300 (§7, unchanged).
-- **Unit tests:** §6.2's FCP items, plus empty-name handling and the colour-keyword option if FC1 takes it.
+- **Unit tests:** §6.2's FCP items, plus empty-name handling and the color-keyword option if FC1 takes it.
 - **Attended, Abba (FCP 13.0):**
   - **B0, a real reference export** (needed before code; **Robbie's own, received 2026-12-03, §16**): a project with one clip of `mk-2997df-tc.mov`, holding one
     standard, one to-do, one completed and one chapter marker, a ranged marker, a two-line note, and a marker whose
@@ -1231,7 +1231,7 @@ in seconds (§4.2; E4's override still deferred).
 |---|---|---|---|
 | **FCP chapter markers in a delivered `.mov`/`.mp4`** | Yes (ABBA): a QuickTime chapter text track | Already read by the chapter layer (CHAPTER_MARKERS_PLAN §11.6, §14) | **None** beyond a fixture from B0 and one test that its chapters appear |
 | FCP standard/to-do markers in delivered media | **No** (ABBA) | — | — |
-| **FCPXML import** (an editor sends their export) | Yes | No | **Large: ~350 lines + ~300 tests.** Walk nested clips, apply `offset`/`start` per level, map the project timeline onto the opened file via `tcStart`; refuse `timeMap`/`conform-rate` with a notice. Types map to Manifold colours (to-do → Red, completed → Green, chapter → "chapter" keyword). MarkersExtractor (open source) is a reference to read, not copy (its license UNKNOWN) |
+| **FCPXML import** (an editor sends their export) | Yes | No | **Large: ~350 lines + ~300 tests.** Walk nested clips, apply `offset`/`start` per level, map the project timeline onto the opened file via `tcStart`; refuse `timeMap`/`conform-rate` with a notice. Types map to Manifold colors (to-do → Red, completed → Green, chapter → "chapter" keyword). MarkersExtractor (open source) is a reference to read, not copy (its license UNKNOWN) |
 | **Avid markers embedded in delivered MXF/MOV** | **No** (S2, J5, §10.9.3): an OP1a MXF and a ProRes MOV exported from the 17-marker sequence carry no marker, chapter, event track or DM set | Nothing to read; the chapter/XMP layer finds nothing, correctly | **None.** The MXF KLV parser is dropped |
 | **Avid marker XML / TXT import** | Yes (§10) | No | **Small: ~150 lines + ~150 tests** for XML, ~60 for TXT. TC strings → frames through the opened file's basis (`StartTimecode`), which must share the sequence's start; neither file carries a rate, so the file's rate is assumed and stated in the notice |
 | AAF import | Yes | No | Out: same reasons as §10.4 |
@@ -1265,7 +1265,7 @@ copying them into `docs/markers/`.
 
 | File | Holds | Commit? |
 |---|---|---|
-| `marker test.txt` | the login (17×); comments are colour names | **Reduced copy:** `avid-mc25.12-2997df.txt` (login → `editor`, 761 B, unchanged) |
+| `marker test.txt` | the login (17×); comments are color names | **Reduced copy:** `avid-mc25.12-2997df.txt` (login → `editor`, 761 B, unchanged) |
 | `marker test.xml` | the login (17×); 17 `_ATN_CRM_ID`s carrying the machine's network address (§10.9.1); timestamps | **Reduced copy:** `avid-mc25.12-2997df.xml` (login → `editor`, ids → counter; 64 364 B, unchanged; 34 lines differ) |
 | `marker test.aaf` | 3 `file://` media URLs, media and sequence names, the login | **Never** |
 | `marker test.mov`, `.mxf` | Joey's picture and sound; the MXF's Identification UIDs and UMIDs carry the same network address | **Never.** §10.9 records their structure |
@@ -1294,11 +1294,11 @@ made as its README records (login → `editor`, ids → counter; sizes unchanged
 | AV3 | User field | **`Manifold`**, never the macOS user name |
 | AV4 | Marker Name before its key is known | **Wait for J1** before the writer is designed; if it can't wait, name goes into the comment as `name — notes` |
 | AV5 | Line breaks in comments | **Flatten** until J2 shows `/13` imports as a break |
-| FC1 | FCP colours | **Drop and count** in the notice; colour-as-keyword as an opt-in later if wanted |
+| FC1 | FCP colors | **Drop and count** in the notice; color-as-keyword as an opt-in later if wanted |
 | FC2 | FCP file shape | **One asset-clip in an event**, no project |
 | FC3 | FCPXML version | **1.10**; 1.13 if FCP 13 or `fcptool` refuses it |
 | FC4 | Is Abba's document enough to start? | **No:** it's research. B0 (a real FCP 13 export) still comes first, as §2 required |
-| R1 | Import of Avid XML / FCPXML | **Avid XML import with the Avid writer** (small, shares the parser); FCPXML import later, only if colourists receive them |
+| R1 | Import of Avid XML / FCPXML | **Avid XML import with the Avid writer** (small, shares the parser); FCPXML import later, only if colorists receive them |
 | R2 | Ask Joey for a delivered MXF/MOV (J5) | **Yes**, one export, to close §12's embedded-marker question |
 | P1 | Commit reduced Avid TXT/XML per §13; never the AAF or PNG | **Yes** |
 
@@ -1308,10 +1308,10 @@ vetoable); AV4 as stated (don't wait for J1b):**
 | # | Question | Recommendation |
 |---|---|---|
 | AV4 | (still open) Marker Name | **Unchanged: wait for J1b.** J1 had no named marker. If the writer can't wait, `name — notes` in the comment. **Closed 2026-12-03 (§14.2): `_ATN_CRM_MARKNAME`** |
-| AV6 | Manifold Purple/Lavender → Avid Purple/Violet: by name or by swatch? | **By name** (§10.7 as written). By swatch, Manifold Purple is nearer Avid Violet; the swap is a two-row table change if Joey's view of the colours says so |
+| AV6 | Manifold Purple/Lavender → Avid Purple/Violet: by name or by swatch? | **By name** (§10.7 as written). By swatch, Manifold Purple is nearer Avid Violet; the swap is a two-row table change if Joey's view of the colors says so |
 | AV7 | Legacy `COLOR` column | **Use Media Composer's own fallbacks** (§10.7, S2). Lemon → Gold/Yellow until a Gold marker is seen |
 | AV8 | DF timecode | **`;` in all three places** (S2). Import accepts either; `SMPTETimecode.frameCount` already splits on both (`SMPTETimecode.swift:91`) |
-| J1b | Ask Joey for the rest of J1 | **Yes**, before the writer is finalised (§10.8): name, Gold, mid-comment return, `/`, accent, emoji, empty |
+| J1b | Ask Joey for the rest of J1 | **Yes**, before the writer is finalized (§10.8): name, Gold, mid-comment return, `/`, accent, emoji, empty |
 | R3 | Embedded Avid markers (J5) | **Closed: none.** Drop the MXF KLV parser from §12 |
 | P2 | Commit the reduced J1 TXT/XML (done in this pass, uncommitted) | **Yes**; never the AAF, MOV, MXF or PNG |
 
@@ -1361,7 +1361,7 @@ style checklist in the phase 2 report).
    screenshot agree field for field. No file states a rate or start timecode.
 2. **Avid: write the marker XML** in Media Composer's own shape: 11 of its 12 `_ATN_CRM_*` attributes (no ID),
    `_ATN_CRM_TC` as a TC string (not Frame.io's frame count), `LENGTH` in frames, user `Manifold`, track `V1`.
-3. **Avid colours:** both `COLOR_EXTENDED` (16) and legacy `COLOR` (8) are written; Manifold's 16 map onto 14 of Avid's,
+3. **Avid colors:** both `COLOR_EXTENDED` (16) and legacy `COLOR` (8) are written; Manifold's 16 map onto 14 of Avid's,
    two pairs shared. Only Green, Yellow, Red spellings are confirmed.
 4. **Avid escapes (inferred):** `/` → `//`, a carriage return → `/13`; TXT turns the return into a space. Confirmed by J1.
 5. **Avid UNKNOWNs:** Marker Name key, DF separator, non-ASCII, `/13` on import, ID required, empty comment, length > 1.
@@ -1369,7 +1369,7 @@ style checklist in the phase 2 report).
 6. **FCP: Abba's file is a research document, not an FCPXML export.** It confirms §2's model and adds FCP 13 / FCPXML
    1.15, DTDs in the app bundle, and `fcptool xml validate`. A real export (B0) is still needed before code.
 7. **FCP: FCPXML 1.10, one asset-clip in an event,** markers as `marker` (standard, never to-do) and `chapter-marker`
-   for the "chapter" keyword; colours dropped and counted; keywords kept as keyword ranges.
+   for the "chapter" keyword; colors dropped and counted; keywords kept as keyword ranges.
 8. **Reading:** FCP chapters in delivered files are already read by the chapter layer. Everything else is import of
    export files: Avid XML small (~150 + 150), FCPXML large (~350 + 300). Avid markers in delivered MXF/MOV: UNKNOWN (J5).
 9. **Privacy:** the AAF (network paths, client clip name) and the screenshot must never be committed; TXT and XML go in
@@ -1382,7 +1382,7 @@ style checklist in the phase 2 report).
 11. **17 markers, 29.97 DF, Media Composer 25.12.2 on Windows:** XML shape identical to the first export (12 attributes,
     same order, `NumItems` 12, trailing `<ListElem/>`, LF, no BOM). TXT is still 8 columns, LF.
 12. **Closed:** DF timecode is `HH;MM;SS;FF` everywhere; LENGTH > 1 exports (198, End exclusive); TXT column 8 is the
-    extended colour, column 4 the legacy; 15 colour spellings and 7 legacy fallbacks (Purple, Violet → Blue; Orange →
+    extended color, column 4 the legacy; 15 color spellings and 7 legacy fallbacks (Purple, Violet → Blue; Orange →
     Red; Grey → Black; Pink → Magenta; Forest → Green; Denim → Cyan); the date is zero-padded.
 13. **Still open (J1b):** Marker Name key (none was named), Gold (the "gold" marker was Red), a mid-comment return, `/`,
     accents, emoji, empty comment. `/13` = trailing return is now 6 of 6 across both exports.
@@ -1639,3 +1639,201 @@ Reader ~300 lines.
 
 **Then:** the writer and reader together (~520 lines and ~500 lines of tests); then F1–F6 on this Mac's FCP 13.0
 (attended, Robbie).
+
+### 16.8 As built (2026-12-03)
+
+**Approved (Robbie, 2026-12-03):** §16.4 and §16.5 as written, FB1–FB6 as recommended. FB1 is conditional: real
+durations, and one frame if the FCP import test shows longer ones truncated or refused (`writesRealDurations`).
+
+| File | Change |
+|---|---|
+| `Packages/ManifoldCore/Sources/Markers/FCPXMLMarkers.swift` | **New.** Writer (`export`, `notice`, `escape`, `fileURL`, `stamp`, `frameDuration`), exact rational `Time` with `parse` (any `n/ds`, `ns`, decimal), reader (`read`, `document(at:)` for `.fcpxmld`, `looksLikeFCPXML`). **FB1's switch is `writesRealDurations`** |
+| `Packages/ManifoldCore/Sources/Markers/MarkerLog.swift` | Format `fcpxml`; `exported(fcpxml:)`, `imported(fcpxml:)`, `importRefused(fcpxml:)`: counts, the match kind and a fixed reason only |
+| `Packages/ManifoldCore/Tests/MarkersTests/FCPXMLMarkersTests.swift` + `Fixtures/fcpxml-*.fcpxml`, `Fixtures/fcp-reference-13.0-*.fcpxml` | **New**, 16 tests. 5 golden files (the writer's own output) and the two reduced B0 exports |
+| `App/Markers/MarkerFileIO.swift` | Export format **Final Cut Pro (FCPXML)** (raw value 7, appended; `.fcpxml`), with a one-line note and no keywords checkbox; Import Markers… enables `.fcpxml` and `.fcpxmld` and reads them (by extension, or by content for an FCPXML saved as `.xml`) |
+| `App/Markers/MarkersWindow.swift` | Help strings |
+| `docs/manual/07-markers.md`, `docs/release-notes/next.md` | Export to and import from Final Cut Pro |
+
+**What the writer does:**
+
+- **The shape is §16.4's:** FCPXML 1.10, `format` + `asset` + `media-rep`, then an `event` named "<clip> markers" holding
+  one `asset-clip`. It is indented as FCP indents, with LF line endings.
+- **Times are written as FCP writes an asset's start:** frames × frameDuration over its denominator, unreduced
+  (`107999892/30000s`), or whole seconds (`0s`, `3600s`).
+- **The asset `start` is the file's own start timecode.** With a start override in force, the notice says so.
+- **Markers:**
+  - A "chapter" keyword (any case) makes a `chapter-marker`; every other marker is a plain `marker` (E1).
+  - `value` is always written, `""` when empty.
+  - `note` is written only when there is one, with `&#10;` for line breaks.
+  - `posterOffset` is never written (FB4).
+- **Keywords** other than "chapter" become one `keyword` range over the marker's span.
+- **Escaping:** `& < > "` are escaped; `é` and `/` are written raw.
+- **Colors are dropped (FC1).** The notice counts standard markers that aren't Blue.
+- **Rates:** integer and NTSC rates are written; any other rate is refused.
+
+**What the reader does:** route A (FB3).
+
+- **Which clip:** assets are matched by `media-rep` file name, then by asset name, then, failing both, the only asset
+  carrying markers. Otherwise it refuses and names the clips found.
+- **Which markers:** every `asset-clip` of that asset, however deeply nested, in the browser or a project. A marker
+  counts only when it is a direct child of such an `asset-clip`.
+- **Frames:** frame = (marker `start` − asset `start`) / frameDuration. Rounded times are counted.
+- **Types → colors:** standard → Blue, `completed="0"` → Red, `completed="1"` → Green, `chapter-marker` → Yellow plus
+  the "chapter" keyword (FB2).
+- **Other fields:**
+  - `note` → notes.
+  - `duration` → duration, clamped to the file.
+  - A `keyword` range starting at the marker's `start` → its keywords.
+- **Repeats:** a marker repeated across several uses of the clip is read once.
+- **Skipped and counted:**
+  - markers outside the file;
+  - markers on other items (gaps, other clips, compound or multicam containers);
+  - markers on a use with `timeMap` or `conform-rate`;
+  - keyword ranges not at a marker.
+- **Refused:** a frame duration other than the file's.
+
+**Results:**
+
+- `swift test`: 1486 tests in 41 bundles, 0 failures, 3 skipped (the opt-in probes). Profile build into `.build-cc`:
+  BUILD SUCCEEDED, no warning in a changed file. `check-us-spelling.py` and `--logs` clean. Not launched.
+- Every file the tests write validates against FCP 13.0's `FCPXMLv1_10.dtd` with `/usr/bin/xmllint`, reading the DTD
+  in place through a `file://` URL. FCP's own two exports validate against `FCPXMLv1_15.dtd`.
+- **Attended, done (§16.9):** F1 and F3's round trip passed for plain markers, a ranged marker, notes and `é`. FB1 holds.
+  FCP drops a marker that starts inside another's range: the writer now shortens the range (§16.9.1). Still open: the
+  frame after a shortened range (test-c2), keywords, a two-line note, an empty name, F2, F4, F5 and F6.
+
+### 16.9 F1 and F3: Manifold's FCPXML through FCP 13.0 and back (2026-12-03)
+
+**Files.** None is committed. All three stay outside the repo.
+
+| | File | Written | Holds |
+|---|---|---|---|
+| **M** | `~/Code/Manifold/fixtures/markers/mk-2997df-tc markers.fcpxml`, Manifold's export (identified by content, not in `FCP X/`) | 18:43:27 | FCPXML 1.10, event "mk-2997df-tc markers", 17 markers |
+| **X** | `~/Code/Manifold/fixtures/markers/FCP X/mk-2997df-tc_2.fcpxmld`, FCP 13.0's re-export after importing M | 18:46:48 | FCPXML 1.15, 16 markers |
+| **S** | Manifold's store document for `mk-2997df-tc.mov`, after Import Markers… of X | 18:47:23 | 16 markers |
+
+Robbie, attended: M imports into FCP as a new event, with the clip linked. X re-imported into Manifold gives every
+marker back, all Blue (expected, FC1). Duration Marker keeps 1 s. Notes and `é` are intact.
+
+**F1: passed.**
+
+- **(a)** FCP 13.0 imports FCPXML 1.10 with no message.
+- **(b)** X holds the event "mk-2997df-tc markers" with one `asset-clip` (X lines 26-27).
+- **(c)** The start is 01:00:00;00. X writes the asset and clip `start="107999892/30000s"`, `duration="2100098/30000s"`
+  and `tcFormat="DF"` (X lines 6, 27). These are M's values unchanged. They also equal FCP's own import of the same
+  file (B0 browser export line 26).
+- **(3)** The nameless `<format>` is accepted. FCP names it `FFVideoFormat640x360p2997` itself (X lines 22-23).
+- FCP adds `uid`, `sig`, a `bookmark`, `metadata`, `adjust-colorConform` (`conformNone`), `modDate` and the `library`
+  wrapper. None of them touches a marker.
+
+**F3, the writer (M against X).** Times are compared as exact frames.
+
+- **All 16 of X's markers equal M's** in frame, duration, `value` and `note`. FCP only reduces the fractions, e.g.
+  `108186078/30000s` → `18031013/5000s` (M line 13, X line 29).
+- **Duration Marker, frame 1799, keeps 30 frames** (`30030/30000s`, M line 24, X line 40). **FB1 holds:
+  `writesRealDurations` stays true.**
+- `é` stays raw UTF-8 both ways. A marker written with no `note` comes back with none.
+- **One difference:** M has two markers named "brown", at frame 1800 (01:01:00;02, M line 25) and frame 2054
+  (01:01:08;16, M line 28). X has only the one at 2054 (X line 43), byte for byte M's.
+  - So this is not a brown moved from 01:01:00;02 to 01:01:08;16: both were in M. The one at 1800 is missing.
+  - Frame 1800 lies inside Duration Marker's range (1799–1828).
+  - The clip's `modDate` is 18:44:27 (X line 27), one minute after M was written.
+  - **FCP dropped it on import; Robbie did not move it** (test-c1, §16.9.1).
+
+**F3, the reader (X against S): passed, frame for frame.** All 16 match in frame, duration, name and notes. Every
+marker is Blue with no keywords, as FB2 gives for a standard `marker`. No time in X needed rounding.
+
+- Import merges (`App/Markers/MarkerFileIO.swift:340`). So S holding exactly X's 16, all Blue, means the window held
+  no markers when X was imported. INFERENCE, not recorded.
+- The import's counts (`MarkerLog.imported(fcpxml:)`) are not in the unified log for 18:30 onward: **UNKNOWN**.
+
+**Chapter.** No marker had the keyword "chapter".
+
+- M has no `chapter-marker` and no `keyword`. The marker named "Chapter" is a plain `marker` with `note="Chapter"`
+  (M line 13), so in Manifold "Chapter" was its name, not a keyword.
+- It came back as a plain marker: Blue, named "Chapter", no keyword (X line 29, S).
+- The chapter route was tested next, in test-c1 (§16.9.1): a "chapter" keyword arrives in FCP as a chapter marker.
+  Reading one back as Yellow + "chapter" is covered by the B0 reader test, not yet by an FCP round trip.
+
+**FCP's 00:00:59:29 in the marker popover.** It is a position counted from the clip's first frame. It is not a sign
+that M's start or `tcFormat` is wrong.
+
+- Only Duration Marker matches: frame 1799 of the file, 01:00:59;29 as the file's timecode. 1799 frames from the start
+  of the clip read 00:00:59:29.
+- Below one minute, DF and NDF labels are the same. The first dropped label is 00:01:00;02. So this marker can't show
+  whether the popover counts in DF or NDF. The colons say only that the field isn't shown as DF.
+- The start and `tcFormat` are right. FCP wrote them back unchanged and they equal its own import (F1 (c)). Every
+  marker's source time is exact.
+- To settle the popover's counting, open the brown at frame 2054. 00:01:08:14 means NDF frames from the clip start.
+  00:01:08;16 means DF from the clip start. 01:01:08;16 means the file's timecode.
+
+**Still open:** test-c2 (§16.9.1). Keyword ranges, a two-line note and an empty name, through FCP (F3). Also F2
+(override), F4 (no audio), F5 (59.94) and F6 (offline).
+
+#### 16.9.1 F1: FCP drops a marker that starts inside a range, and the writer's fix
+
+**test-c1** (Robbie, attended, FCP 13.0). The file is not in the repo and not found on disk; the times below are
+Robbie's.
+
+- It held 5 markers. FCP's list shows 4.
+- Missing: "Marker In that Range", 01:00:01;25 (frame 55). It starts inside RANGED MARKER, 01:00:01;14–01:00:02;13
+  (frames 44–73).
+- Everything else matches:
+  - every timecode is exact, and the clip starts at 01:00:00;00;
+  - RANGED MARKER keeps 1 s;
+  - the marker with the "chapter" keyword is a chapter marker;
+  - `é` is intact.
+- **This is also the round trip's missing brown.** Frame 1800 starts inside Duration Marker's range (1799–1828). FCP
+  dropped it on import, with no message.
+
+**The fix (writer, `FCPXMLMarkers.keepNested`).**
+
+- A ranged marker with a later marker starting inside it is shortened to end on the frame before that marker.
+- Markers are taken in time order, so a chain shortens each link.
+- A marker can't go below one frame: one sharing its start frame with the next is left as it is.
+- With `writesRealDurations` off every marker is one frame, so nothing is shortened. The keyword range spans the
+  shortened length.
+- The export notice says so: "1 ranged marker was shortened so Final Cut keeps the marker inside it." (plural: "N ranged
+  markers were shortened so Final Cut keeps the markers inside them."). `MarkerLog.exported(fcpxml:)` adds
+  `shortened=N`.
+- Tests:
+  - `testMarkerInsideARangeShortensTheRange`: a nested marker, a chain of two, a marker on the frame after a range, a
+    range with nothing inside, the notice in both numbers, DTD validation and a read back;
+  - `testSameStartFrameIsNotShortened`.
+  - The five golden files are unchanged: none has a marker inside a range.
+
+**What the fix rests on (test-c2, pending, attended).** The writer assumes FCP keeps a marker that starts on the frame
+right after a range ends, i.e. that a range of N frames from frame s covers s to s+N−1. Not yet seen.
+
+`~/Code/Manifold/fixtures/markers/test-c2.fcpxml` holds 11 markers on `mk-2997df-tc.mov`, in a new event "test-c2". It
+is not committed (it holds the media's full path). It validates against FCP 13.0's 1.10 DTD.
+
+| # | Name | Timecode | Case |
+|---|---|---|---|
+| 1 | 1 RANGE A | 01:00:01;00 – 01:00:01;29 (30 fr) | range, not shortened |
+| 2 | 2 A NEXT FRAME | 01:00:02;00 | **edge:** the frame after range 1 |
+| 3 | 3 RANGE B shortened | 01:00:04;00 – 01:00:04;14 (15 fr) | as the writer shortens a 30-frame range |
+| 4 | 4 B NEXT FRAME | 01:00:04;15 | **edge:** the frame after the shortened range 3 |
+| 5 | 5 CHAIN 1 | 01:00:07;00 – 01:00:07;14 (15 fr) | chain, as written (60 fr before) |
+| 6 | 6 CHAIN 2 | 01:00:07;15 – 01:00:07;29 (15 fr) | **edge** after 5; chain (30 fr before) |
+| 7 | 7 CHAIN END | 01:00:08;00 | **edge:** the frame after 6 |
+| 8 | 8 RANGE D | 01:00:10;00 – 01:00:10;29 (30 fr) | range |
+| 9 | 9 D LAST FRAME (control) | 01:00:10;29 | inside range 8, on its last frame: **expected dropped** |
+| 10 | 10 CHAPTER RANGE | 01:00:13;10 – 01:00:14;09 (30 fr) | a ranged `chapter-marker` |
+| 11 | 11 CHAPTER NEXT FRAME | 01:00:14;10 | **edge:** the frame after the chapter's range |
+
+- **10 markers, only #9 missing:** the fix is right as built. #9 also confirms that a marker on a range's last frame
+  counts as inside it.
+- **Any of #2, #4, #6, #7 or #11 missing:** FCP counts the frame after a range as inside it. The writer must then end
+  each shortened range one frame earlier, and the case behind that would need a two-frame gap. A missing #6 may also
+  take #7 with it.
+- **11 markers:** FCP kept #9 here, so the rule isn't simply "starts inside a range". Record what differs from
+  test-c1 before changing anything.
+
+**Chapter color on import: stays Yellow.** Manifold has no color named Gold; its 16 are Resolve's names
+(`MarkerColor.swift:15-17`).
+
+- The orange-looking swatch is **Yellow**, #F2A701, 41° (`MarkerColor.swift:33`), which FB2 already gives a chapter.
+- "Gold" is Media Composer's name for Manifold's **Lemon**, #E0EC65, 64° (`AvidMarkerXML.swift:100`), which is further
+  from FCP's orange.
+- INFERENCE: the round trip's marker named "gold" was a Yellow marker, named by how its swatch looks.

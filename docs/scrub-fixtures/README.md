@@ -80,17 +80,17 @@ It compares **PQ code values** — the one space in which the two paths are dire
 because neither applies an EOTF: the Metal shader range-expands and matrixes into `rgba16Float` and
 lets the *layer* carry PQ, and the generator returns a PQ-tagged CGImage. So it replicates
 `PassthroughShader.metal`'s arithmetic on the decoder's `x420` buffer rather than asking CoreGraphics
-to convert anything — a `CGBitmapContext` draw would apply a colour transform and measure *that*.
+to convert anything — a `CGBitmapContext` draw would apply a color transform and measure *that*.
 
 **Resolution is handled by removing it, not by correcting for it.** The shipping generator is capped
-at 960×540 while the decoder delivers the full raster, and a resample difference and a colour
+at 960×540 while the decoder delivers the full raster, and a resample difference and a color
 difference look alike in a summary statistic. So:
 
 - **PASS 1** sets `maximumSize = .zero` — full encoded raster, 1:1 with the decoder, **nothing
-  resampled on either side**. Any difference here cannot be a filter artefact.
+  resampled on either side**. Any difference here cannot be a filter artifact.
 - **PASS 2** runs the shipping 960×540 cap separately, for comparison.
 
-Both passes also report a **resample-immune subset**: pairs whose decoder 3×3 luma neighbourhood is
+Both passes also report a **resample-immune subset**: pairs whose decoder 3×3 luma neighborhood is
 uniform, where no filter can change the value.
 
 Reported per pass: least-squares fit `gen = m·dec + b` with correlation, max absolute difference in
@@ -153,7 +153,7 @@ exactly zero across 80 positions.
 The spike gate for [`../BUGS.md`](../BUGS.md) → *"⏸ BANKED: feed the scrub gesture from
 `AVPlayerItemVideoOutput` — one decoder, one display path"*, which is banked on **two unmeasured
 risks** and explicitly says an implementation started before they are answered is a bet. This
-measures both and nothing else — it builds no app, links no app code and changes no app behaviour.
+measures both and nothing else — it builds no app, links no app code and changes no app behavior.
 
 ```bash
 cd docs/scrub-fixtures
@@ -224,7 +224,7 @@ They are documented at the sites where they bite. In short:
    phase and never on the sampling loop.
 
 ⚠️ The shader in `avpvomeas.swift` is COPIED from `App/PassthroughShader.metal` (legal-range Rec.709
-branch) and exists to cost the right amount of work, not to be colour-correct for every file. The
+branch) and exists to cost the right amount of work, not to be color-correct for every file. The
 decode format is copied from `FrameEngine.videoPixelFormat` / `FileFrameSource.defaultPixelFormat`.
 If those change, change these, or this measures a pipeline the app does not have.
 
@@ -256,7 +256,7 @@ The sibling of `avpvomeas.swift`, and it exists because that spike's route **can
 corpus**. `FrameEngine.loadMXF` states it plainly: *"AVFoundation has no MXF demuxer, so it can't
 open the file at all — MXF routes DIRECTLY to libav."* So `AVPlayerItemVideoOutput` covers ProRes,
 H.264 and HEVC, and covers **nothing** in MXF. For the overlay to stop existing — one picture path,
-one HDR behaviour, no `CGImage` anywhere — MXF has to reach the same destination with a different
+one HDR behavior, no `CGImage` anywhere — MXF has to reach the same destination with a different
 producer: **libav seeking, decoding one frame and handing over a `CVPixelBuffer`.**
 
 That seam is not new. `MetalVideoRenderer.renderPixelBuffer` already takes frames from arbitrary
@@ -282,7 +282,7 @@ MODE=hdr                                ./libavmeas FILE...   # what the decode 
 `build-libavmeas.sh` passes `-import-objc-header` pointing at
 `Packages/ManifoldCore/Sources/CFFmpeg/include/shim.h` — the **app's** umbrella header — and links
 the **same vendored dylibs**. `LibavScrubDecoder.convert` is copied from `LibavFrameSource.convert`
-(same swscale destination, same "force src/dst range EQUAL", same three colour attachments);
+(same swscale destination, same "force src/dst range EQUAL", same three color attachments);
 `thumbnailPath` is copied from `LibavThumbnailSource.makeCGImage`. If those change, change these, or
 this measures a pipeline the app does not have. The shader stage is byte-identical to
 `avpvomeas.swift`'s, so the shader cost is directly comparable between the two producers.
@@ -320,7 +320,7 @@ exists because that subtraction is invalid at 4K on this corpus — see the thir
 drag shapes, `scatter` and `sweep`, because they are not the same IO problem and only one of them is
 a gesture anybody makes.
 
-**`MODE=hdr`** reports the decoded pixel format, depth, range and colour tags; the attachments that
+**`MODE=hdr`** reports the decoded pixel format, depth, range and color tags; the attachments that
 land on the buffer; and a **code-for-code luma comparison** of source against the x420 destination
 over the whole raster, so "10-bit path" is a measurement and not a format name. It also prints what
 the shipping `CGImage` path does with the same frame.

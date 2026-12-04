@@ -301,7 +301,7 @@ D19 says no two **markers** start on one frame (`MarkerRules.occupant`, `Marker.
   **View ▸ Show Chapters** (default on, no default key) lets someone hide chapters alone. See D-C3.
 - **Inspector:** the row is renamed "Chapters" (§0).
 
-**Behaviour:**
+**Behavior:**
 
 | Situation | Option A |
 |---|---|
@@ -512,7 +512,7 @@ EOF
 | # | Fixture | Command | Tests |
 |---|---|---|---|
 | F1 | `ch-2398-tc-track.mov`: QuickTime chapter track only, tmcd 01:00:00:00 | `"$FF" -i "$SRC/mk-2398-tc.mov" -i "$OUT/ch-2398-onframe.ffmeta" -map 0 -map -0:d -map_chapters 1 -map_metadata 0 -c copy -movflags disable_chpl "$OUT/ch-2398-tc-track.mov"` | Chapter track via tref; timecode labels (frame 240 = 01:00:10:00); the chapter track's time scale (§1.2) |
-| F2 | `ch-25-chpl.mp4`: **`chpl` only** (track orphaned) | ffmpeg can't write this (§1.2). Copy F3, then overwrite the 4-byte type `tref` of the video track's `tref` box (the one whose child is `chap`) with `free`, with a short `python3 -I` script kept in `~/Code/_scratch/manifold-chapters/` and deleted afterwards. Same box size, so no offsets move. | libav reads `chpl`; AVFoundation's `chpl` support; both readers' behaviour without a tref (AVFoundation is expected to report none) |
+| F2 | `ch-25-chpl.mp4`: **`chpl` only** (track orphaned) | ffmpeg can't write this (§1.2). Copy F3, then overwrite the 4-byte type `tref` of the video track's `tref` box (the one whose child is `chap`) with `free`, with a short `python3 -I` script kept in `~/Code/_scratch/manifold-chapters/` and deleted afterwards. Same box size, so no offsets move. | libav reads `chpl`; AVFoundation's `chpl` support; both readers' behavior without a tref (AVFoundation is expected to report none) |
 | F3 | `ch-25-both.mp4`: chapter track **and** `chpl` | `"$FF" -i "$SRC/mk-25-notc.mp4" -i "$OUT/ch-25.ffmeta" -map 0 -map_chapters 1 -map_metadata 0 -c copy "$OUT/ch-25-both.mp4"` | Duplicates when both forms are present (each chapter once?) |
 | F4 | `ch-2398-offgrid.mp4`: off-frame chapters, H.264 **with an edit list** (CONFIRMED on the source, §2.3) | `"$FF" -i "$SRC/mk-2398-notc.mp4" -i "$OUT/ch-2398-offgrid.ffmeta" -map 0 -map_chapters 1 -map_metadata 0 -c copy "$OUT/ch-2398-offgrid.mp4"` | Rounding and tolerance (251, 241, 480, 719); zero length; past the end; libav vs AVFoundation timeline agreement with `elst` |
 | F5 | `ch-2997df-tc.mov`: DF timecode track 01:00:00;00 | `"$FF" -i "$SRC/mk-2997df-tc.mov" -i "$OUT/ch-2997df.ffmeta" -map 0 -map -0:d -map_chapters 1 -map_metadata 0 -c copy "$OUT/ch-2997df-tc.mov"` | DF labels (`01:01:00;02`, never `;00`) |
@@ -784,7 +784,7 @@ Read-only, 2026-11-16. Nothing in Flip was modified, built or run.
 8. **UNKNOWN:** whether libav reads `chpl` and deduplicates when both forms are present; whether AVFoundation reads
    `chpl` or needs the tref; ffmpeg's chapter-track timescale; libav chapter times vs AVFoundation's on edit-listed H.264.
 9. **UNKNOWN:** which tools write which form (Resolve, FCP/Compressor, Premiere/Media Encoder); language and multi-track
-   behaviour; MXF chapters via libav. All settled by F1–F8 and W1.
+   behavior; MXF chapters via libav. All settled by F1–F8 and W1.
 10. **Out of scope:** streams, XMP markers (later, in both apps), writing chapters, and EDL export of chapters (Convert
     first).
 
@@ -1024,7 +1024,7 @@ No name, comment, URL or GUID is quoted.
    - Chapter is one of five types (Comment, Chapter, Segmentation, WebLink, FLVCuePoint).
    - The XMP reader should keep the type. Recommended:
      - **Chapter** markers join the chapter layer exactly as chapter-track chapters do (D-C1).
-     - Comment, Segmentation and WebLink markers also show on the read-only layer, labelled by type, because they are
+     - Comment, Segmentation and WebLink markers also show on the read-only layer, labeled by type, because they are
        the file's embedded markers and the goal says embedded markers show up.
    - In a `.mov` where Premiere also wrote a chapter track, an XMP Chapter on the same frame with the same name is the
      same chapter, and is shown once.
@@ -1547,7 +1547,7 @@ recommended in §8. Not attended yet; not committed.
 ### 14.7 Marker rows get the same tooltip (Robbie, 2026-11-17)
 
 - Attended: marker rows showed no tooltip either, confirming §14.6's guess that `.help` fails in this list for every row.
-- Marker rows in the slot and the window now get `RowToolTip` too. Their `.help` (the row's, and the swatch's colour
+- Marker rows in the slot and the window now get `RowToolTip` too. Their `.help` (the row's, and the swatch's color
   name) is removed.
 - The text is `ChapterLayer.rowToolTip(_: Marker, timecode:)`:
   - line 1: "<color> · <timecode> · <name>", the name left out when empty;

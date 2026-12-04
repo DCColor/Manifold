@@ -14,6 +14,13 @@
   Markers keep their timecode, duration, name, notes and color.
   **File ▸ Import Markers…** now also reads Media Composer's XML marker exports, as well as Resolve's marker EDLs.
 
+- **Markers go to and from Final Cut Pro.** In **File ▸ Export Markers…**, choose **Final Cut Pro (FCPXML)** and import
+  the file in Final Cut with **File ▸ Import ▸ XML…**: it arrives as a new event holding the clip with its markers.
+  Names, notes, durations and keywords carry over, and a marker with the keyword "chapter" becomes a Chapter marker.
+  Final Cut discards a marker that starts inside another marker's range, so Manifold shortens that range to keep it.
+  Final Cut has no marker colors, so colors don't carry over. **File ▸ Import Markers…** reads Final Cut's XML exports
+  (.fcpxml and .fcpxmld), from the browser or a project: to-dos arrive Red, completed to-dos Green, chapters Yellow.
+
 ## Fixed
 
 - **A file Manifold can't play now says so.** A JPEG 2000 MXF, an H.264 or H.265 MXF (XAVC, AVC-Intra, AS-11), or a

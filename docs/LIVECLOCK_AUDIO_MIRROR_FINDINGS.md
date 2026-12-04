@@ -3,7 +3,7 @@
 **A saturation dead band in the mapping-publication gate, found 2026-09-21 when SRT audio drifted
 on the Cloudflare path and not on a local one**
 
-*Measured fact, inference, and open question are labelled separately throughout. Companion to
+*Measured fact, inference, and open question are labeled separately throughout. Companion to
 `AUDIO_PATH_FINDINGS.md`, which covers the August meter audit; this document is about the clock.*
 
 > ## ⚠️ READ §9 FIRST IF YOU ARE HERE ABOUT DISTORTED LIVE AUDIO
@@ -13,7 +13,7 @@ on the Cloudflare path and not on a local one**
 > real, is fixed, and its record below stands — but the gravel had an unrelated cause, found four
 > hours later and recorded in **§9**.
 >
-> **If the symptom is gritty or gravelly live audio with the programme intelligible underneath, and
+> **If the symptom is gritty or gravelly live audio with the program intelligible underneath, and
 > every counter in the path reads clean: go straight to §9.** That is the shape of a PTS that does
 > not tile, and it has now happened twice — NDI on 2026-09-18, SRT on 2026-09-21.
 >
@@ -47,7 +47,7 @@ timebase, and it is audible.
 most needs to follow the clock, and it is the one condition that guarantees it will not.
 
 This is **not a regression** — the gate and constants are byte-identical at `7a630c8`, and the
-behaviour reproduces there. What changed is the transport, not the code.
+behavior reproduces there. What changed is the transport, not the code.
 
 ---
 
@@ -216,7 +216,7 @@ immediately resumes walking at the same slope.
 > **Inference, not measurement:** that these timebase discontinuities are what is audible. The
 > mechanism predicts a step every 15–20 s and the distortion is heard on that cadence, but no
 > capture of the enqueued samples was taken on this occasion. The 2026-09-19 WHEP work established
-> that a synthesised tone plus a WAV capture of the exact enqueued bytes is the instrument that
+> that a synthesized tone plus a WAV capture of the exact enqueued bytes is the instrument that
 > settles this class of question.
 
 ---
@@ -245,16 +245,16 @@ smoothed rate deliberately does not follow the depth-correction signal.** Audio 
 ## 6. Why Friday worked
 
 `BUGS.md` and this session both record 5–7 minute clean Cloudflare SRT sessions on 2026-09-18. The
-gate and constants are byte-identical between then and now, and the bisect confirms the behaviour is
+gate and constants are byte-identical between then and now, and the bisect confirms the behavior is
 present in that code.
 
-**Therefore the depth behaviour of the Cloudflare path changed, not Manifold.** On Friday the error
+**Therefore the depth behavior of the Cloudflare path changed, not Manifold.** On Friday the error
 must have been small enough to keep crossing the 6.25 ms boundary, exactly as the local source does
 today.
 
 ⚠️ **This is inference from the mechanism, not a measurement of Friday.** No Friday log survives with
 `rate=` and `timebase−clock` on a Cloudflare session. It is consistent with everything observed and
-it is the only explanation that fits identical code producing two behaviours — but it is not proven,
+it is the only explanation that fits identical code producing two behaviors — but it is not proven,
 and the thing that would prove it is the root question below.
 
 **What makes it plausible rather than merely possible is the 2× margin measured in §3.** The
@@ -337,7 +337,7 @@ A probe on every buffer enqueued to the `AVSampleBufferAudioRenderer`, reporting
 
 ### The cause
 
-The raw PTS values are quantised to **one millisecond**:
+The raw PTS values are quantized to **one millisecond**:
 
 ```
 pts=36.263000   36.284000   36.306000   36.327000   36.348000   36.370000
@@ -353,7 +353,7 @@ The audio PTS was built from the sender's value converted through the stream's d
 upstream, by Cloudflare's muxer.
 
 **The renderer was handed a 16-to-32-sample discontinuity forty-seven times a second, forever.** It
-resolved every one. That is the gravel: immediate on connect, continuous, programme intact
+resolved every one. That is the gravel: immediate on connect, continuous, program intact
 underneath.
 
 ### Why local SRT was clean on identical code
@@ -422,7 +422,7 @@ sources.
 Clean on both, by ear and by histogram. So AudioToolbox was never shown to mis-decode anything, the
 second decoder and its protocol are deleted, and SRT audio is on one decoder again.
 
-⚠️ **THE GENERALISATION, WHICH IS THE PART WORTH CARRYING.** §10 below is about instruments that
+⚠️ **THE GENERALIZATION, WHICH IS THE PART WORTH CARRYING.** §10 below is about instruments that
 aggregate. This is the companion failure: **a remedy that appears to work is not evidence for the
 diagnosis that motivated it, when the remedy was judged by the same sense that reported the
 symptom.** The decoder swap and the PTS fix were both in flight; the ears could not separate them,
@@ -488,7 +488,7 @@ still gravelly), and debug-build overhead (Release with `DEBUG=0` — still grav
 
 ### Symptom-first index
 
-**Gritty, gravelly or crackly live audio, programme intelligible underneath, immediate on connect,
+**Gritty, gravelly or crackly live audio, program intelligible underneath, immediate on connect,
 every counter in the path reading clean →** check whether consecutive audio buffer PTSes tile
 exactly at the renderer. Do not trust the declared `time_base`; measure the divergence of the
 source PTS from a sample-counted axis over the first buffer.
@@ -572,7 +572,7 @@ At **every** push, in the captured device output:
 | net content shift across the mute | **±35 samples** — the media position is essentially *preserved* |
 
 So it is **not** a splice and **not** a resample. The renderer ramps to silence, holds bit-zero for
-about a frame and a half of video, and ramps back, losing almost nothing of the programme. The core
+about a frame and a half of video, and ramps back, losing almost nothing of the program. The core
 duration is a property of the **renderer**, not the transport — it is the same on local SRT,
 Cloudflare SRT and WHEP.
 
@@ -718,7 +718,7 @@ through the whole chain: **median correlation 1.000, zero drift, zero events, pe
 `setRate(atHostTime:)` actually anchors to. For heartbeats and P-loop rebases those coincide. For
 the **first anchor** they do not, because `registerFrame` pins the host anchor `startupDepth` into
 the future, so reconstructing the step from the probe row invents a **−249 ms jump that never
-happened** — the largest number in an unfiltered run, and pure artefact.
+happened** — the largest number in an unfiltered run, and pure artifact.
 
 ### 11.10 Candidate fixes — NONE APPLIED, and the trade-offs are the point
 
@@ -741,7 +741,7 @@ holds `timebase−clock` near zero. Any fix must preserve that separation.
    control loop swinging 17.3 cents, and that derivation is sound. τ = 10 s would make the step 2 ms.
    *Trade:* the filter then passes more of the P-loop's depth correction into the audio rate, which
    is the pitch wobble §5 says the smoothing exists to stop. This trades a mute for a warble.
-4. **Fix the depth signal (§11.8).** If the Cloudflare rail is an artefact of reorder inflation, a
+4. **Fix the depth signal (§11.8).** If the Cloudflare rail is an artifact of reorder inflation, a
    depth measured from display-order occupancy would keep the loop off the rail, `smoothedRate`
    would track, and the push rate would fall to something near local's. *Trade:* it does not fix the
    mechanism, it only stops provoking it — local SRT still ran 3.0 mutes/min — and it is a change to
@@ -835,7 +835,7 @@ burst (500 reads over 0.79 ms)
 ```
 
 **Yes, comfortably.** Read tightly, `currentTime()` is good to **0.97 µs — 0.097% of a 1 ms
-tolerance**, and quantises at 0.062 samples. The 83 µs residual on the 1 Hz series is *sampling*
+tolerance**, and quantizes at 0.062 samples. The 83 µs residual on the 1 Hz series is *sampling*
 jitter (the host read spread reaches 1.1 ms on a sleeping thread), not timebase noise: pair the two
 reads tightly and the noise is two orders of magnitude under 1 ms. **Nothing about the reader
 prevents closing a position loop at 1 ms.** What prevents it is everything above — the corrections

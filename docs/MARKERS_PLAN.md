@@ -53,10 +53,10 @@ What it shows:
   `00:00:00:00` (`…_Premiere.xml:248-255`). Manifold uses the file's own timecode (§2).
 - **The `@` line** holds author and a date ("Nov 15 15 07:54pm"). Whether Resolve reads it, ignores it or imports it
   into the note is **UNKNOWN** (step R2).
-- **Colour is Frame.io's choice, not the reviewer's.** Frame.io comments carry no colour (the `.fiojson` comment records
-  have no colour field). The EDL says **Purple**; the Avid export says **Blue** (`_ATN_CRM_COLOR`); the Premiere export's
+- **Color is Frame.io's choice, not the reviewer's.** Frame.io comments carry no color (the `.fiojson` comment records
+  have no color field). The EDL says **Purple**; the Avid export says **Blue** (`_ATN_CRM_COLOR`); the Premiere export's
   `pproColor` 4294741314 = `0xFFFC8D42`, which read as A,B,G,R is rgb(66, 141, 252), **blue**. Same 11 markers, two
-  colours.
+  colors.
 
 **Frame.io's EDL disagrees with Frame.io's other exports by a frame (found 2026-11-15, building the tests).** Five of the
 11 events (004, 007, 008, 009, 011) are one frame EARLIER than the same comments' `frame` in the `.fiojson`, the Avid
@@ -72,7 +72,7 @@ What Resolve's own export looks like is §0.5 (R1). The Frame.io files are examp
   start**, and `<pproColor>`.
 - `<out>` is `-1` on 8 markers and equal to `<in>` on 3 (lines 117, 152, 173), with nothing in the `.fiojson` to
   explain the difference (`duration` is null on all 11). Treat `-1` as "a point marker".
-- Every marker appears **twice**: on the colour-matte generator item (lines 99-175) and on the sequence (lines 269-345).
+- Every marker appears **twice**: on the color-matte generator item (lines 99-175) and on the sequence (lines 269-345).
 - **Rate is wrong:** `<timebase>24</timebase><ntsc>FALSE</ntsc>` for a 23.976 file. Manifold must write `ntsc TRUE`.
 
 ### 0.3 Avid marker XML (`…_Avid.xml`)
@@ -169,14 +169,14 @@ Match Resolve's marker exactly. One marker:
 | Keywords | ordered list of short strings | empty | |
 | Color | one of 16 | Blue | |
 
-The 16 colours, in Resolve's order and spelling, verified against Resolve 21.1's scripting stub
+The 16 colors, in Resolve's order and spelling, verified against Resolve 21.1's scripting stub
 (`/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/DaVinciResolveScript.pyi:7`):
 Blue, Cyan, Green, Yellow, Red, Pink, Purple, Fuchsia, Rose, Lavender, Sky, Mint, Lemon, Sand, Cocoa, Cream. The EDL
 token is `ResolveColor<Name>` (§0.1).
 
 **Appearance (R0, Robbie, 2026-11-15).** No text resource in the Resolve 21.1 bundle names them, so they were read from a
 screenshot of Resolve's marker dialog (16 flat swatches), converted from the LG's profile to sRGB. Close, not exact;
-enough for a swatch, because colours travel between apps by name, never by value (`MarkerColor.hex`):
+enough for a swatch, because colors travel between apps by name, never by value (`MarkerColor.hex`):
 
 | Blue | Cyan | Green | Yellow | Red | Pink | Purple | Fuchsia |
 |---|---|---|---|---|---|---|---|
@@ -315,27 +315,27 @@ names as tooltips and accessibility labels).
 **(a) A scope slot option, "Markers".** Add `case markers` to `ScopeKind` (`App/ContentView.swift:23-35`). Adding a
 case is safe for stored selections (`:15-18`), and every slot's header menu lists every kind automatically (`:44-52`).
 Like `meters`, it is not render-coupled (`:20-22`). Per window, so it always shows that window's file. A slot is narrow:
-it shows **timecode, colour, name, duration**; notes as a second line, truncated.
+it shows **timecode, color, name, duration**; notes as a second line, truncated.
 
 **(b) A floating window, "Markers".** One app-wide window (a `Window` scene like Keyboard Shortcuts,
 `App/ManifoldApp.swift:398`) that follows the **key player window's** file, says which file in its title, and shows full
-columns: timecode in, out, duration, colour, name, notes, keywords. Editing happens here or in the sheet.
+columns: timecode in, out, duration, color, name, notes, keywords. Editing happens here or in the sheet.
 
 **Built: both (D7 as changed 2026-11-15).** The window is Mark ▸ Show Marker List, ⌃⌘M (`MarkersWindow.swift`). It
 follows `DeckRegistry.keyDeck`, the last player window to become key, which stays put while the Markers window is in
 front, and is re-read whenever any window becomes key or closes. Its title is "Markers — <file name>", its toolbar holds
-the colour filter, Import and Export. A normal window, not always-on-top. Opening the editor from it brings that player
+the color filter, Import and Export. A normal window, not always-on-top. Opening the editor from it brings that player
 window forward, because the editor is a sheet on the player window.
 
-### 4.2 Behaviour of the list
+### 4.2 Behavior of the list
 
-- Columns: timecode, colour, name, duration (both views); the window adds notes and keywords.
+- Columns: timecode, color, name, duration (both views); the window adds notes and keywords.
 - **Click jumps** the playhead to the marker and selects it alone; **⌘-click** adds or removes it from the selection and
   **⇧-click** selects a range, both without jumping; **double-click** opens the editor (D7, changed 2026-11-15). The rows
   read the click themselves (modifiers and click count at mouse-up), so a click on an already-selected row jumps too, and
   the jump does not wait out the double-click interval.
-- Edit: double-click the name/colour cell, or "Edit…" opens the sheet. Delete: ⌫ on the selection, with undo.
-- **Filter by colour:** a 16-swatch filter row, multi-select, plus a text filter on name/notes/keywords in the window.
+- Edit: double-click the name/color cell, or "Edit…" opens the sheet. Delete: ⌫ on the selection, with undo.
+- **Filter by color:** a 16-swatch filter row, multi-select, plus a text filter on name/notes/keywords in the window.
 - Sorted by time, always.
 - The row at or before the playhead is highlighted as playback passes it.
 
@@ -346,7 +346,7 @@ The scrubber is `PlayheadScrubber` (`Packages/ManifoldCore/Sources/PlayheadSlide
 style the control is byte-identical to that Slider (`TransportScrubber.swift:5-12`).
 
 **Recommendation:** draw markers in a **thin strip just above the track**, not on the track: a small flag in the marker's
-colour at its frame, and for a duration longer than one frame a translucent band of the same colour from in to out.
+color at its frame, and for a duration longer than one frame a translucent band of the same color from in to out.
 Hover shows the name and timecode. Clicking a flag jumps to it. The track, its hit-testing and its tests are untouched.
 
 Alternative: on the track itself, as Resolve's ruler does. Denser, but clicks near a marker become ambiguous (scrub or
@@ -363,7 +363,7 @@ A small picture of each marker's frame: always in the Markers window (96 pt wide
   quarter frame BEFORE the frame, because it returns the first frame at or after the time asked (`FrameRequest`, §15). Either way
   the delivered frame is checked against the frame asked for; a mismatch is a failure, never a picture. Never the scrub
   or playback decoder. A failed decode is retried once, then the thumbnail reads "no preview" until Regenerate.
-- **Picture:** Core Image draws the frame from its own colour tags, HDR tone-mapped to SDR, into sRGB, 108 px high, JPEG.
+- **Picture:** Core Image draws the frame from its own color tags, HDR tone-mapped to SDR, into sRGB, 108 px high, JPEG.
   Not the display transform. **Not byte-for-byte Export Frame:** Export Frame reads the renderer's offscreen picture,
   which carries a tag override or an interpretation LUT; no off-main path renders an arbitrary frame through the
   renderer, so a thumbnail shows the file's own picture. Pixel aspect and clean aperture are not applied.
@@ -493,7 +493,7 @@ Resolve reads an empty `|M:` is checked in M1.
   accented and an emoji note).
 - **Reserved characters:** a `|` in a note or name would corrupt the `|C:`/`|M:`/`|D:` fields. Replace `|` with `/` on
   export, and count it in the export summary.
-- **Events:** numbered from 001 in time order. CMX3600 allows 999; above that, Resolve's behaviour is **UNKNOWN**: warn
+- **Events:** numbered from 001 in time order. CMX3600 allows 999; above that, Resolve's behavior is **UNKNOWN**: warn
   and continue numbering (step R3 checks 1000+ only if you want it).
 
 ### 6.2 Multi-line notes
@@ -537,8 +537,8 @@ Manifold's.
 
 - Parse permissively: an event line, then any lines up to the next blank line. An event's first comment line starting
   `@` in column 0 is ignored (Frame.io's). The line
-  containing `|C:` gives notes (text before ` |C:`), colour, `|M:` name and `|D:` duration. `D:0` or missing → 1.
-- Unknown colour token → Blue, counted in the summary.
+  containing `|C:` gives notes (text before ` |C:`), color, `|M:` name and `|D:` duration. `D:0` or missing → 1.
+- Unknown color token → Blue, counted in the summary.
 - Timecodes: `:` or `;` accepted, and FCM read. An EDL that says DROP FRAME on a non-drop file (or the reverse) is
   imported by frame count with a warning.
 - **Mapping:** frame = record-in − file start timecode. Markers outside the file are listed and skipped, not clamped.
@@ -574,22 +574,22 @@ Resolve marker EDL export **and** import (§6), CSV export, plain text export.
 
 ### Next: Premiere (xmeml) and Avid (marker XML)
 
-Modelled on the reference files (§0.2, §0.3), with the reference's defects fixed: correct `<ntsc>` for NTSC rates,
+Modeled on the reference files (§0.2, §0.3), with the reference's defects fixed: correct `<ntsc>` for NTSC rates,
 `<out>` = `-1` for a 1-frame marker and in + duration otherwise, markers on the sequence only (the duplicate on a
-colour-matte generator exists for Frame.io's reasons; whether Premiere needs it is **UNKNOWN**, step P1).
+color-matte generator exists for Frame.io's reasons; whether Premiere needs it is **UNKNOWN**, step P1).
 
-**Colour mapping.** 16 colours do not fit in either app's set. Premiere's marker colours and their `pproColor` values,
-and Avid's locator colour names, are **UNKNOWN** except Premiere Blue = 4294741314 and Avid `Blue` (the reference
+**Color mapping.** 16 colors do not fit in either app's set. Premiere's marker colors and their `pproColor` values,
+and Avid's locator color names, are **UNKNOWN** except Premiere Blue = 4294741314 and Avid `Blue` (the reference
 files). They are to be captured from each app (step P1, A1) before a table is fixed. The rule I recommend, once the sets
 are known: an exact name where one exists (Blue, Cyan, Green, Yellow, Red, …), then nearest hue (Fuchsia → Magenta,
 Rose → Red or Pink, Lavender → Purple, Sky → Cyan or Blue, Mint → Green, Lemon → Yellow, Sand/Cream → Yellow or White,
-Cocoa → Orange or Red), with the export summary listing what was mapped. Lossy one way; on import, each app colour maps
+Cocoa → Orange or Red), with the export summary listing what was mapped. Lossy one way; on import, each app color maps
 back to one fixed Resolve name.
 
 ### Later
 
-- **FCPXML** for Final Cut (not `.fiojson`). FCPX markers have no colours, only types (marker, to-do, chapter), so
-  colour is lost; but FCPX has real **keywords** (keyword ranges), so keywords survive there and nowhere else.
+- **FCPXML** for Final Cut (not `.fiojson`). FCPX markers have no colors, only types (marker, to-do, chapter), so
+  color is lost; but FCPX has real **keywords** (keyword ranges), so keywords survive there and nowhere else.
 - **"Send to Resolve"** through the Studio scripting API. What the installed Resolve 21.1 stub says:
   - `AddMarker(frameId, color, name, note, duration, customData)` exists on `MediaPoolItem`, `Timeline` and
     `TimelineItem` (`DaVinciResolveScript.pyi:1993`, `:2134`, `:2356`).
@@ -642,9 +642,9 @@ All pass, 2026-11-15 (after the D13 change): the whole package suite, 1046 test 
   blank lines counted and left out, `|`, keywords dropped and appended (also on a note-less marker), `D:` ≥ 1;
   **multi-line round trip**: notes with three lines, a first line starting `@`, lines starting `TITLE:` and `FCM:`, a
   `"`, accents and an emoji all come back exactly; empty name and notes; DF minute boundary written with colons; round trip lossless for single-line
-  notes at 23.976 and 29.97 DF; an EDL whose FCM differs from the file; across midnight; unknown colour; comment lines
+  notes at 23.976 and 29.97 DF; an EDL whose FCM differs from the file; across midnight; unknown color; comment lines
   above `|C:` as note lines; a plain cut EDL refused; merge skips duplicates.
-- `MarkerFilesTests` (9): the 16 colours, order, values and tokens; CSV byte for byte; plain text; rate labels; the
+- `MarkerFilesTests` (9): the 16 colors, order, values and tokens; CSV byte for byte; plain text; rate labels; the
   override applies only without timecode; fingerprint follows content, not path; store round trip, removal, path refusal,
   unreadable file throws; **every marker log line holds no user text** (a sentinel in name, notes, keywords and title).
 - `ShortcutRegistryTests`: the new rows pass the catalog, conflict, reserved and menu-key audits. Five existing tests
@@ -663,12 +663,12 @@ tree (`.build-cc`).
 R0, R1 and R2 are done (§0.5, §1).
 
 **M0. Menus and keys (quick).** Mark menu: Add Marker (M), Add Marker and Edit… (⌥M), Delete Marker, Previous/Next Marker
-(labelled ⇧↑/⇧↓), Mark In (I), Mark Out (O), Clear In and Out (⌥X). File: Import Markers…, Export Markers…. Keyboard
+(labeled ⇧↑/⇧↓), Mark In (I), Mark Out (O), Clear In and Out (⌥X). File: Import Markers…, Export Markers…. Keyboard
 Shortcuts window: a "Mark" section. Type M, I and O into a stream bookmark's name field: they type letters.
 
 **M1. Manifold → Resolve, per fixture** (all five):
 1. In Manifold, show Markers in a scope slot. Add markers: the first frame, the last frame, one while playing (M3), one
-   spanning In → Out (I, O, then M), one with a typed duration (⌥M), one of each colour family, one with a **two-line
+   spanning In → Out (I, O, then M), one with a typed duration (⌥M), one of each color family, one with a **two-line
    note**, one with a note holding a **blank line** between two lines, one with keywords, one with a `|`, one with a
    **double quote** (`He said "pull" it`), one with **é** and one with an **emoji**, one with **no name**.
 2. File ▸ Export Markers…, format "DaVinci Resolve Marker EDL". Note the summary line in the slot (it counts multi-line
@@ -676,7 +676,7 @@ Shortcuts window: a "Mark" section. Type M, I and O into a stream bookmark's nam
 3. In Resolve: a new timeline at the **same start timecode** as the file (00:00:00:00 for the no-timecode fixtures unless
    the override is set), same rate and DF setting; the fixture at the timeline's start.
 4. Timeline ▸ Import ▸ Timeline Markers from EDL.
-5. For **every** marker: the burned-in frame number at the marker matches Manifold's list; duration; colour (by name in
+5. For **every** marker: the burned-in frame number at the marker matches Manifold's list; duration; color (by name in
    the marker dialog); name, and what Resolve shows for the empty one; notes:
    - the two-line note arrives **as two lines** (D13 revised; R2 says it should);
    - the blank-line note arrives as two lines with no blank between;
@@ -694,8 +694,8 @@ multi-line note, keywords. Read the text file.
 burned-in number on the marked frame is the number that was on screen at the press. Record any offset, in frames.
 
 **M4. Resolve → Manifold, per fixture:** in Resolve, 10 markers on the fixture's timeline (same start timecode), with
-names, notes (one typed over two lines, one with a `"`), keywords, durations and colours; export the EDL; File ▸ Import
-Markers… in Manifold with the fixture open. Each marker on the same burned-in frame, with duration, colour, name and
+names, notes (one typed over two lines, one with a `"`), keywords, durations and colors; export the EDL; File ▸ Import
+Markers… in Manifold with the fixture open. Each marker on the same burned-in frame, with duration, color, name and
 notes. Expected from R1: the two-line note arrives on **one line**, and keywords do not arrive (Resolve's export drops
 them). The `"` arrives as Resolve wrote it in M1 step 6. Import again: "already here, skipped". Undo (⌘Z) removes the
 import in one step.
@@ -718,12 +718,12 @@ this on `/Volumes/DCCOLOR/TEST FLIP`.
 **M8. Privacy.** With a marker whose name and note hold a sentinel word, Help ▸ Export Diagnostics…: the sentinel is
 absent from the file. `/usr/bin/log show --last 10m --predicate 'process == "Manifold"' | grep <sentinel>`: nothing.
 
-**M9. Timeline strip.** Flags in the marker colours above the bar in both playhead styles (Settings ▸ Playback), a band
+**M9. Timeline strip.** Flags in the marker colors above the bar in both playhead styles (Settings ▸ Playback), a band
 for a marker longer than a frame, a tooltip with timecode and name, a click on a flag jumps to it, and a click or drag
 anywhere else scrubs exactly as before.
 
-**P1 / A1 (Next, only if you have Premiere / Avid here).** One marker per colour in each app, exported, saved to
-`docs/markers/premiere-reference/` and `avid-reference/`, to fix the colour tables.
+**P1 / A1 (Next, only if you have Premiere / Avid here).** One marker per color in each app, exported, saved to
+`docs/markers/premiere-reference/` and `avid-reference/`, to fix the color tables.
 
 ---
 
@@ -783,7 +783,7 @@ App (`App/Markers/` new, plus wiring):
   on the presented frame while playing (D2), In/Out, M on a frame that already has a marker opens that marker, undo for
   every change, saves atomically.
 - `MarkerEditorSheet` (Resolve's dialog layout, 16 swatches, End, Set from In/Out, Remove Marker), `MarkersScopeView`
-  (the slot: list, selection, double-click jumps, ⌫ deletes, context menu, colour filter and the D6 override in the
+  (the slot: list, selection, double-click jumps, ⌫ deletes, context menu, color filter and the D6 override in the
   gear, the export/import summary line), `MarkerFileIO` (save panel with format and keywords option; import with the
   shift alert and a summary), `MarkCommands` (the Mark menu).
 - `MetalVideoRenderer.presentedPTS` (lock-protected, set where a frame is drawn, cleared with the picture);
@@ -828,7 +828,7 @@ ran in that session. Fixed by D19 (`MarkerRules`, every path) and D21.
 ### 12.2 Unit tests added
 
 `MarkerEditingRulesTests` (8): "100" at 23.976, 25 and 29.97 DF in Time and Duration; Time against a 01:00:00:00 start and
-pasted labels; fill-from-right normalisation; relative entries; the drop-frame forward move; text that is not a timecode;
+pasted labels; fill-from-right normalization; relative entries; the drop-frame forward move; text that is not a timecode;
 one marker per frame and Edit Marker's choice; import skipping occupied frames and merging identical ones; the thumbnail
 cache's keys and clearing. `ShortcutRegistryTests`: Edit Marker and Show Marker List counted (29 keyed menu actions).
 Whole package: 1055 test cases, 0 failures.
@@ -868,7 +868,7 @@ warnings. Not launched.
 
 Attended steps (guarded launch as §8.2; on `mk-2398-tc.mov` with a few markers):
 
-1. **Regenerate.** Slot gear ▸ Regenerate Thumbnails: the slot's thumbnails go grey and come back. Window toolbar ▸
+1. **Regenerate.** Slot gear ▸ Regenerate Thumbnails: the slot's thumbnails go gray and come back. Window toolbar ▸
    Regenerate Thumbnails: the same. Right-click one row ▸ Regenerate Thumbnail: only that one. Press Play first and
    regenerate: nothing is remade until you pause. `ls ~/Library/Caches/com.graviton.manifold/MarkerThumbnails/`: only
    `v2/`.
@@ -997,10 +997,10 @@ never cached.
 3. The first and last frames: "F 0" and the last frame's number.
 4. `mk-2997df-tc.mov` and the two `.mp4`s still right (§14.4).
 
-## 16. Import Markers… greyed out Frame.io's EDL (Robbie, 2026-11-15)
+## 16. Import Markers… grayed out Frame.io's EDL (Robbie, 2026-11-15)
 
 **M6 result:** the hour-shift offer works, tested with a Resolve EDL. Frame.io's EDL
-(`docs/markers/frameio-reference/Offset_Ep066_Sofrware_Copying_Resolve.edl`) was greyed out in the panel, while Resolve's
+(`docs/markers/frameio-reference/Offset_Ep066_Sofrware_Copying_Resolve.edl`) was grayed out in the panel, while Resolve's
 own EDLs could be chosen.
 
 **What was checked.** The panel allowed `UTType(filenameExtension: "edl")` and `public.plain-text`.
@@ -1010,7 +1010,7 @@ own EDLs could be chosen.
   `UTType(filenameExtension: "edl")` (and `"EDL"`) resolves to it too.
 - So by type, the panel should have enabled all three. The only difference on the Frame.io file is its extended
   attributes (`com.apple.quarantine`, `com.apple.provenance`, `com.apple.macl`, a download source) and on-disk
-  compression; the Resolve EDLs have none. **Why the panel greyed it out is UNKNOWN**: reproducing it needs the panel on
+  compression; the Resolve EDLs have none. **Why the panel grayed it out is UNKNOWN**: reproducing it needs the panel on
   screen, and no copy of that EDL exists elsewhere (Spotlight, by name).
 
 **Fix (whatever the cause):** the panel no longer filters by content type. A delegate enables files by extension alone,
@@ -1023,5 +1023,5 @@ own EDLs could be chosen.
    chosen, and so can both Resolve EDLs. Frame.io's gives the "shift by −01:00:00:00" alert (on this 60 s fixture most
    markers then fall outside, and the alert's count says so).
 2. Copy one Resolve EDL to a name ending `.EDL` (outside TEST FLIP): it can be chosen and imports.
-3. A `.txt` file is greyed out. A non-marker file renamed `.edl` can be chosen and gives "No markers in that file."
+3. A `.txt` file is grayed out. A non-marker file renamed `.edl` can be chosen and gives "No markers in that file."
 

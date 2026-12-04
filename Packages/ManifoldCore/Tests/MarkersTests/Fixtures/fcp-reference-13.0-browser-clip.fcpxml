@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+
+<fcpxml version="1.15">
+    <resources>
+        <asset id="r1" name="mk-2997df-tc" uid="00000000000000000000000000000001" start="107999892/30000s" duration="70004/1000s" hasVideo="1" format="r2" videoSources="1">
+            <media-rep kind="original-media" sig="00000000000000000000000000000001" src="file:///fixtures/markers/mk-2997df-tc.mov">
+            </media-rep>
+            <metadata>
+                <md key="com.apple.proapps.studio.rawToLogConversion" value="0"/>
+                <md key="com.apple.proapps.studio.cameraISO" value="0"/>
+                <md key="com.apple.proapps.studio.cameraColorTemperature" value="0"/>
+                <md key="com.apple.proapps.spotlight.kMDItemCodecs">
+                    <array>
+                        <string>Apple ProRes 422 Proxy</string>
+                    </array>
+                </md>
+                <md key="com.apple.proapps.mio.ingestDate" value="2026-12-03 16:06:19 -0500"/>
+            </metadata>
+        </asset>
+        <format id="r2" name="FFVideoFormat640x360p2997" frameDuration="1001/30000s" width="640" height="360" colorSpace="6-1-6 (Rec. 601 (NTSC))"/>
+    </resources>
+    <library location="file:///fixtures/Library.fcpbundle/">
+        <event name="12-3-26" uid="00000000-0000-0000-0000-000000000002">
+            <asset-clip ref="r1" name="mk-2997df-tc" start="107999892/30000s" duration="2100098/30000s" format="r2" tcFormat="DF" modDate="2026-12-03 16:06:19 -0500"/>
+        </event>
+        <smart-collection name="Projects" match="all">
+            <match-clip rule="is" type="project"/>
+        </smart-collection>
+        <smart-collection name="All Video" match="any">
+            <match-media rule="is" type="videoOnly"/>
+            <match-media rule="is" type="videoWithAudio"/>
+        </smart-collection>
+        <smart-collection name="Audio Only" match="all">
+            <match-media rule="is" type="audioOnly"/>
+        </smart-collection>
+        <smart-collection name="Stills" match="all">
+            <match-media rule="is" type="stills"/>
+        </smart-collection>
+        <smart-collection name="Favorites" match="all">
+            <match-ratings value="favorites"/>
+        </smart-collection>
+        <smart-collection name="Missing Analysis" match="all">
+            <match-analysis-type rule="isMissing" value="any"/>
+        </smart-collection>
+    </library>
+</fcpxml>
