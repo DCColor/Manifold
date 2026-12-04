@@ -70,6 +70,9 @@ let package = Package(
         // A file's embedded chapters through the vendored libav (docs/CHAPTER_MARKERS_PLAN.md §2.5). Not linked by the app yet
         // (Stage 1: reader, mapping and tests only).
         .library(name: "ChapterRead", targets: ["ChapterRead"]),
+        // Audio stats in the Inspector (docs/AUDIO_STATS_PLAN.md). Linked by the APP target.
+        .library(name: "AudioStats", targets: ["AudioStats"]),
+        .library(name: "AudioStatsRead", targets: ["AudioStatsRead"]),
         // One exact frame of an AVFoundation file, for marker thumbnails (docs/MARKERS_PLAN.md §4.4). Linked by the APP target.
         .library(name: "FrameGrab", targets: ["FrameGrab"]),
         // Linked by the APP target directly (project.yml): every shortcut's default, the user's overrides, and the one
@@ -679,6 +682,43 @@ let package = Package(
             dependencies: ["ChapterRead", "Markers", "CFFmpeg"],
             path: "Tests/ChapterReaderTests",
             resources: [.copy("Fixtures")],
+            swiftSettings: [
+                .swiftLanguageMode(.v5),
+                .unsafeFlags(["-Xcc", "-I", "-Xcc", ffmpegInclude])
+            ],
+            linkerSettings: [
+                .unsafeFlags(["-L", ffmpegLib, "-lavformat", "-lavcodec", "-lavutil",
+                              "-Xlinker", "-rpath", "-Xlinker", ffmpegLib])
+            ]
+        ),
+        // Audio stats (docs/AUDIO_STATS_PLAN.md): per-channel peak, RMS and silence, their words and the cache. A leaf, Foundation
+        // only, -O like AudioResample: the accumulator runs over every sample of a file.
+        .target(
+            name: "AudioStats",
+            path: "Sources/AudioStats",
+            swiftSettings: [
+                .swiftLanguageMode(.v5),
+                .unsafeFlags(["-O"])
+            ]
+        ),
+        // The two readers, each opening its own context on the file, never the playback engine's (AUDIO_STATS_PLAN §4): the
+        // vendored libav for MXF and libav-routed .mov, AVFoundation for the rest. Same shape as ChapterRead: headers here,
+        // the app supplies the dylibs. -O: the per-sample loops are here too.
+        .target(
+            name: "AudioStatsRead",
+            dependencies: ["CFFmpeg", "AudioStats"],
+            path: "Sources/AudioStatsRead",
+            swiftSettings: [
+                .swiftLanguageMode(.v5),
+                .unsafeFlags(["-O", "-Xcc", "-I", "-Xcc", ffmpegInclude])
+            ]
+        ),
+        // Every number checked against the ffmpeg on PATH (astats, scripts/audio-stats/reference.py) on the fixtures in
+        // ~/Code/Manifold/fixtures/audio-stats and fixtures/audio (§9.3). Links the vendored shared libav as ChapterReaderTests does.
+        .testTarget(
+            name: "AudioStatsTests",
+            dependencies: ["AudioStats", "AudioStatsRead", "CFFmpeg"],
+            path: "Tests/AudioStatsTests",
             swiftSettings: [
                 .swiftLanguageMode(.v5),
                 .unsafeFlags(["-Xcc", "-I", "-Xcc", ffmpegInclude])

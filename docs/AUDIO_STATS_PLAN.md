@@ -82,8 +82,12 @@ exposes that choice as a read-only flag, and no second routing rule is written:
   aac, aac_latm` (`scripts/build_ffmpeg.sh:262`). A track in any other codec (e.g. AES3 / SMPTE 302M, Dolby E,
   `pcm_s32be`) gets "Can't measure: no decoder for <codec name>" on that track only. The other tracks are measured.
   No decoder is added (no new dependency).
-- **Channel labels** come from the track's roles where the file declares them (`AudioTrackInfo.roles`,
-  `VideoMetadata.swift:255`), otherwise "Ch 1…n", the same rule the track rows already use.
+- **Channels are named by what each decoder decoded, never by position** (`ChannelNaming`, S1). Apple decodes AAC 5.1
+  center-first (C L R Ls Rs LFE) where FFmpeg reorders it to L R C LFE Ls Rs, so position would put the center's
+  numbers under "L". The libav reader records the decoded frame's channel ids, named only when every channel is (an MXF
+  declares none). The AVFoundation reader asks for the track's own declared layout (`AVChannelLayoutKey`), so the names
+  are the ones the track row already shows, and records the output buffer's labels. The app maps both through
+  `AudioChannelLayoutBridge`. Unnamed channels read "Ch n".
 
 ## 5. Code layout
 
@@ -218,7 +222,7 @@ number is also known in closed form.
 |---|---|---|---|---|
 | PCM (any route), same samples both sides | ±0.01 dB | ±0.01 dB | must match | must match |
 | AAC via vendored libav (same FFmpeg 8.1.1 decoder as the reference, `ThirdParty/ffmpeg/README.md:24`) | ±0.01 dB | ±0.01 dB | must match | — |
-| AAC and MP3 via AVFoundation (Apple's decoder vs FFmpeg's) | set from measurement, proposed ±0.5 dB | proposed ±0.1 dB | must match | — |
+| AAC, MP3 and AC-3 via AVFoundation (Apple's decoder vs FFmpeg's) | **±0.01 dB** (measured worst 0.0036; was proposed ±0.5) | **±0.025 dB** (measured worst 0.0116; was proposed ±0.1) | must match | — |
 
 - The lossy tolerances are **measured first** (S0, §11) over every lossy fixture. Each is set at about twice the
   largest difference seen, and the measured differences are written here. A tolerance is never widened to pass a
@@ -319,3 +323,31 @@ Findings:
 - S10's AC-3 and `pcm_s32be` tracks have reference numbers because Homebrew's FFmpeg decodes them. The vendored libav
   does not, so the test expects "Can't measure" on those two and the numbers on track 1.
 - The Apple-decoder (AVFoundation) tolerance for AAC is measured in S1 from the reader itself, not estimated here.
+
+### S1 (2026-12-04): readers and tests
+
+Targets `AudioStats` (accumulator, model, words, cache), `AudioStatsRead` (both readers, `ChannelLabels`) and
+`AudioStatsTests` (23 tests). `swift test`: all 42 bundles pass. Every channel of every fixture in `fixtures/audio-stats`
+and `fixtures/audio` was compared with astats, matched by channel name (§4):
+
+| Route, class | Worst \|Δ\| peak | Worst \|Δ\| RMS |
+|---|---|---|
+| libav, PCM | 0.0000 dB | 0.0000 dB |
+| libav, AAC | 0.0000 dB | 0.0000 dB |
+| AVFoundation, PCM | 0.0000 dB | 0.0000 dB |
+| AVFoundation, AAC | 0.0034 dB | 0.0116 dB |
+| AVFoundation, MP3 | 0.0036 dB | 0.0001 dB |
+| AVFoundation, AC-3 | 0.0008 dB | 0.0039 dB |
+
+Findings:
+
+- **Channel order differs by decoder, and positional labels would have been wrong.** The first AVFoundation run failed on
+  S7 by up to 12 dB per channel, with every number present but in another order: Apple decodes AAC 5.1 as
+  C L R Ls Rs LFE. Hence `ChannelNaming` and matching by name; `testAVFoundationNamesAACFiveOneInDecodeOrder` pins it.
+- **Apple names WAVE's back pair two ways.** Its reader labels a WAVE 5.1's back pair Rear Surround (33/34) unless asked
+  for the track's declared layout (Left/Right Surround, 5/6). In a WAVE 7.1 it uses both: 33/34 for back, 5/6 for side.
+  The reader asks for the declared layout, so the stats and the track row use one set of names.
+- **An MXF names no channels.** libav reports every channel as AV_CHAN_NONE. The reference's names there are the FFmpeg
+  CLI's guess, so the reader records none, and channels are matched by position, which the test allows only for PCM.
+- **The vendored libav and the reference's FFmpeg agree to the last digit, AAC included,** as expected from the same
+  8.1.1 source. S10's AC-3 and `pcm_s32be` tracks are "Can't measure" on libav (no decoder), and measured by Apple's.

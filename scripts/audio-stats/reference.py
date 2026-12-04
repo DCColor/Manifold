@@ -6,10 +6,15 @@
 
 Output:
     {"ffmpeg": "<path>", "version": "<first line of -version>",
-     "tracks": [{"codec": "pcm_s24le", "channels": [{"peak_db": -18.06, "rms_db": -21.07}, ...]}, ...]}
+     "tracks": [{"codec": "pcm_s24le", "layout": "5.1",
+                 "channels": [{"name": "FL", "peak_db": -18.06, "rms_db": -21.07}, ...]}, ...]}
 
 `peak_db` and `rms_db` are null for −∞ (an all-zero channel); JSON has no infinity. A track ffmpeg cannot measure has
 "error" instead of "channels". The file is only read, and its name is not printed: the caller has it.
+
+`name` is FFmpeg's name for astats channel n: the n-th entry of the stream's layout in `ffmpeg -layouts` (5.1 is
+FL+FR+FC+LFE+BL+BR). Absent when the layout is not a named one ("4 channels"). A decoder can deliver the same channels in
+another order (Apple's AAC 5.1 is C L R Ls Rs LFE), so a caller matches channels by name where it has one.
 
 ⚠️ CHANNELS ARE MATCHED BY THE NUMBER astats PRINTS ("Channel: n"), NEVER BY POSITION. Positional parsing is what
 reversed Flip's channel labels (Flip electron/ffmpeg.js, parseChannelLevels).
@@ -36,17 +41,31 @@ def ffmpeg_path():
     return p
 
 
-def audio_codecs(ff, path):
-    """The codec of each audio stream, in audio-stream order (what -map 0:a:n counts)."""
+def audio_streams(ff, path):
+    """(codec, layout name) of each audio stream, in audio-stream order (what -map 0:a:n counts)."""
     err = subprocess.run([ff, "-hide_banner", "-i", path], capture_output=True, text=True).stderr
-    codecs = []
+    streams = []
     for line in err.splitlines():
         if line.lstrip().startswith("Output") or "Stream mapping" in line:
             break
-        m = re.match(r"\s*Stream #0:\d+[^:]*: Audio: (\w+)", line)
+        m = re.match(r"\s*Stream #0:\d+[^:]*: Audio: (\w+).*?, \d+ Hz, ([^,]+),", line)
         if m:
-            codecs.append(m.group(1))
-    return codecs
+            streams.append((m.group(1), m.group(2).strip()))
+    return streams
+
+
+def layouts(ff):
+    """Standard layout name → its channel names, from `ffmpeg -layouts`."""
+    out = subprocess.run([ff, "-hide_banner", "-layouts"], capture_output=True, text=True).stdout
+    table, standard = {}, False
+    for line in out.splitlines():
+        if line.startswith("Standard channel layouts"):
+            standard = True
+            continue
+        parts = line.split()
+        if standard and len(parts) == 2 and parts[0] != "NAME":
+            table[parts[0]] = parts[1].split("+")
+    return table
 
 
 def db(v):
@@ -86,10 +105,18 @@ def main():
     path = sys.argv[1]
     ff = ffmpeg_path()
     version = subprocess.run([ff, "-version"], capture_output=True, text=True).stdout.splitlines()[0]
+    table = layouts(ff)
     tracks = []
-    for n, codec in enumerate(audio_codecs(ff, path)):
+    for n, (codec, layout) in enumerate(audio_streams(ff, path)):
         channels, error = measure(ff, path, n)
-        tracks.append({"codec": codec, "channels": channels} if channels else {"codec": codec, "error": error})
+        if not channels:
+            tracks.append({"codec": codec, "layout": layout, "error": error})
+            continue
+        names = table.get(layout)
+        if names and len(names) == len(channels):
+            for c, name in zip(channels, names):
+                c["name"] = name
+        tracks.append({"codec": codec, "layout": layout, "channels": channels})
     json.dump({"ffmpeg": ff, "version": version, "tracks": tracks}, sys.stdout, indent=1)
     print()
 
