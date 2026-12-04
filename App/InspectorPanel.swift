@@ -781,7 +781,17 @@ enum AudioStatsNames {
         let labels: [AudioChannelLabel]?
         switch naming {
         case .coreAudio(let raw):
-            labels = raw.map { AudioChannelLabel($0) }
+            // Apple's reader labels a WAVE 5.1's back pair Rear Surround (33/34) where the track declares Left/Right
+            // Surround (5/6). Alone, a rear pair IS the surround pair, and reads Ls/Rs as `roleNames` reads a lone 5/6.
+            // Names only: the samples are untouched (the reader no longer asks for the track's layout, S3).
+            var l = raw.map { AudioChannelLabel($0) }
+            let lone = !l.contains(where: { [kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround,
+                                             kAudioChannelLabel_LeftSurroundDirect, kAudioChannelLabel_RightSurroundDirect].contains($0) })
+            if lone {
+                l = l.map { $0 == kAudioChannelLabel_RearSurroundLeft ? kAudioChannelLabel_LeftSurround
+                          : $0 == kAudioChannelLabel_RearSurroundRight ? kAudioChannelLabel_RightSurround : $0 }
+            }
+            labels = l
         case .ffmpeg(let ids):
             let mapped = ids.map { id in AudioChannelLayoutBridge.positions.first { $0.ffmpegBit == Int(id) }?.label }
             labels = mapped.contains(where: { $0 == nil }) ? nil : mapped.map { $0! }

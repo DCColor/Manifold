@@ -85,8 +85,9 @@ exposes that choice as a read-only flag, and no second routing rule is written:
 - **Channels are named by what each decoder decoded, never by position** (`ChannelNaming`, S1). Apple decodes AAC 5.1
   center-first (C L R Ls Rs LFE) where FFmpeg reorders it to L R C LFE Ls Rs, so position would put the center's
   numbers under "L". The libav reader records the decoded frame's channel ids, named only when every channel is (an MXF
-  declares none). The AVFoundation reader asks for the track's own declared layout (`AVChannelLayoutKey`), so the names
-  are the ones the track row already shows, and records the output buffer's labels. The app maps both through
+  declares none). The AVFoundation reader reads PCM as stored and names it by the track's declared layout (file
+  order), and decodes compressed tracks to float, named by the decoded buffer's layout (S3: Apple's float conversion
+  maps PCM channels by label and copies one channel over another when a label repeats). The app maps both through
   `AudioChannelLayoutBridge`. Unnamed channels read "Ch n".
 
 ## 5. Code layout
@@ -375,21 +376,83 @@ update alert.
 | Inspector scroll (ebd77ff) | S2's 16 tracks with the scopes open: the panel stops at the picture's edge and scrolls (one window screenshot, deleted) |
 | S2, 16 mono tracks | every track matches §13 S0 at 0.1 dB: −89.0 Present, −91.0 Silent, −119.4 and −∞ Silent with peak dimmed and no RMS, square 0.0 / 0.0; 0.01 s |
 | Progress | shown in the header (20 %, 49 %, 74 % read on a cold 16 GB MXF) |
-| Cancel | at 33 % on cold `decl_51F_single.mxf`: back to Scan Audio, no lines shown, "scan canceled after 2.19 s", nothing cached (3 entries before, 3 after) |
+| Cancel | at 33 % on a cold DNxHR MXF with one 5.1 track declared in film order: back to Scan Audio, no lines shown, "scan canceled after 2.19 s", nothing cached (3 entries before, 3 after) |
 | Cache on reopen | S2 opened again in a new window: results at once, dated 1:13 PM, no new scan or log line |
 | Channel names, AAC 5.1 (S7, AVFoundation) | C L R Ls Rs LFE, C first, its numbers C's (−12.3 / −21.0 = FFmpeg FC) |
-| Channel names, MXF 5.1 | `decl_51_single.mxf` L R C LFE Ls Rs ("5.1 SMPTE"); `decl_51F_single.mxf` L C R Ls Rs LFE ("5.1 Film"), the same samples relabeled by its declaration |
+| Channel names, MXF 5.1 | a DNxHR MXF with one 5.1 track declared SMPTE: L R C LFE Ls Rs; its twin declared film order: L C R Ls Rs LFE, the same samples relabeled by its declaration |
 | Log | counts, route, seconds, outcome; no line in the app's log named a path |
 
 Speeds: the libav route reads the whole file (16 GB MXF cold in 6.2 s, warm in 0.11 s); AVFoundation reads only the
 audio samples (7.5 GB ProRes `.mov` with 8 mono tracks cold in 0.86 s). On these volumes a scan is seconds, so Cancel
 had to be tested on a cold file.
 
-**Real files against astats (§9.4), read-only in place, `/Volumes/DCCOLOR/TEST FLIP`:** `decl_51_single.mxf`
-(DNxHR HQX, one 5.1(side) pcm_s24le track) and `decl_51F_single.mxf` (custom layout FL+FC+FR+SL+SR+LFE) match the app
-channel for channel at 0.1 dB, by name; `8 MONO ProRes.mov`: astats −∞ on all 8 tracks. No multichannel MXF with
+**Real files against astats (§9.4), read-only in place, `/Volumes/DCCOLOR/TEST FLIP`:** a DNxHR HQX MXF
+with one 5.1(side) pcm_s24le track and its twin declared FL+FC+FR+SL+SR+LFE (a custom layout) match the app channel
+for channel at 0.1 dB, by name; a ProRes `.mov` with 8 mono tracks: astats −∞ on all 8 tracks. No multichannel MXF with
 several tracks was looked for on the volume yet: UNKNOWN. `reference.py` now also names a custom layout's channels.
 
 Not checked in the app: two windows sharing one running scan, and a window closing mid-scan (§6). Both need a scan long
 enough to act during, which these volumes don't give except on a cold file. The playback-while-scanning check (§9.5
 second half) is S3.
+
+### S3 (2026-12-04): real files, and a channel-copy bug found and fixed
+
+**Real files against astats (§9.4), read-only in place, `/Volumes/DCCOLOR/TEST FLIP`,** through a scratch CLI around the
+two readers (`statscli`, not in the repo) and the same name matching as the tests:
+
+| File | Route | Tracks | Result |
+|---|---|---|---|
+| a 16-track AS-11 MXF exported from Premiere Pro (mono, stereo and 5.1 audio) | libav | 16 | exact (0.0000 dB) |
+| an MXF with one channel per track, declaring mono, stereo, 5.1, 7.1 and the film-order 5.1 and 7.1 | libav | 31 | exact |
+| five `.mov` and `.mp4` files: mono, stereo and 5.1 tracks in two track orders, an H.264 `.mp4`, a 1-2-1 stereo layout, mono only | AVFoundation | 1–3 | exact |
+| a `.mov` with one 5.1 track | AVFoundation | 1 | exact; Apple names the lone surround pair 5/6 (Ls/Rs), FFmpeg SL/SR: the same pair (matcher fixed) |
+| a 3-track `.mov` whose third track names a channel twice, and the same file with its tracks reordered | AVFoundation | 3 | **wrong before the fix** (see below); exact after it |
+| a 39 GB, 12-track AS-11 MXF, 42 min 44 s | libav | 12 | exact; the reader took 46.5 s |
+
+**The bug.** The 3-track `.mov`'s track 3 declares Right Surround twice (FFmpeg: BR+FR+BC+LFE+UNK+BR). Its channel 6
+read −6.76 dBFS, a copy of channel 1, where astats reads −∞: the real channel was lost. Cause: Apple's conversion of PCM
+to float maps channels BY LABEL whenever the source declares a layout, so a repeated label takes the first such channel's
+samples. Asking for the track's layout (`AVChannelLayoutKey`, added in S1 for naming) made the mapping certain; removing
+it was not enough (fixture S11, FR+FC+FR, still copied channel 1 into 3). **Fix:** the AVFoundation reader reads PCM
+tracks with no output settings (the samples as stored, in file order), decodes them itself (`RawPCM`: any width,
+endianness, alignment, signed or unsigned integer, 32- or 64-bit float, interleaved or not), and names them by the
+track's declared layout. Compressed tracks keep the float conversion. Regression: fixture S11 and
+`testAVFoundationKeepsARepeatedLabelsChannelsApart`, which failed before the fix and passes after. The S2 in-app check
+did not open a file with a repeated label, so it could not have seen this.
+
+Naming after the fix: a WAVE 5.1 read as stored is named by its declared 5/6 (Ls/Rs); the app also reads a lone rear
+pair (33/34) as Ls/Rs (`AudioStatsNames`). The tests and the CLI match a lone surround pair to whichever pair FFmpeg
+names, back or side, and fall back to position (PCM only) when a layout repeats a name.
+
+`swift test --filter AudioStatsTests`: 23 tests pass (fixture S11 added). Worst differences unchanged from S1.
+
+**In-app check (§9.5 second half), 17:16–17:20, Profile build 0.9.6 (29) from this tree with the fix, PID 94442, launched by
+binary after a passing guard with `MANIFOLD_PLAYBACK_STATS=1`, driven by accessibility only, quit by PID; guard passed
+after.** No keychain prompt, no update alert.
+
+| Check | Result |
+|---|---|
+| Playback, no scan (the 39 GB, 12-track AS-11 MXF, ProRes, 0:00–1:00) | 1427 frames presented in 59 one-second lines, 24–26 a second; dropped 0, late 0 |
+| Playback with a scan running (the same file, 1:00–1:52; Scan Audio pressed 5 s in) | 1262 frames in 52 lines; dropped 0, late 0. Every second 24–25 frames except the first line after resuming (12), which spans the pause and ends 5 s before the scan began. The scan took 35.01 s while the file played (46.5 s idle in the CLI, cold) |
+| Its results | 12 tracks, one channel each, all Present; peaks −2.6 to −8.1, RMS −26.1 to −38.7 dBFS; all 24 readings equal astats (FFmpeg 8.1.1, run on the file the same afternoon) rounded to the 0.1 dB the Inspector shows |
+| The 3-track `.mov` with a repeated label (AVFoundation) | track 3 reads Rs R Cs LFE Rss Rs; its channel 6 (the second Rs) reads **Silent −∞**, as astats does (before the fix: −6.8, a copy of channel 1). All 10 channels match astats at 0.1 dB, run on the file just after; astats names track 3 BR FR BC LFE UNK BR. 3.89 s |
+| Log | two `AudioStats:` lines, counts, route and seconds only; no path in the build's output |
+
+**Two windows on one file (§6), 17:22–17:26, the same build, PID 95041, guarded, accessibility only (window close by
+each window's own close button), quit by PID; guard passed after, no crash report, no path in the build's output.**
+
+| Check | Result |
+|---|---|
+| 1. Close the window that started the scan | the 39 GB MXF in two windows, both showing their cached result. Window A pressed Scan Again (cache entry removed, scan running); B pressed Scan Again at 9 % and joined it (both at 15 %, one scan); A closed at 22 %. B kept the scan and got all 12 results (equal to the run above); one log line, 32.57 s; the cache entry was written once, at completion, complete (12 tracks, 12 channels) |
+| 2. Close the other window | a cold 26.4 GB, 12-track MXF in two windows, no cached result. A pressed Scan Audio; B pressed it at 8 % and joined (both 17 %); B closed at 25 %. Nothing in the cache mid-scan; A got all 12 results; one log line, 28.99 s; one cache entry, at completion |
+| 3. Close the only window watching | the same file, warm: Scan Again, window closed at once. "scan canceled after 0.13 s"; nothing written (the old entry stays removed, as Scan Again intends); the app kept running |
+
+The first attempt at check 2 was invalid and is not counted: the 39 GB file was in memory by then, so each window's scan
+finished in 1.94 s before the other could join. A 32.8 GB MXF tried next is JPEG 2000, which Manifold does not open.
+
+**Gap against §6 ("both show its progress").** A window already showing a file does not learn of a scan another window
+starts on it: in check 1, B showed its old cached result (dated 5:18 PM, an entry already removed) and Scan Again until it
+was pressed; in check 2, B showed Scan Audio. It joins only when it presses Scan itself, or when it opens the file while
+the scan runs (`AudioStatsModel.fileChanged` → `AudioStatsScans.join`). Pressing Scan joins rather than starting a second
+scan, and nothing wrong is cached, so no result is wrong; the other window just shows a stale state until pressed. Fix:
+`AudioStatsScans.start` tells every model showing that fingerprint, so each joins at once (S4, before the cut line).

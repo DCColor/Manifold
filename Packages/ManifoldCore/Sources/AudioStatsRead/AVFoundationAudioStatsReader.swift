@@ -34,14 +34,16 @@ public enum AVFoundationAudioStatsReader {
         guard !audioTracks.isEmpty else { throw AudioStatsScanError.noAudio }
 
         var codecs: [String] = []
-        var layouts: [Data?] = []
+        var pcm: [Bool] = []
+        var declared: [[UInt32]?] = []
         for t in audioTracks {
             let fds = (try? await t.load(.formatDescriptions)) ?? []
             codecs.append(fds.first.map { fourCC(CMFormatDescriptionGetMediaSubType($0)) } ?? "?")
-            layouts.append(fds.first.flatMap(declaredLayout))
+            pcm.append(fds.count == 1 && CMFormatDescriptionGetMediaSubType(fds[0]) == kAudioFormatLinearPCM)
+            declared.append(fds.first.flatMap(ChannelLabels.of(_:)))
         }
-        return try read(asset: asset, tracks: audioTracks, codecs: codecs, layouts: layouts, duration: duration.seconds,
-                        progress: progress, isCancelled: isCancelled)
+        return try read(asset: asset, tracks: audioTracks, codecs: codecs, pcm: pcm, declared: declared,
+                        duration: duration.seconds, progress: progress, isCancelled: isCancelled)
     }
 
     private static let settings: [String: Any] = [
@@ -52,19 +54,17 @@ public enum AVFoundationAudioStatsReader {
         AVLinearPCMIsNonInterleaved: true,
     ]
 
-    /// The track's declared channel layout, as bytes for `AVChannelLayoutKey`, or nil when it declares none.
-    ///
-    /// ⚠️ ASKED FOR SO THE OUTPUT IS IN THE TRACK'S OWN DECLARED ORDER AND NAMES (S1, 2026-12-04). Left to itself the reader
-    /// labels a WAVE 5.1's back pair Rear Surround (33/34) while the track declares Left/Right Surround (5/6), the names
-    /// the Inspector's track row is built from. With the track's layout requested, the channels the stats name are the
-    /// channels the row names, by construction.
-    private static func declaredLayout(_ fd: CMFormatDescription) -> Data? {
-        var size = 0
-        guard let raw = CMAudioFormatDescriptionGetChannelLayout(fd, sizeOut: &size), size > 0 else { return nil }
-        return Data(bytes: raw, count: size)
-    }
+    // ⚠️ PCM IS READ AS STORED, NEVER CONVERTED (S3, 2026-12-04). Apple's conversion to float maps channels BY LABEL
+    // whenever the source declares a layout, and a file that declares a label twice (a real 3-track `.mov`: track
+    // 3 is BR+FR+BC+LFE+UNK+BR; fixture S11, FR+FC+FR) gets its first such channel COPIED into the second: channel 6
+    // read −6.76 dBFS where astats reads −∞, with or without `AVChannelLayoutKey`. So a PCM track's output has no
+    // settings (the samples as stored, in file order) and `RawPCM` decodes them; its channels are named by the track's
+    // declared layout, which is file order by definition. Compressed tracks (AAC, MP3, AC-3) are decoded to float in the
+    // decoder's own order (AAC 5.1 is center-first) and named by the decoded buffer's layout; their layouts never repeat
+    // a label.
 
-    private static func read(asset: AVURLAsset, tracks: [AVAssetTrack], codecs: [String], layouts: [Data?], duration: Double,
+    private static func read(asset: AVURLAsset, tracks: [AVAssetTrack], codecs: [String], pcm: [Bool], declared: [[UInt32]?],
+                             duration: Double,
                              progress: (Double) -> Void, isCancelled: () -> Bool) throws -> AudioStatsResult {
         let reader: AVAssetReader
         do { reader = try AVAssetReader(asset: asset) } catch { throw AudioStatsScanError.open(code: (error as NSError).code) }
@@ -72,11 +72,7 @@ public enum AVFoundationAudioStatsReader {
         // nil output: the reader refused the track (no decoder for it on this Mac).
         var outputs: [AVAssetReaderTrackOutput?] = []
         for (i, t) in tracks.enumerated() {
-            var trackSettings = settings
-            if let layout = layouts[i] { trackSettings[AVChannelLayoutKey] = layout }
-            var o = AVAssetReaderTrackOutput(track: t, outputSettings: trackSettings)
-            // A layout the converter will not take: fall back to the reader's own, which ChannelLabels still names.
-            if !reader.canAdd(o), layouts[i] != nil { o = AVAssetReaderTrackOutput(track: t, outputSettings: settings) }
+            let o = AVAssetReaderTrackOutput(track: t, outputSettings: pcm[i] ? nil : settings)
             o.alwaysCopiesSampleData = false
             if reader.canAdd(o) { reader.add(o); outputs.append(o) } else { outputs.append(nil) }
         }
@@ -104,7 +100,7 @@ public enum AVFoundationAudioStatsReader {
                     continue
                 }
                 if unmeasurable[i] == nil {
-                    if accs[i] == nil { namings[i] = ChannelLabels.of(sb) }
+                    if accs[i] == nil { namings[i] = pcm[i] ? declared[i] : ChannelLabels.of(sb) }
                     accumulate(sb, into: &accs[i], unmeasurable: &unmeasurable[i])
                 }
                 if duration > 0 {
@@ -150,13 +146,23 @@ public enum AVFoundationAudioStatsReader {
             unmeasurable = .unsupportedSampleFormat; return
         }
         let buffers = UnsafeMutableAudioBufferListPointer(abl)
-        let channels = buffers.count
+        guard let fmt = CMSampleBufferGetFormatDescription(sb),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fmt)?.pointee,
+              let raw = RawPCM(asbd) else { unmeasurable = .unsupportedSampleFormat; return }
+        let channels = Int(asbd.mChannelsPerFrame)
         if acc == nil { acc = TrackAccumulator(channelCount: channels) }
         guard acc!.channelCount == channels else { unmeasurable = .channelCountChanged; return }
-        for (ch, b) in buffers.enumerated() {
+        // Interleaved: one buffer holding every channel. Non-interleaved: one buffer per channel.
+        let perBuffer = raw.interleaved ? channels : 1
+        guard buffers.count * perBuffer == channels else { unmeasurable = .unsupportedSampleFormat; return }
+        var values = [Double](repeating: 0, count: frames)
+        for (bi, b) in buffers.enumerated() {
             guard let data = b.mData else { continue }
-            let n = min(frames, Int(b.mDataByteSize) / MemoryLayout<Float>.size)
-            acc!.add(channel: ch, UnsafePointer(data.assumingMemoryBound(to: Float.self)), frames: n, stride: 1)
+            let n = min(frames, Int(b.mDataByteSize) / (raw.bytes * perBuffer))
+            for c in 0..<perBuffer {
+                raw.decode(UnsafeRawPointer(data), frames: n, channel: c, channels: perBuffer, into: &values)
+                values.withUnsafeBufferPointer { acc!.add(channel: bi * perBuffer + c, $0.baseAddress!, frames: n, stride: 1) }
+            }
         }
     }
 

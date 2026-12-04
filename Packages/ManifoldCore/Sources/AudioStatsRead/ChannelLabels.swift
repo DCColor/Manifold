@@ -14,7 +14,11 @@ import AudioToolbox
 enum ChannelLabels {
 
     static func of(_ sb: CMSampleBuffer) -> [UInt32]? {
-        guard let fmt = CMSampleBufferGetFormatDescription(sb) else { return nil }
+        CMSampleBufferGetFormatDescription(sb).flatMap(of(_:))
+    }
+
+    /// A format description's layout: a track's declared one, or a decoded buffer's.
+    static func of(_ fmt: CMFormatDescription) -> [UInt32]? {
         var size = 0
         guard let raw = CMAudioFormatDescriptionGetChannelLayout(fmt, sizeOut: &size) else { return nil }
         return labels(UnsafeRawPointer(raw), size: size, expand: true)

@@ -41,10 +41,11 @@ final class AudioStatsReferenceTests: XCTestCase {
     /// Files the libav route reads: MXF, and the .mov and .mp4 the mov demuxer takes. The PCM-only ones are exact; S5
     /// and S7 have AAC, which is exact here too (same decoder as the reference).
     static let libavFiles = ["s1-mxf-mono.mxf", "s2-mxf-16mono.mxf", "s3-mxf-8ch.mxf", "s4-mxf-4stereo.mxf", "s9-short.mxf",
-                             "s5-dnx-mov.mov", "s6-prores-dither16.mov", "s7-h264-aac51.mp4", "s10-dnx-undecodable.mov"]
+                             "s5-dnx-mov.mov", "s6-prores-dither16.mov", "s7-h264-aac51.mp4", "s10-dnx-undecodable.mov",
+                             "s11-dup-label.mov"]
     /// Files the AVFoundation route reads, from both fixture folders.
     static let avfStatsFiles = ["s5-dnx-mov.mov", "s6-prores-dither16.mov", "s7-h264-aac51.mp4", "s8-float-over.wav",
-                                "s9-short.wav", "s10-dnx-undecodable.mov"]
+                                "s9-short.wav", "s10-dnx-undecodable.mov", "s11-dup-label.mov"]
     static let lossy: Set<String> = ["aac", "mp3", "ac3"]
 
     // MARK: the reference
@@ -154,10 +155,17 @@ final class AudioStatsReferenceTests: XCTestCase {
             XCTAssertNil(g.naming, "\(where_): the reader named channels the reference cannot", line: line)
             return positional
         }
+        // A layout that names a channel twice (a real `.mov`: BR+FR+BC+LFE+UNK+BR) cannot be matched by
+        // name. PCM is in file order on both sides, so position; anything else could be reordered, so it fails.
+        let named = refIDs.compactMap { $0 }
+        if Set(named).count != named.count {
+            XCTAssertTrue(Self.isPCM(g.codec), "\(where_): a \(g.codec) track names a channel twice: cannot be matched", line: line)
+            return positional
+        }
         guard let naming = g.naming else {
             // Unnamed by the reader (an MXF declares no layout; the reference's names are FFmpeg's guess): position is
             // safe only for PCM, which no decoder reorders. A lossy track must be named, or it cannot be attributed.
-            XCTAssertTrue(g.codec.hasPrefix("pcm_") || ["lpcm", "in24", "in32", "sowt", "twos", "fl32", "fl64"].contains(g.codec),
+            XCTAssertTrue(Self.isPCM(g.codec),
                           "\(where_): an unnamed \(g.codec) track: its channels cannot be matched", line: line)
             return positional
         }
@@ -167,16 +175,21 @@ final class AudioStatsReferenceTests: XCTestCase {
         switch naming {
         case .ffmpeg(let ids): got = ids
         case .coreAudio(let labels):
-            // Apple names WAVE's back pair two ways. Alone, it is Left/Right Surround (5/6, the positions table). Beside
-            // a Rear Surround pair (33/34), as in a WAVE 7.1, 33/34 is the back pair and 5/6 the SIDE pair (FFmpeg SL/SR)
-            // — the same context rule as AudioChannelLayoutBridge.roleNames.
+            // Apple's surround names against FFmpeg's. A pair that is the layout's ONLY surround pair (5/6 alone, or
+            // 33/34 alone) is whichever surround pair the reference names, back (BL/BR) or side (SL/SR): a real
+            // 5.1 `.mov` is FFmpeg 5.1(side) and Apple 5/6. With two pairs (a WAVE 7.1: 33/34 and 5/6), 33/34 is back
+            // and 5/6 side, the context rule of AudioChannelLayoutBridge.roleNames.
             let hasRear = labels.contains(kAudioChannelLabel_RearSurroundLeft) || labels.contains(kAudioChannelLabel_RearSurroundRight)
+            let hasLs = labels.contains(kAudioChannelLabel_LeftSurround) || labels.contains(kAudioChannelLabel_RightSurround)
+            let refHasSide = refIDs.contains(AV_CHAN_SIDE_LEFT.rawValue) && !refIDs.contains(AV_CHAN_BACK_LEFT.rawValue)
+            let loneL = refHasSide ? AV_CHAN_SIDE_LEFT.rawValue : AV_CHAN_BACK_LEFT.rawValue
+            let loneR = refHasSide ? AV_CHAN_SIDE_RIGHT.rawValue : AV_CHAN_BACK_RIGHT.rawValue
             got = labels.map { l in
                 switch l {
-                case kAudioChannelLabel_RearSurroundLeft: return AV_CHAN_BACK_LEFT.rawValue
-                case kAudioChannelLabel_RearSurroundRight: return AV_CHAN_BACK_RIGHT.rawValue
-                case kAudioChannelLabel_LeftSurround where hasRear: return AV_CHAN_SIDE_LEFT.rawValue
-                case kAudioChannelLabel_RightSurround where hasRear: return AV_CHAN_SIDE_RIGHT.rawValue
+                case kAudioChannelLabel_RearSurroundLeft: return hasLs ? AV_CHAN_BACK_LEFT.rawValue : loneL
+                case kAudioChannelLabel_RearSurroundRight: return hasLs ? AV_CHAN_BACK_RIGHT.rawValue : loneR
+                case kAudioChannelLabel_LeftSurround: return hasRear ? AV_CHAN_SIDE_LEFT.rawValue : loneL
+                case kAudioChannelLabel_RightSurround: return hasRear ? AV_CHAN_SIDE_RIGHT.rawValue : loneR
                 default: return (1...18).contains(l) ? Int32(l) - 1 : nil
                 }
             }
@@ -191,6 +204,10 @@ final class AudioStatsReferenceTests: XCTestCase {
         }
         XCTAssertEqual(Set(order).count, order.count, "\(where_): two channels matched one", line: line)
         return order
+    }
+
+    static func isPCM(_ codec: String) -> Bool {
+        codec.hasPrefix("pcm_") || ["lpcm", "in24", "in32", "sowt", "twos", "fl32", "fl64"].contains(codec)
     }
 
     override func tearDown() {
@@ -266,6 +283,17 @@ final class AudioStatsReferenceTests: XCTestCase {
         guard case .coreAudio(let labels)? = got.tracks.first?.naming else { return XCTFail("no names: \(got)") }
         XCTAssertEqual(labels.first, kAudioChannelLabel_Center)
         XCTAssertEqual(got.tracks[0].channels[0].rmsDBFS, -21.01, accuracy: 0.03, "channel 1 is the −18 dBFS center tone")
+    }
+
+    /// S3's bug as a regression: a layout naming FR twice. Asked for the track's layout, Apple's reader copied channel 1
+    /// into channel 3; channel 3 is all zeros.
+    func testAVFoundationKeepsARepeatedLabelsChannelsApart() async throws {
+        let got = try await AVFoundationAudioStatsReader.scan(url: try fixture(Self.stats, "s11-dup-label.mov"))
+        let ch = try XCTUnwrap(got.tracks.first?.channels)
+        XCTAssertEqual(ch.count, 3)
+        XCTAssertEqual(ch[0].peakDBFS, -6, accuracy: 0.01)
+        XCTAssertEqual(ch[1].peakDBFS, -20, accuracy: 0.01)
+        XCTAssertEqual(ch[2].peakDBFS, -.infinity, "channel 3 is zeros, not a copy of channel 1")
     }
 
     func testAVFoundationCancels() async throws {

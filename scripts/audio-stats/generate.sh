@@ -135,5 +135,13 @@ run "${VID_DNX[@]}" -f lavfi -i "$(ev $D "$(sine -6)" "$(sine -12)")" -f lavfi -
     -f lavfi -i "$(ev $D "$(sine -18)")" \
     -map 0 -map 1 -map 2 -map 3 "${DNX[@]}" -c:a:0 pcm_s24le -c:a:1 ac3 -c:a:2 pcm_s32be "$OUT/s10-dnx-undecodable.mov"
 
+# ── S11: a layout that names a channel twice ──────────────────────────────────────────────────────────────────────
+note ""
+note "S11 s11-dup-label.mov — audio only, one 3-channel pcm_s24le track declared FR+FC+FR: −6, −20, zero"
+note "    A real .mov does this. Asked for that layout, Apple's reader mapped by label and copied"
+note "    channel 1 into channel 3 (S3, 2026-12-04); channel 3 must read −∞."
+run -f lavfi -i "$(ev $D "$(sine -6)" "$(sine -20)" 0)" -af "channelmap=map=0|1|2:channel_layout=FR+FC+FR" \
+    -c:a pcm_s24le "$OUT/s11-dup-label.mov"
+
 mv "$README.tmp" "$README"
 print "wrote $(ls "$OUT" | grep -vc README) fixtures to $OUT"
