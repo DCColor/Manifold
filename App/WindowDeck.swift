@@ -77,6 +77,7 @@ import StreamBookmarkModel
 import ColorimetryModel   // SourceChroma — the file's chroma to the renderer (Stage 3b S2)
 import ShortcutRegistry   // ShortcutID — the window's shortcut handlers (docs/SHORTCUTS_AUDIT.md §4.4)
 import AudioFileInfo   // AudioCardText — the audio-only card's words for the output (B5)
+import AudioStats      // AudioStatsModel, the window's audio stats (docs/AUDIO_STATS_PLAN.md §6)
 import FileScan   // SourceScan, FieldView — the window's field view (interlaced I4)
 import FrameShareFormat   // FrameFileName — Export Frame's and Share Frame's file name (Robbie, 2026-11-15)
 
@@ -304,7 +305,7 @@ final class WindowDeck: ObservableObject {
     private(set) lazy var markers = MarkerModel(deck: self)
 
     /// This window's audio stats (docs/AUDIO_STATS_PLAN.md): read from the cache when a file opens, measured on Scan Audio.
-    private(set) lazy var audioStats = AudioStatsModel()
+    private(set) lazy var audioStats = AudioStatsModel.forWindow()
 
     /// This window's Interpretation LUT (colour S6, §6.11): one slot per window, kept across source changes,
     /// gone at quit (decision 5). `InterpretationLUT.swift`.

@@ -22,6 +22,16 @@ public enum AudioStatsText {
     public static let peakHelp = "Peak: the largest sample in the channel, in dBFS. Above 0 means over full scale (float audio)."
     public static let rmsHelp = "RMS: the root mean square of every sample in the channel, in dBFS. A full-scale sine reads \u{2212}3.0."
 
+    /// Why a scan did not finish, for the footer.
+    public static func scanFailure(_ error: Error) -> String {
+        switch error as? AudioStatsScanError {
+        case .open?: return "Couldn\u{2019}t finish the scan: the file couldn\u{2019}t be opened for reading."
+        case .read?: return "Couldn\u{2019}t finish the scan: reading the file stopped part-way."
+        case .noAudio?: return "Couldn\u{2019}t finish the scan: no audio was found to measure."
+        default: return "Couldn\u{2019}t finish the scan."
+        }
+    }
+
     public static func unmeasurable(_ reason: TrackStats.Unmeasurable, codecName: String) -> String {
         switch reason {
         case .noDecoder: return "Can\u{2019}t measure: no decoder for \(codecName)"

@@ -455,4 +455,42 @@ starts on it: in check 1, B showed its old cached result (dated 5:18 PM, an entr
 was pressed; in check 2, B showed Scan Audio. It joins only when it presses Scan itself, or when it opens the file while
 the scan runs (`AudioStatsModel.fileChanged` → `AudioStatsScans.join`). Pressing Scan joins rather than starting a second
 scan, and nothing wrong is cached, so no result is wrong; the other window just shows a stale state until pressed. Fix:
-`AudioStatsScans.start` tells every model showing that fingerprint, so each joins at once (S4, before the cut line).
+`AudioStatsScans.start` tells every model showing that fingerprint, so each joins at once. Done in S4, below.
+
+### S4 (2026-12-04): every window showing a file follows its scan
+
+**The fix.** Every window showing a file now watches that file's scans, whatever its state, not only the window that
+pressed Scan. A scan starting in any window shows its progress in all of them and clears a result they were showing (the
+start forgets the cached entry); its result, a cancel or a failure reaches all of them. Pressing Scan in a second window
+while one runs does nothing more, and closing a window still only stops it watching: the scan stops when no window is
+left. `AudioStatsScans.join`/`leave` became `watch`/`unwatch`; `watch` is called as soon as the file's fingerprint is
+known, and `start` removes the cache entry and tells every watcher.
+
+**Where it lives now.** So that it can be unit-tested, the model and the shared scans moved from
+`App/Inspector/AudioStatsModel.swift` into the AudioStats package target (`AudioStatsSession.swift`), with the scan, the
+fingerprint and the cache injected. `AudioStatsScanner` (AudioStatsRead) builds the real scan from the engine's route;
+`App/Inspector/AudioStatsModel.swift` keeps only the engine wiring and `FileFingerprint`. The failure words moved to
+`AudioStatsText.scanFailure`. The Inspector's views are unchanged.
+
+**Tests.** `AudioStatsSessionTests`, 10 tests, two models on one fingerprint standing for two windows, a fake scan the test
+holds open, a temporary cache: an open window joins a scan the other starts; a stale result is cleared when its scan
+restarts and both show the new one; Scan in the second window joins (one run); a window opening the file mid-scan joins;
+Cancel in either returns both to Scan Audio and caches nothing; closing the starter, or the other window, leaves the scan
+to the one left; closing both cancels and caches nothing; a failure reaches both and caches nothing; a window on another
+file is untouched. `swift test --filter AudioStatsTests`: 33 tests pass, three runs in a row.
+
+**Against the code before S4.** The model and registry at 31f9877, their logic unchanged and given S4's injected init,
+built with `AudioStats` from 31f9877 in a scratch folder (`git archive`, the main tree untouched; deleted after): 4 of the
+10 tests fail, each because an open window that did not press Scan never hears from the scan.
+`testAnOpenWindowJoinsAScanAnotherWindowStarts` fails at "the other window shows the scan at once", then times out;
+so do `testAStaleResultIsClearedWhenItsScanRestarts`, `testClosingTheStarterLeavesTheScanToTheOther` (the old code
+canceled the scan when its only listener closed, and cached nothing) and `testAFailureReachesEveryWindowAndCachesNothing`.
+The other 6 pass on both: what they cover was already right.
+
+**In-app check, 17:38–17:40, Profile build 0.9.6 (29) from this tree, PID 99717, launched by binary after a passing
+guard, accessibility only, quit by PID; guard passed after, no crash report, no path in the build's output.** A 1.3 GB,
+12-track DNxHD MXF not read before that day, in two windows, both showing Scan Audio. Scan Audio pressed in one window
+only; both windows read every 0.14 s: the other window showed the scan from the first read (9 %, 16 %, 24 % … 95 %),
+never pressed, and both ended with the same 12 results (identical text); one log line (1.30 s) and one cache entry. Scan
+Again then pressed in the second window: the first read caught the first window at 0 % with its result cleared, and
+both ended identical (the file was warm by then: 0.06 s).
