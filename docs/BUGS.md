@@ -1891,6 +1891,60 @@ measured behavior, or buys nothing for users, close to a release. Each entry say
 
 ---
 
+## ☐ 0.9.7: a camera-raw MXF says "an unrecognized codec" — name Sony X-OCN (and ARRIRAW in MXF) in the failed-open message (Robbie, 2026-12-04)
+
+**What happens.** A Sony Venice X-OCN MXF opens to 0.9.6's failed-open banner, "This file uses an unrecognized codec, which
+Manifold doesn't play." FFmpeg reports the stream as `Video: none` (Sony MXF, about 1.5 Gb/s; Robbie's ffprobe). The message is
+true but unhelpful: the file is camera raw, and the banner should say so, for example "This file is Sony X-OCN (raw), which
+Manifold doesn't play."
+
+**Why (read from code).**
+- FFmpeg n8.1.1's MXF codec table, `ff_mxf_codec_uls` (`libavformat/mxf.c`), has no Sony (`0e.06`) entry, so the stream's
+  codec id is `AV_CODEC_ID_NONE` (`libavformat/mxfdec.c:2883-2887`). Read in the n8.1.1 tree at
+  `~/Code/_scratch/manifold-ffmpeg-srt/FFmpeg-n8.1.1/`, the pin's release; that tree was not checked against the pin's commit
+  (`239f2c733de4`), and Manifold's own build tree (`~/Code/Manifold/manifold-ffmpeg-build`) is not on disk.
+- `LibavFrameSource` throws `noDecoder(name: "none", …)` (`Packages/ManifoldCore/Sources/ManifoldCore/LibavFrameSource.swift:297`),
+  and `UnsupportedCodec.displayName` turns `none` into "an unrecognized codec"
+  (`Packages/ManifoldCore/Sources/CodecSupport/UnsupportedCodec.swift:52`).
+- **libav does not hand over the essence coding UL.** `mxfdec.c` prints it only to the log, at VERBOSE (`:2890-2898`) and in the
+  debug `PRINT_KEY` dump (`:2865`); it is not in the stream's metadata. So Manifold has to read it from the file itself.
+
+**Measured on the fixtures** (read-only, in place, header bytes only; `/Volumes/DCCOLOR/Test footage/`, Robbie's own lens tests,
+**never committed**): `Venice_K35/V002C010_190813XG.mxf` (9.4 GB), `Venice_HSeries/V002C005_190813W3.mxf` (12.1 GB),
+`Venice_ZeissSuperSpeed/V002C014_1908133I.mxf` (9.6 GB).
+- **Picture Essence Coding** (static local tag `0x3201`), the same in all three: `06.0e.2b.34.04.01.01.06.0e.06.04.01.02.06.05.01`,
+  a Sony-registered label (`0e.06`). A Sony essence container label is present too, `06.0e.2b.34.04.01.01.06.0e.06.0d.03.02.02.01.00`.
+- Stored size (tags `0x3203` × `0x3202`): 6080 × 3224 (two clips) and 6080 × 4056.
+- Header partition: KAG 512, HeaderByteCount 16,896, so the header metadata ends inside the first ~17 KB.
+- UNKNOWN: the X-OCN flavor (ST, LT, XT) of these clips, and whether the UL's last byte (`01`) carries it; the ULs of Sony's
+  other raw formats (F55/F65 RAW). One camera, one UL seen.
+
+**Fix to make.**
+1. **Read the descriptor only when it's needed:** after `noDecoder` with codec id `NONE` on an MXF. Parse the header partition
+   pack (HeaderByteCount), then the header metadata's local sets for the Picture Essence Coding UL (`0x3201`). Stdlib Swift, in
+   the `CodecSupport` leaf target with `UnsupportedCodec`, so `swift test` runs it without ManifoldCore (the same linking
+   reason). Read at most the header partition; never the essence.
+2. **Match the UL, ignoring its version byte (byte 8), as SMPTE labels compare.** `…0e.06.04.01.02.06.05.01` → "Sony X-OCN".
+   Name only labels that have been seen in a real file: another value in the same Sony family gets "Sony camera raw" at most,
+   never a guessed format name. Unknown labels keep today's text.
+3. **The message:** "This file is Sony X-OCN (raw), which Manifold doesn't play." No "yet": the wording rule in
+   `UnsupportedCodec.message` allows "yet" only for what the roadmap plans, and camera raw isn't on it. Log the UL with the
+   failed open's line (`FrameEngine: libav open failed for …`, `FrameEngine.swift:3955`), so a tester's diagnostics show what
+   was found.
+4. **ARRIRAW in MXF: not cheap today.** There is no ARRIRAW MXF on the test volume: `Alexa65_DNA` and `Alexa65_Vega` hold `.arx`
+   frame sequences (1,109 and 1,127 files), not MXF. Its UL is UNKNOWN; add it only from a real clip (an ALEXA Mini LF or
+   ALEXA 35 MXF). What Manifold does with an `.arx` sequence is a separate question, not checked.
+
+**Tests.** `CodecSupportTests`: the UL match, the version-byte rule, an unknown Sony label, and the message. Prefer synthetic
+header bytes built in the test. If a real header is needed, cut a header-only fixture (partition pack plus header metadata,
+about 17 KB, no essence) into `~/Code/Manifold/fixtures/`, and read its metadata before committing anything derived from it:
+Sony headers can carry camera serial numbers and user metadata.
+
+**Verify.** Open the three clips in a build: the banner names Sony X-OCN, and the window, timeline and output clear as for any
+failed open. The JPEG 2000 and H.264/H.265-in-MXF messages are unchanged.
+
+---
+
 ## ☐ 0.9.6, A AND C BUILT 2026-11-27 (uncommitted, attended check pending), B PARKED: the launch update alert freezes the app until clicked, and license startup runs twice (Robbie, 2026-11-25; found on the 0.9.5 baseline soak)
 
 **What happened.** The 0.9.5 baseline night (`~/Code/_scratch/manifold-095-baseline/`, 2026-11-25) launched the 0.9.5 (27)
