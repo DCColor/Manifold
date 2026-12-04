@@ -219,6 +219,13 @@ targets:
       # leaf target so `swift test` reads real fixtures. Used by App/Markers/MarkerModel.swift only.
       - package: ManifoldCore
         product: ChapterRead
+      # Audio stats in the Inspector (docs/AUDIO_STATS_PLAN.md): the numbers, words and cache, and the two readers, each with
+      # its own context on the file, never the playback engine's. Leaf targets so `swift test` checks every number against
+      # astats. Used by App/Inspector/AudioStatsModel.swift and the Inspector.
+      - package: ManifoldCore
+        product: AudioStats
+      - package: ManifoldCore
+        product: AudioStatsRead
       # Every shortcut's default, the user's overrides and the one key dispatcher (docs/SHORTCUTS_AUDIT.md §4.4) — a leaf
       # target so `swift test` can drive the dispatcher with synthesized NSEvents. Used by App/Shortcuts and the menus.
       - package: ManifoldCore

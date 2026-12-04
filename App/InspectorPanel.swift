@@ -6,6 +6,8 @@ import ColorimetryModel   // DolbyVisionConfig — the Dolby Vision row (0.9.1)
 import AudioFileInfo      // AudioCardText — the audio-only rows
 import StillImageInfo     // a still's rows
 import Markers            // StartTimecodeSource — the Start TC row's source (CHAPTER_MARKERS_PLAN §13)
+import AudioStats         // the audio stats' words and numbers (docs/AUDIO_STATS_PLAN.md §8)
+import CoreAudio          // AudioChannelLabel, for the stats' channel names
 
 /// A floating, translucent panel showing the loaded clip's technical metadata.
 struct InspectorPanel: View {
@@ -16,6 +18,9 @@ struct InspectorPanel: View {
     /// This window's markers, for the Chapters row: the same libav reader and mapping the Markers list uses, on every
     /// route (docs/CHAPTER_MARKERS_PLAN.md §2.5). Observed by that row alone, so a marker edit does not redraw the panel.
     let markers: MarkerModel
+    /// This window's audio stats. Observed only by the stats' own rows (`AudioStatsControl`, `AudioStatsChannelLines`,
+    /// `AudioStatsFooter`), so a progress tick does not redraw the panel.
+    let audioStats: AudioStatsModel
     /// The Range override's setter: `WindowDeck.setRangeOverride`, which also puts " — Range: Full (set)" in the title.
     let setRangeOverride: (RangeOverride) -> Void
 
@@ -271,7 +276,11 @@ struct InspectorPanel: View {
     @ViewBuilder private func audioSection(_ m: VideoMetadata) -> some View {
         if !m.audioTracks.isEmpty || engine.audioCaveat != nil {
             Divider().overlay(.white.opacity(0.15)).padding(.vertical, 6)
-            SectionHeader(m.audioTracks.count <= 1 ? "Audio" : "Audio (\(m.audioTracks.count))")
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader(m.audioTracks.count <= 1 ? "Audio" : "Audio (\(m.audioTracks.count))")
+                Spacer(minLength: 8)
+                if !m.audioTracks.isEmpty { AudioStatsControl(model: audioStats) }
+            }
             // ⚠️ THE STANDING STATEMENT THAT NOTHING IS BEING HEARD, the audio twin of the "Picture" row: the
             // banner says it once and goes after 9 s, and this stays for as long as the file is open. Read
             // off the ENGINE — a fact about this decode, not about the file, which is fine. Orange for the
@@ -294,7 +303,10 @@ struct InspectorPanel: View {
                                            && index == engine.selectedAudioTrackIndex,
                               selectable: engine.audioTrackCount > 1,
                               select: { engine.selectAudioTrack(index) })
+                AudioStatsChannelLines(model: audioStats, trackIndex: index, track: track,
+                                       trackCount: m.audioTracks.count)
             }
+            if !m.audioTracks.isEmpty { AudioStatsFooter(model: audioStats, trackCount: m.audioTracks.count) }
         }
     }
 
@@ -622,5 +634,161 @@ private struct InspectorChaptersRow: View {
             Divider().overlay(.white.opacity(0.15)).padding(.vertical, 6)
             MetadataRow(label: "Chapters", value: past > 0 ? "\(n) · \(past) after the end" : "\(n)")
         }
+    }
+}
+
+// MARK: - Audio stats (docs/AUDIO_STATS_PLAN.md §8)
+
+/// The section header's control: Scan Audio, or the progress bar and Cancel while a scan runs. Nothing once results are
+/// shown: Scan Again is in the footer, beside the date and the silence rule.
+private struct AudioStatsControl: View {
+    @ObservedObject var model: AudioStatsModel
+
+    var body: some View {
+        switch model.state {
+        case .idle, .failed:
+            Button("Scan Audio") { model.scan() }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .help("Measure every channel of every audio track in this file: peak, RMS, and whether it is silent")
+        case .scanning(let f):
+            HStack(spacing: 6) {
+                ProgressView(value: f)
+                    .progressViewStyle(.linear)
+                    .controlSize(.mini)
+                    .frame(width: 60)
+                Text("\(Int((f * 100).rounded(.down)))%")
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.6))
+                Button("Cancel") { model.cancel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+            }
+            .help("Scanning the audio in the background")
+        case .unavailable, .done:
+            EmptyView()
+        }
+    }
+}
+
+/// One track's measurements, a line per channel, under that track's row. Shown only for a finished scan whose track count
+/// matches the Inspector's (otherwise the footer says why there are none).
+private struct AudioStatsChannelLines: View {
+    @ObservedObject var model: AudioStatsModel
+    let trackIndex: Int
+    let track: AudioTrackInfo
+    let trackCount: Int
+
+    var body: some View {
+        if case .done(let r) = model.state, r.tracks.count == trackCount, trackIndex < r.tracks.count {
+            let t = r.tracks[trackIndex]
+            VStack(alignment: .leading, spacing: 1) {
+                if let u = t.unmeasurable {
+                    Text(AudioStatsText.unmeasurable(u, codecName: track.codecName))
+                        .font(.system(.caption2))
+                        .foregroundStyle(.orange)
+                } else {
+                    if trackIndex == 0 { columnHeads }
+                    let names = AudioStatsNames.names(t.naming, count: t.channels.count)
+                    ForEach(Array(t.channels.enumerated()), id: \.offset) { c, ch in
+                        line(name: names[c], ch)
+                    }
+                    if t.decodeErrors > 0 {
+                        Text("\(t.decodeErrors) packet\(t.decodeErrors == 1 ? "" : "s") couldn\u{2019}t be decoded and were skipped")
+                            .font(.system(.caption2))
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+            .padding(.leading, 10)
+            .padding(.bottom, 4)
+        }
+    }
+
+    private var columnHeads: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            Text("Peak").frame(width: 52, alignment: .trailing).help(AudioStatsText.peakHelp)
+            Text("RMS").frame(width: 52, alignment: .trailing).help(AudioStatsText.rmsHelp)
+        }
+        .font(.system(.caption2))
+        .foregroundStyle(.white.opacity(0.4))
+    }
+
+    /// Silent channels keep their peak, dimmed (Q6): digital zero (−∞) and low noise read differently.
+    private func line(name: String, _ ch: ChannelStats) -> some View {
+        HStack(spacing: 0) {
+            Text(name)
+                .frame(width: 40, alignment: .leading)
+                .foregroundStyle(.white.opacity(0.55))
+            Text(ch.isSilent ? "Silent" : "Present")
+                .foregroundStyle(.white.opacity(ch.isSilent ? 0.4 : 0.8))
+            Spacer(minLength: 4)
+            Text(AudioStatsText.dbfs(ch.peakDBFS))
+                .frame(width: 52, alignment: .trailing)
+                .foregroundStyle(.white.opacity(ch.isSilent ? 0.4 : 0.92))
+            Text(ch.isSilent ? "" : AudioStatsText.dbfs(ch.rmsDBFS))
+                .frame(width: 52, alignment: .trailing)
+                .foregroundStyle(.white.opacity(0.92))
+        }
+        .font(.system(.caption2, design: .monospaced))
+    }
+}
+
+/// Under the tracks: when the stats were made, the silence rule in words every time, and Scan Again; or why there are
+/// no stats.
+private struct AudioStatsFooter: View {
+    @ObservedObject var model: AudioStatsModel
+    let trackCount: Int
+
+    var body: some View {
+        switch model.state {
+        case .done(let r):
+            VStack(alignment: .leading, spacing: 2) {
+                if r.tracks.count != trackCount {
+                    Text("The scan found \(r.tracks.count) audio track\(r.tracks.count == 1 ? "" : "s"), not \(trackCount), so it isn\u{2019}t shown against them.")
+                        .foregroundStyle(.orange)
+                }
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Scanned \(r.scannedAt.formatted(date: .abbreviated, time: .shortened)) \u{00B7} \(AudioStatsText.silenceRule)")
+                        .foregroundStyle(.white.opacity(0.45))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button("Scan Again") { model.scan() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                }
+            }
+            .font(.system(.caption2))
+            .padding(.top, 2)
+        case .failed(let words):
+            Text(words)
+                .font(.system(.caption2))
+                .foregroundStyle(.orange)
+                .padding(.top, 2)
+        default:
+            EmptyView()
+        }
+    }
+}
+
+/// A channel's name for the stats lines, from what its decoder decoded (`ChannelNaming`), through the app's one table
+/// (`AudioChannelLayoutBridge`). Never from position: Apple decodes AAC 5.1 center-first. Unnamed reads "Ch n".
+enum AudioStatsNames {
+    static func names(_ naming: ChannelNaming?, count: Int) -> [String] {
+        let fallback = (1...max(count, 1)).map { "Ch \($0)" }
+        guard let naming, naming.count == count, count > 0 else { return Array(fallback.prefix(count)) }
+        let labels: [AudioChannelLabel]?
+        switch naming {
+        case .coreAudio(let raw):
+            labels = raw.map { AudioChannelLabel($0) }
+        case .ffmpeg(let ids):
+            let mapped = ids.map { id in AudioChannelLayoutBridge.positions.first { $0.ffmpegBit == Int(id) }?.label }
+            labels = mapped.contains(where: { $0 == nil }) ? nil : mapped.map { $0! }
+        }
+        guard let labels else { return Array(fallback.prefix(count)) }
+        let roles = AudioChannelLayoutBridge.roleNames(for: labels)
+        // A role the bridge cannot name ("?", "?(n)", "—") is no name: the channel's number instead.
+        return roles.enumerated().map { i, r in r.isEmpty || r.hasPrefix("?") || r == "\u{2014}" ? "Ch \(i + 1)" : r }
     }
 }

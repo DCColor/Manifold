@@ -327,7 +327,7 @@ Findings:
 ### S1 (2026-12-04): readers and tests
 
 Targets `AudioStats` (accumulator, model, words, cache), `AudioStatsRead` (both readers, `ChannelLabels`) and
-`AudioStatsTests` (23 tests). `swift test`: all 42 bundles pass. Every channel of every fixture in `fixtures/audio-stats`
+`AudioStatsTests` (22 tests). `swift test`: all 42 bundles pass. Every channel of every fixture in `fixtures/audio-stats`
 and `fixtures/audio` was compared with astats, matched by channel name (§4):
 
 | Route, class | Worst \|Δ\| peak | Worst \|Δ\| RMS |
@@ -351,3 +351,45 @@ Findings:
   CLI's guess, so the reader records none, and channels are matched by position, which the test allows only for PCM.
 - **The vendored libav and the reference's FFmpeg agree to the last digit, AAC included,** as expected from the same
   8.1.1 source. S10's AC-3 and `pcm_s32be` tracks are "Can't measure" on libav (no decoder), and measured by Apple's.
+
+### S2 (2026-12-04): the model, the cache and the Inspector
+
+- `App/Inspector/AudioStatsModel.swift`: the per-window model (follows `engine.$currentURL` as MarkerModel does; files
+  only; fingerprint and cache read off the main thread) and `AudioStatsScans`, one scan per fingerprint shared by every
+  window, ten progress updates a second at most, cache written only for a finished scan, one log line with counts only.
+- `FrameEngine.readsThroughLibav`: the engine's own route, read when Scan is pressed. No second routing rule.
+- `App/InspectorPanel.swift`: Scan Audio / progress / Cancel in the Audio header; a line per channel under each track
+  row (name from `ChannelNaming` through `AudioChannelLayoutBridge`, Present/Silent, Peak, RMS; Silent dims its peak and
+  drops RMS, Q6); the footer with the date, the silence rule and Scan Again; "Can't measure" and decode-error lines in
+  orange; a track-count mismatch shown, never lined up. Each piece observes the model alone, as the Chapters row does.
+- `project.yml` links `AudioStats` and `AudioStatsRead`. Profile build succeeds.
+- The in-app check first did not run: `manifold-proc.sh guard` found `/Applications/Manifold.app` running (PID 40231) at
+  13:12, so nothing was launched. Robbie quit it.
+
+**In-app check (§9.5 first half), 13:13–13:17, Profile build 0.9.6 (29) from this tree, PID 85265, launched by binary
+after a passing guard, driven by accessibility only, quit by PID; guard passed after.** Licensed, no keychain prompt, no
+update alert.
+
+| Check | Result |
+|---|---|
+| Inspector scroll (ebd77ff) | S2's 16 tracks with the scopes open: the panel stops at the picture's edge and scrolls (one window screenshot, deleted) |
+| S2, 16 mono tracks | every track matches §13 S0 at 0.1 dB: −89.0 Present, −91.0 Silent, −119.4 and −∞ Silent with peak dimmed and no RMS, square 0.0 / 0.0; 0.01 s |
+| Progress | shown in the header (20 %, 49 %, 74 % read on a cold 16 GB MXF) |
+| Cancel | at 33 % on cold `decl_51F_single.mxf`: back to Scan Audio, no lines shown, "scan canceled after 2.19 s", nothing cached (3 entries before, 3 after) |
+| Cache on reopen | S2 opened again in a new window: results at once, dated 1:13 PM, no new scan or log line |
+| Channel names, AAC 5.1 (S7, AVFoundation) | C L R Ls Rs LFE, C first, its numbers C's (−12.3 / −21.0 = FFmpeg FC) |
+| Channel names, MXF 5.1 | `decl_51_single.mxf` L R C LFE Ls Rs ("5.1 SMPTE"); `decl_51F_single.mxf` L C R Ls Rs LFE ("5.1 Film"), the same samples relabeled by its declaration |
+| Log | counts, route, seconds, outcome; no line in the app's log named a path |
+
+Speeds: the libav route reads the whole file (16 GB MXF cold in 6.2 s, warm in 0.11 s); AVFoundation reads only the
+audio samples (7.5 GB ProRes `.mov` with 8 mono tracks cold in 0.86 s). On these volumes a scan is seconds, so Cancel
+had to be tested on a cold file.
+
+**Real files against astats (§9.4), read-only in place, `/Volumes/DCCOLOR/TEST FLIP`:** `decl_51_single.mxf`
+(DNxHR HQX, one 5.1(side) pcm_s24le track) and `decl_51F_single.mxf` (custom layout FL+FC+FR+SL+SR+LFE) match the app
+channel for channel at 0.1 dB, by name; `8 MONO ProRes.mov`: astats −∞ on all 8 tracks. No multichannel MXF with
+several tracks was looked for on the volume yet: UNKNOWN. `reference.py` now also names a custom layout's channels.
+
+Not checked in the app: two windows sharing one running scan, and a window closing mid-scan (§6). Both need a scan long
+enough to act during, which these volumes don't give except on a cold file. The playback-while-scanning check (§9.5
+second half) is S3.

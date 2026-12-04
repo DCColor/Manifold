@@ -1358,6 +1358,7 @@ struct ContentView: View {
         .overlay(alignment: .topTrailing) {
             if showInspector && engine.hasMedia {
                 InspectorPanel(metadata: engine.metadata, engine: engine, chrome: chrome, markers: deck.markers,
+                               audioStats: deck.audioStats,
                                setRangeOverride: { [deck] range in deck.setRangeOverride(range) })
                     .padding(16)
                     .transition(.opacity)

@@ -615,6 +615,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     private var libavAudioInfo: LibavAudioSource.AudioInfo?
     /// Set in `loadAsset` when the file's codec needs the libav path (DNxHR).
     private var useLibav = false
+    /// Whether the open file is read through libav (an MXF, a DNx `.mov`, the container route), for the Inspector's audio
+    /// stats, which pick their own reader by the same route rather than a second rule (docs/AUDIO_STATS_PLAN.md §4). Read
+    /// only; the stats never touch this engine's readers.
+    public var readsThroughLibav: Bool { useLibav }
     /// This file is read through libav because AVFoundation exposes no video track for it and its video
     /// `stsd` is longer than its entries (`ContainerSlackRoute`). Decided in phase 1, set at the commit;
     /// with an MXF, the only thing that turns on the ProRes VideoToolbox route in the libav sources

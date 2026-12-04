@@ -113,6 +113,9 @@ def main():
             tracks.append({"codec": codec, "layout": layout, "error": error})
             continue
         names = table.get(layout)
+        m = re.match(r"\d+ channels \(([A-Z0-9+]+)\)$", layout)   # a custom layout: "6 channels (FL+FC+FR+SL+SR+LFE)"
+        if names is None and m:
+            names = m.group(1).split("+")
         if names and len(names) == len(channels):
             for c, name in zip(channels, names):
                 c["name"] = name
