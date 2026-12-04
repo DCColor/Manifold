@@ -14,7 +14,7 @@ changelog page. Format notes are at the bottom.
 - Clearer names and messages: connection errors say what to try next and stay until closed, connecting shows a notice, menu items that can't act are grayed out, and File ▸ Start DeckLink Output / Stop DeckLink Output says what a click does.
 - Export Frame confirms each save with a banner, or says why it failed. NDI problems now show a banner, and a connected NDI source that stops sending is disconnected with a message.
 - The antenna button stops any live stream, as its tooltip says. It used to connect NDI when an SRT, web or HLS stream was playing.
-- Some items were renamed, among them Export Shortcuts and Streams… (was Export Settings…), Show Markers Window, Match source, and the macOS, Reference and Bypass display modes.
+- Some items were renamed, among them Export Shortcuts and Streams… (was Export Settings…), Show Markers Window, Match source, Grid brightness (was Graticule brightness), and the macOS, Reference and Bypass display modes.
 
 ## 0.9.5
 
