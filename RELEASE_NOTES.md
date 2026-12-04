@@ -5,6 +5,17 @@ which parses the section matching the version being released and puts the entrie
 manifest as a `notes` array. Keep entries short — they render in an update dialog, not on a
 changelog page. Format notes are at the bottom.
 
+## 0.9.6
+
+- Help ▸ Manifold User Guide opens the whole guide in one window, with a sidebar of chapters and ⌘F search across all of them.
+- Markers to and from Avid Media Composer: File ▸ Export Markers… can write Avid Media Composer (XML), and File ▸ Import Markers… reads Media Composer's marker exports. Timecode, duration, name, notes and color carry over.
+- Markers to and from Final Cut Pro: Export Markers… can write FCPXML, which Final Cut imports as a new event holding the clip with its markers. Import Markers… reads Final Cut's .fcpxml and .fcpxmld exports. Final Cut has no marker colors.
+- A file Manifold can't play, such as a JPEG 2000 or H.264 MXF, now says which format it is instead of opening to an empty window, and output goes to black.
+- Clearer names and messages: connection errors say what to try next and stay until closed, connecting shows a notice, menu items that can't act are grayed out, and File ▸ Start DeckLink Output / Stop DeckLink Output says what a click does.
+- Export Frame confirms each save with a banner, or says why it failed. NDI problems now show a banner, and a connected NDI source that stops sending is disconnected with a message.
+- The antenna button stops any live stream, as its tooltip says. It used to connect NDI when an SRT, web or HLS stream was playing.
+- Some items were renamed, among them Export Shortcuts and Streams… (was Export Settings…), Show Markers Window, Match source, and the macOS, Reference and Bypass display modes.
+
 ## 0.9.5
 
 - Repeated frames on SDI during playback are now very rare, at 23.976, 25 and 59.94, including with a display running at a scaled resolution. Very rarely, one frame can still repeat at the start of a Play at 59.94.
