@@ -27,10 +27,31 @@ struct InspectorPanel: View {
         return "\(m.colorRange) → \(set)"
     }
 
+    /// The content's own height, measured, so the scroll view below is never taller than what it holds.
+    @State private var contentHeight: CGFloat = 0
+
     var body: some View {
 #if DEBUG
         let _ = ScopePerf.count("body.InspectorPanel")
 #endif
+        // ⚠️ SCROLLS ONLY WHEN IT HAS TO (docs/AUDIO_STATS_PLAN.md §8, Q3). A ScrollView takes every point of height it is
+        // offered, so it is capped at the measured content height: a panel that fits keeps exactly the size it had, and one
+        // taller than the window (a 16-track MXF, more so with audio stats) stops at the window's edge and scrolls.
+        ScrollView(.vertical) {
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 280)
+        .frame(maxHeight: contentHeight)
+        .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
+        )
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Inspector")
                 .font(.system(.caption, design: .default).weight(.semibold))
@@ -195,11 +216,6 @@ struct InspectorPanel: View {
         }
         .padding(14)
         .frame(width: 280, alignment: .leading)
-        .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
-        )
     }
 
     /// An audio-only file: no raster, rate, scan or colour rows, because each of them would be a dash (docs/STILLS_AND_AUDIO_ONLY_PLAN.md
