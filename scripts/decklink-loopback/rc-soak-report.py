@@ -51,7 +51,13 @@
 #                         "[PACER-PHASE] lead guard" line after the Play's "reference set" line says "at the guard band's edge" and its
 #                         lead after the move is < P + 0.5 ms. Its position (seconds since the last Play, seek or wrap) is printed,
 #                         never judged. The night's first such hold, in block order, passes; any further one fails. Every hold and
-#                         skip is printed with its class, its Play's lead-guard lead and P, and its position;
+#                         skip is printed with its class, its Play's lead-guard lead and P, and its position.
+#                         A VIRTUAL-TIMELINE EDGE hold (0.9.7; docs/BUGS.md, "an audio-only file on SDI can repeat one virtual frame
+#                         mid-Play at the half-frame edge") is named as its own class: a hold on `[CADENCE] … (virtual)` lines (an
+#                         audio-only file's virtual frames) whose pts−clock goes from the repeat side of the edge to the other in that one
+#                         step: before within VEDGE_NEAR ms below +f/2 to VEDGE_NEAR ms past the build's band (VEDGE_BAND), after within
+#                         VEDGE_NEAR ms of −f/2 likewise. Printed with its time after the Play and both offsets, as ao48flip.py does. It
+#                         FAILS the gate: VEDGE_MAX = 0 (Robbie, 2026-12-05), as the hysteresis band should leave none;
 #                      3. card drops: only the frame #0 start drop (the first completion after StartScheduledPlayback is `result 2 stream 0`
 #                         and it is the first Dropped line since that start; night 7's `card_drops`). Any other Dropped line fails. Card
 #                         late lines are reported. This reads the gate's named exception as excluding every other drop (night 7's reading);
@@ -92,6 +98,9 @@ COMPL = re.compile(r"\[CADENCE\] completion result (\d+) stream (\d+) ")
 DROPPED = re.compile(r"DeckLink D3: !! Dropped at frame (\d+)")
 LEAD_GUARD = re.compile(r"\[PACER-PHASE\] lead guard · .*\(lead ([\d.]+) ms\).* · P ([\d.]+) ms")
 EDGE_MAX = 1   # edge-start exceptions allowed per night (Robbie, 2026-11-21)
+# Virtual-timeline edge holds (0.9.7): how near the edge the offsets must lie (ms), the hysteresis band past f/2 that a 0.9.7 build
+# keeps (VirtualTimeline.edgeBand; 0 before), and how many are allowed per night: none (Robbie, 2026-12-05).
+VEDGE_NEAR, VEDGE_BAND, VEDGE_MAX = 0.5, 1.0, 0
 DIAG_PC = re.compile(r"\[DIAG\] playback counters .*pacer missed deadlines (\d+) · card holds while playing (\d+) · .*SDI audio (\d+) stops?, (\d+) recovered")
 # The renderer watchdog's thresholds as built (RendererWatchdog.Thresholds.shipping), for the report's header and marks.
 WD_NEARMISS, WD_IN_STATE, WD_SILENCE, WD_OLD_SILENCE = 0.10, 0.15, 0.20, 0.5
@@ -117,10 +126,14 @@ def analyse(path, mode, length):
             n, host, pts = int(m[1]), float(m[2]), m[3]
             if first_host is None: first_host = host
             if pts == "nan": prev = None; continue
-            pts = float(pts); cur = (n, host, pts)
+            mc = re.search(r" clock (\S+)( \(virtual\))?\s*$", l)
+            clk = float(mc[1]) if mc and mc[1] != "nan" else None
+            pts = float(pts); cur = (n, host, pts, clk, bool(mc and mc[2]))
             if prev and pts < prev[2] - 1.0: last_pos = ("wrap", host)   # the file's end: the pts starts again
             info = dict(since=None if last_pos is None else host - last_pos[1], since_kind=None if last_pos is None else last_pos[0],
                         cplus=None if cplus is None else dict(cplus))
+            if prev and prev[4] and cur[4] and prev[3] is not None and clk is not None:   # an audio-only file's virtual frames
+                info["virtual"] = dict(before=1e3 * (prev[2] - prev[3]), after=1e3 * (pts - clk))
             if playing and prev and host - first_host > STARTX and not any(0 <= host - e <= EXCL for e in events[-4:]):
                 dslot = n - prev[0]; dn = round((pts - prev[2]) / f)
                 if dslot > 0 and dn != dslot:
@@ -297,6 +310,20 @@ def edge_start(h, meta):
     return bool(h[0] == "hold" and k2 and g and g["edge"] and g["lead"] < g["P"] + 0.5
                 and abs(g["P"] * 2 - FRAME[meta["mode"]] * 1e3) < 0.05)
 
+def vedge(h, meta):
+    """A virtual-timeline edge hold (0.9.7): a hold on an audio-only file's virtual frames whose pts−clock crosses the half-frame edge in
+    that one step, from within VEDGE_NEAR ms of +f/2 (up to the band past it) to within VEDGE_NEAR ms of −f/2 (likewise)."""
+    v = (h[6] if len(h) > 6 else {}).get("virtual")
+    if h[0] != "hold" or not v: return False
+    half = FRAME[meta["mode"]] * 1e3 / 2
+    return (half - VEDGE_NEAR <= v["before"] <= half + VEDGE_BAND + VEDGE_NEAR
+            and -half - VEDGE_BAND - VEDGE_NEAR <= v["after"] <= -half + VEDGE_NEAR)
+
+def vedge_line(h, cls):
+    i = h[6]; v = i["virtual"]
+    pos = "position UNKNOWN" if i.get("since") is None else f"{i['since']:.3f} s after the {i['since_kind']}"
+    return f"     {h[0]} at host {h[1]:.3f}: {cls} · {pos} · pts−clock {v['before']:+.2f} → {v['after']:+.2f} ms"
+
 def hold_line(h, cls):
     i = h[6] if len(h) > 6 else {}
     cp = i.get("cplus"); g = cp and cp["guard"]
@@ -306,24 +333,28 @@ def hold_line(h, cls):
     pos = "position UNKNOWN" if i.get("since") is None else f"{i['since']:.3f} s after the {i['since_kind']} (reported, not judged)"
     return f"     {h[0]} at host {h[1]:.3f}: {cls} · {play} · {pos}"
 
-def gate095_block(a, meta, unrec_block, markers_ok, edge_budget):
+def gate095_block(a, meta, unrec_block, markers_ok, edge_budget, vedge_budget):
     """The 0.9.5 gate's rows for one block (header). Returns (verdict PASS/FAIL/UNDETERMINED, [detail strings], [hold lines]).
-    `edge_budget` is shared by the night's blocks, in order: the first edge-start hold passes, any later one fails."""
+    `edge_budget` is shared by the night's blocks, in order: the first edge-start hold passes, any later one fails. `vedge_budget`
+    likewise for virtual-timeline edge holds, VEDGE_MAX of them (0: every one fails)."""
     c = a["counts"]; out = []; v = "PASS"; lines = []
     def fail(): nonlocal v; v = "FAIL"
     if a["freezes"] or unrec_block: fail()
     out.append(f"freezes {len(a['freezes'])}, unrecovered {unrec_block}")
     wins = [(st["host"] - st["silence"] - 0.05, st["moved_host"] + 0.5) for st in a["stalls"] if "moved_host" in st]
-    exc = []; edge = []; bad = []
+    exc = []; edge = []; bad = []; ved = []
     for h in a["holds"]:
         if any(lo <= h[1] <= hi for lo, hi in wins): exc.append(h); lines.append(hold_line(h, "renderer recovery (allowed)"))
         elif edge_start(h, meta) and edge_budget["left"] > 0:
             edge_budget["left"] -= 1; edge.append(h); lines.append(hold_line(h, "edge-start exception (allowed, the night's first)"))
         elif edge_start(h, meta): bad.append(h); lines.append(hold_line(h, "edge-start, but not the night's first: FAILS"))
+        elif vedge(h, meta) and vedge_budget["left"] > 0:
+            vedge_budget["left"] -= 1; ved.append(h); lines.append(vedge_line(h, f"virtual-timeline edge (allowed, {VEDGE_MAX} per night)"))
+        elif vedge(h, meta): ved.append(h); bad.append(h); lines.append(vedge_line(h, f"virtual-timeline edge: FAILS (VEDGE_MAX {VEDGE_MAX})"))
         else: bad.append(h); lines.append(hold_line(h, "other: FAILS"))
     if bad: fail()
     out.append("holds/skips other than a renderer recovery or the edge-start exception " + (", ".join(f"{h[0]} at host {h[1]:.3f}" for h in bad) or "none")
-               + f"; in a renderer recovery {len(exc)}; edge-start exception {len(edge)}")
+               + f"; in a renderer recovery {len(exc)}; edge-start exception {len(edge)}; virtual-timeline edge {len(ved)}")
     other = [d for d in a["drops"] if not d["start_drop"]]
     if other: fail()
     out.append(f"card dropped {len(a['drops'])} (frame #0 start drop: " + (", ".join(f"line {d['line']} frame {d['frame']}" for d in a["drops"] if d["start_drop"]) or "none")
@@ -539,7 +570,7 @@ def zoom_block(meta, watched, ev):
 def main(d, labels):
     total = collections.Counter(); allh = 0.0; gate = []; g95 = []; wall = 0.0
     zwatched, zev = zoom_events(d); zspans = []
-    edge_budget = {"left": EDGE_MAX}
+    edge_budget = {"left": EDGE_MAX}; vedge_budget = {"left": VEDGE_MAX}
     for lab in labels:
         try: meta = json.load(open(f"{d}/{lab}.json")); open(f"{d}/{lab}.log").close()
         except OSError: print(f"== {lab}: no record (the block stopped before its launch)"); continue
@@ -583,7 +614,7 @@ def main(d, labels):
         except (KeyError, TypeError, ValueError): pass
         mk = markers_report(meta, a, total) if "regens" in meta else None
         ub = (unrec_fz + unrec_ss + c.get("renderer GAVE UP", 0) + c.get("silent-start recovery dropped", 0) + a["sdi_sound"]["unrecovered"])
-        gv, gd, hl = gate095_block(a, meta, ub, mk, edge_budget); g95.append((lab, gv)); wall += wall_hours(meta)
+        gv, gd, hl = gate095_block(a, meta, ub, mk, edge_budget, vedge_budget); g95.append((lab, gv)); wall += wall_hours(meta)
         print(f"   0.9.5 gate: {gv} — " + " · ".join(gd))
         if hl: print("   0.9.5 gate, each hold or skip by class:"); [print(x) for x in hl]
         for k, v in c.items(): total[k] += v
@@ -623,7 +654,7 @@ def main(d, labels):
     hours_ok = wall >= GATE_HOURS
     g = "FAIL" if "FAIL" in vs or not hours_ok or not vs else "UNDETERMINED" if "UNDETERMINED" in vs else "PASS"
     print(f"== 0.9.5 GATE (Manifold-BUILD.md: 0 freezes, 0 unrecovered events, 0 holds for any cause except a renderer recovery "
-          f"or {EDGE_MAX} edge-start hold per night (59.94, C+ lead guard at its band edge), card drops only the frame #0 start drop, B1 pacer missed deadlines ≤ {B1_MAX} per block less post-seek perform, markers, at least "
+          f"or {EDGE_MAX} edge-start hold per night (59.94, C+ lead guard at its band edge), {VEDGE_MAX} virtual-timeline edge holds, card drops only the frame #0 start drop, B1 pacer missed deadlines ≤ {B1_MAX} per block less post-seek perform, markers, at least "
           f"{GATE_HOURS:.0f} h): {g} — blocks " + ", ".join(f"{lab} {v}" for lab, v in g95)
           + f" · wall {wall:.2f} h ({'≥' if hours_ok else '<'} {GATE_HOURS:.0f} h), playing {allh:.2f} h")
 

@@ -495,10 +495,11 @@ final class MetalVideoRenderer {
     /// show at that slot: a card-frame grid on the content clock, one frame per slot while playing. The bridge's runs, Stage 2's
     /// picture line and the card lock read it as any file's frames (`currentDeckLinkHanded`).
     private var deckLinkVirtual = false
-    /// The content time the virtual frames are counted from: the clock wherever the timeline last restarted (a park, a seek, a step,
-    /// a loop's wrap). A grid counted from content 0 put the first frame after a park off the grid (1905.000 s at 23.976) before the
-    /// play position, where the reader has no sound: the first 0.6–21 ms of the run were silent (chain 28, §10.31).
-    private var deckLinkVirtualAnchor: Double = 0
+    /// The virtual timeline's state and decision (`VirtualTimeline`, OutputPacing): its anchor, its own slot-time history and the
+    /// frame last handed, with the 1 ms hysteresis at the half-frame edge (0.9.7). Its anchor is the clock wherever the timeline last
+    /// restarted (a park, a seek, a step, a loop's wrap): a grid counted from content 0 put the first frame after a park off the grid
+    /// (1905.000 s at 23.976) before the play position, where the reader has no sound (chain 28, §10.31). `deckLinkLock`.
+    private var deckLinkVirtualTimeline = VirtualTimeline()
     /// Recent display-tick intervals while output runs; their median sets the pull margin.
     private var deckLinkTickIntervals: [Double] = []
     private var deckLinkLastTick: Double = 0
@@ -5661,9 +5662,10 @@ final class MetalVideoRenderer {
 
     /// B5, SDK thread, after the fill copied the held picture for slot `index`: the frame a matched-rate file would hand there. The
     /// same slot timeline as the pull (`deckLinkPullSlotLocked`): the minimum of the paced pulls' offsets. While the clock runs at
-    /// 1×, one card frame per slot, from the frame handed last, unless the target has moved more than half a frame from it (a real
-    /// drift, or the first pull of a Play); paused, a seek or a shuttle, the grid frame at the clock, untimed. No margin: nothing is
-    /// rendered, so the content at the pull's slot time is the content to show.
+    /// 1×, one card frame per slot, from the frame handed last, unless the target has moved more than half a frame from it (plus the
+    /// 1 ms band on the repeat side, 0.9.7) (a real drift, or the first pull of a Play); paused, a seek or a shuttle, the grid frame at
+    /// the clock, untimed. No margin: nothing is rendered, so the content at the pull's slot time is the content to show. The
+    /// decision is `VirtualTimeline` (OutputPacing), where it is tested.
     func noteDeckLinkVirtualPull(index: Int64) {
         let clockNow = clock?()
         let host = CACurrentMediaTime()
@@ -5672,32 +5674,11 @@ final class MetalVideoRenderer {
         let f = deckLinkCardFrame
         guard f > 0, let clock = clockNow, clock.isFinite else {
             deckLinkHandedPts = .nan; deckLinkHandedTimed = false; deckLinkHandSeq &+= 1; deckLinkLastPull = nil
+            deckLinkVirtualTimeline.invalidate()
             return
         }
-        let anchor = deckLinkVirtualAnchor
-        func grid(_ t: Double) -> Double { anchor + ((t - anchor) / f + 1e-6).rounded(.down) * f }
-        let slotBase = Double(index) * f
-        let paced = deckLinkLastPull.map { host - $0.host > f / 2 } ?? false
-        if paced {
-            deckLinkSlotOffsets.append(host - slotBase)
-            if deckLinkSlotOffsets.count > 64 { deckLinkSlotOffsets.removeFirst() }
-        }
-        let slotHost = slotBase + (deckLinkSlotOffsets.min() ?? (host - slotBase))
-        let last = deckLinkLastPull
-        deckLinkLastPull = (host, clock)
-        var pts = clock   // not timed: the frame IS the clock's time, and the grid restarts there
-        var timed = false
-        if let last {
-            let dc = clock - last.clock, dh = host - last.host
-            if dc > 1e-4, dc <= dh + 0.002 {   // the clock runs, no faster than real time: Play (the pull's own test)
-                let target = clock - (host - slotHost)
-                let handed = deckLinkHandedPts
-                let next = handed.isFinite ? anchor + ((handed + f - anchor) / f).rounded() * f : .nan
-                pts = next.isFinite && abs(target - next) <= f / 2 ? next : grid(target)
-                timed = true
-            }
-        }
-        if !timed { deckLinkVirtualAnchor = pts }
+        let pull = deckLinkVirtualTimeline.pull(index: index, host: host, clock: clock, frame: f)
+        let pts = pull.pts, timed = pull.timed
         deckLinkHandedPts = pts
         deckLinkHandedTimed = timed
         deckLinkHandedDue = .nan
@@ -5722,6 +5703,7 @@ final class MetalVideoRenderer {
         deckLinkHandedTimed = false
         deckLinkHandedDue = .nan
         deckLinkHoldFilter = CardHoldFilter()   // a repeat still pending was never confirmed: not a hold
+        deckLinkVirtualTimeline.reset()
     }
 
     /// The slot the next convert writes: an empty one, else the oldest. Called with `deckLinkLock` held.

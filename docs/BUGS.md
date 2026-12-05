@@ -2616,6 +2616,33 @@ it comes back if edge-start holds at 59.94 are seen outside the rehearsal (`CARD
 
 ## ☐ LOW (0.9.7/1.0): an audio-only file on SDI can repeat one virtual frame mid-Play at the half-frame edge (Robbie, 2026-12-04)
 
+**Status, 2026-12-05: fixed in code (uncommitted at the time of writing), offline-verified; the ao48-only soak is still to run.**
+
+**The fix: a 1 ms hysteresis band.** The decision moved to `VirtualTimeline` (`Packages/ManifoldCore/Sources/OutputPacing/VirtualTimeline.swift`),
+and `noteDeckLinkVirtualPull` calls it.
+- After a run's first timed pull, `next` is kept until `next − target > f/2 + 1 ms` (Robbie approved h = 1.0 ms).
+- The first timed pull is still decided at f/2. Banded from the first pull, a Play that started inside (f/2, f/2 + 1 ms] sat on the new
+  edge and tipped there 12 s in; the first rewrite below found it. A re-grid on the first pull follows an untimed pull, which neither
+  `ao48flip.py` nor `rc-soak-report.py` counts.
+
+**What the 0.9.6 logs showed.**
+- The clock runs 1:1 with the host, so `next − target` moves only with the slot-time estimate (the minimum of 64).
+- In the incident Play it started at 8.235 ms and crept up about 0.4 µs a slot: the card 25 ppm fast against the host, plus 0.01–0.03 ms
+  steps of the minimum.
+- Within a continuous run it moved at most 0.27 ms (169 runs of 5 s or more, both ao48 blocks).
+
+**Tests** (`VirtualTimelineTests`, 8):
+- the rc96-ao48-sdi-2 Play replayed from its log, with the log's µs read lag: one repeat without the band, none with it;
+- a 50 ppm drift: still one repeat per frame of drift, each later, no skips;
+- the other drift direction: unchanged;
+- a Play starting just under the edge with jitter and the 25 ppm drift: no flip;
+- a Play starting past it: one re-grid on the first pull only.
+
+**Offline check.** `scripts/decklink-loopback/analysis/ao48rewrite.py` rewrote every virtual pull of both 0.9.6 ao48 logs with the rule, and
+`ao48flip.py` and `ao48off.py` ran on the results.
+- With the band, at read lags of 0, 3 and 50 µs: 0 mid-run and 0 start flips; only the loop's wraps remain.
+- Without the band, at 3 µs: the mid-run repeat and both start flips, as logged.
+
 **What happens.** An audio-only file has no video pts, so `noteDeckLinkVirtualPull` (`App/MetalVideoRenderer.swift:5667-5705`) gives each
 card slot a pts on a virtual timeline: the last pts plus one frame while that stays within f/2 of the clock at the slot, otherwise the grid
 rounded down (`:5693-5696`). A Play whose pts−clock settles near +f/2 sits on that decision. A small move in the slot-time estimate (likely
@@ -2633,7 +2660,16 @@ clearly past the edge (f/2 plus a margin), and re-grid only on a real jump (a se
 sticky would-repeat band (entry above), which is deferred past 1.0; this one is cheaper because the virtual timeline has no window swap to
 follow. Must keep 0 skips (`CARD_PULL_MARGIN.md` I10). Verify with an ao48-only soak: 0 mid-run crossings, and the start flips gone.
 
-## ☐ LOW (0.9.7/1.0): `rc-soak-report.py` classes a virtual-timeline edge hold as "other" (Robbie, 2026-12-04)
+## ✅ FIXED 2026-12-05 (uncommitted at the time of writing): `rc-soak-report.py` classes a virtual-timeline edge hold as "other" (Robbie, 2026-12-04)
+
+**Fixed.** `rc-soak-report.py` now names the class **virtual-timeline edge**:
+- what it is: a hold on `(virtual)` lines whose pts−clock crosses from the repeat side of +f/2 (within 0.5 ms below it, up to 0.5 ms past
+  the 1 ms band) to the matching −f/2 side in one step;
+- how it is printed: with its time after the Play and both offsets;
+- its gate rule: it **fails** (`VEDGE_MAX = 0`, Robbie, 2026-12-05).
+
+Re-run over `manifold-rc096`, the report names the one hold, `virtual-timeline edge: FAILS (VEDGE_MAX 0) · 7.683 s after the play ·
+pts−clock +7.97 → -8.48 ms`. Nothing else in the report changed.
 
 The 0.9.6 night's audio-only hold (entry above) was reported as `other: FAILS · no C+ reference in force`, the same class as an
 unexplained hold. **Add a gate class "virtual-timeline edge":** a hold on `[CADENCE] … (virtual)` lines where pts−clock crosses ±f/2
