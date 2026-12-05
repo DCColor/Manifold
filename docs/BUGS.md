@@ -1891,6 +1891,156 @@ measured behavior, or buys nothing for users, close to a release. Each entry say
 
 ---
 
+## ☐ PRE-SHIP (1.0), PLANNED 2026-12-05, AWAITING ROBBIE'S OK: a Keychain fault keeps the app usable with no end, skipping revocation and the trial (Robbie, 2026-12-05)
+
+Source: Graviton_Licenses `LICENSING_SYSTEM.md:509-512` ("Not killed that launch: Manifold, when it cannot read the license
+from the Keychain"). Read-only so far. Nothing built.
+
+### Confirmed from the code
+
+1. **Any refused license read makes the app usable, and no limit applies.** `isUsable` is `keychainFaultStatus != nil ||
+   state.permitsUse` (`App/LicenseManager.swift:548-550`). The fault clause wins over every verdict, including a locked
+   license and an expired trial. The comment says the cost is "at worst … an extra session" (`:541-542`). That is wrong:
+   the user gets one extra session on every launch where the read fails, with no limit.
+2. **All three hold paths return before the server check.** The key read refused: `:627-642`. The trial clock refused:
+   `:648-657`. The license fields refused: `:662-670`. `client.checkIfDue()` is at `:697`, so a launch that faults never
+   reaches revocation. A revoked license is locked only by a launch that reads the Keychain and is due
+   (`LicenseClient.swift:243-248`, 7 days, `:106`).
+3. **Trial path.** A trial user has no key item, so the key read is `.absent`, and the first item that can prompt is
+   `trial.firstLaunch`. `TrialManager.recordLaunchAndEvaluate` returns `.unknown` on any failed read: first launch, the void
+   flag or last-seen (`:80-85`, `:98-102`, `:107-111`). `.unknown` is neither active nor expired (`:41-50`), and `bootstrap`
+   turns it into a fault (`:648-657`). So an EXPIRED trial becomes usable when the user cancels one dialog. The same happens
+   when the key read itself fails: the trial is never evaluated (`gatherAtLaunch`, `:404-406`).
+4. **What counts as a fault.** Any status other than success or not-found, including `errSecUserCanceled` (-128) and
+   `errSecInteractionNotAllowed` (`App/KeychainStore.swift:49-53`, `:247-250`). A team-signed build reads its items without a
+   prompt (partition list `teamid:8UQ7MDM87B`, `KeychainStore.swift:139-142`). A shipped build therefore prompts only when
+   the login keychain is locked or its ACL is broken. Inferred, not reproduced: locking the login keychain and canceling the
+   unlock dialog would bring up this fault on a release build every time.
+5. **A second route: never answer the dialog.** While the gather is blocked on a prompt, `state` stays `.indeterminate`.
+   `gateDecision` is then `.undetermined` (`:567-570`), and `.undetermined` disables nothing (`:1026`, `:1038`). The dialog
+   belongs to another process, so Manifold stays usable for as long as it is left open. This is parked item B of the 0.9.6
+   entry below. Not observed directly; the 0.9.6 entry describes the undetermined state lasting while the dialog is up.
+6. **No other readers.** Apart from the gate, only `WindowDeck.swift:2107` (`gateDecision`), the Settings section
+   (`LicenseManager.swift:854-882`, `:908-911`) and `DiagnosticsExport.swift:655` read the fault.
+
+### Proposed: a bounded fail-open
+
+**D1 — what is recorded, and where.** One number: `license.keychainFaultGraceUntil`, a time in epoch seconds, in the
+preferences plist (`com.graviton.manifold`), outside the Keychain. It is not personal data and not a secret. It is the end of
+the grace window, not the time of the last read, so that the trial can cap it (D2). It is written only when the Keychain
+answered, from `apply()`, the one place verdicts are published (`:710-741`):
+- licensed (active or pending): now + 7 days;
+- trial active: the trial's end (`firstLaunch` + 7 days). Since the trial is 7 days long, this is always ≤ now + 7 days. A
+  fault therefore never extends a trial past its recorded end, and never starts a new one;
+- locked, trial expired or unlicensed: the key is removed, so there is no grace. This covers a revocation learned by
+  `checkIfDue` (it goes through `apply`) and a deactivation.
+- This is a deliberate exception to "no license state in the plist" (`:443-447`), and that comment changes to say so. It is
+  Manifold's own policy, not the shared client's: `LicenseClient` and `license.js` are not touched, and the client stays
+  the only writer of the activation record.
+
+**D2 — why it does not anchor on `licenseLastValidatedAt`.** That field moves only when the server says valid
+(Graviton-Releases `CLAUDE.md:63-65`). Anchoring on it would gate a licensed user who has been offline for 7 days if a Keychain
+fault happened as well. That is an offline lockout, which `CLAUDE.md:66-68` rules out. Anchoring on the last launch where the
+Keychain answered keeps the two separate: offline never locks anyone out, and a Keychain fault locks out only after 7 days.
+**Cost:** a revoked user who cancels every launch is locked no later than 7 days after their last good read. That can be
+about 14 days after the last server check (the check interval plus the grace), against 7 days today for a user whose Keychain
+works. The cached key could close that gap, but it is a secret and stays in the Keychain.
+
+**D3 — reading it on a fault.** `isUsable` becomes `(keychainFaultStatus != nil && faultGraceActive) || state.permitsUse`.
+`faultGraceActive` is true when the stored value is present and now < value ≤ now + 7 days + 5 minutes. A missing value
+means no grace. So does a value further out than any value the app could have written, which is logged as implausible. The
+plist can be edited, so this stops cancel-the-dialog and lock-the-keychain. It does not stop someone who edits the plist and
+then cancels the dialog. That person could also patch the binary. Signing the value would only hide it: the key would have to
+ship in the app.
+
+**D4 — the Keychain gate, not "trial ended".** Once the grace has run out, the gate (`gateDecision == .gated`) shows a
+Keychain-specific screen. Its own branch in `LicenseGateView` (`:956-1008`), chosen by `state == .keychainUnreadable`:
+- title "Manifold can't read its license", then: the Keychain refused the read; nothing was lost or changed; unlock the login
+  keychain, or allow Manifold's access when macOS asks, then Try Again. The OSStatus stays in the log and in Export Diagnostics,
+  as decided in 0.9.6 item 23. Final wording comes at build time.
+- **Try Again** (the default button) calls a new `LicenseManager.retryLicenseRead()`. It runs `gatherAtLaunch` again,
+  through the same decision as `bootstrap`, then the same post-publish steps (plist sync, `checkIfDue`). Steps 1-4 of
+  `bootstrap` move into one `decide(from: LaunchRead)` that both call. `startupOnce` keeps guarding startup alone; a retry is
+  guarded by `isWorking`.
+- **No key field.** Activation has to write to the same Keychain, and it would spend a machine slot to fix something that is
+  not a licensing problem. Settings already hides key entry during a fault for this reason (`:864-866`, `:875-876`).
+- While the grace lasts, the fault banner (`userFacingKeychainFault`, `:576-581`) stops saying "running normally" with no
+  end. It says how many days are left, and Settings gets a Try Again button too.
+
+**D5 — fold in item B (the read timeout).** Without it, D1-D4 can be bypassed by leaving the dialog open (finding 5). Race
+`gatherAtLaunch` against a 20 s timer. On timeout, take the fault path, which now carries the grace. A late result goes through
+`decide(from:)` like a Try Again. B's open question was whether a late read may still write the trial clock. Recommendation:
+yes. It is the honest record of a read that was answered, it is the same write a normal launch makes, and the trial is
+Manifold's own, so `license.js` is not involved.
+
+**D6 — logging and diagnostics.** The state line gets the grace: `KEYCHAIN UNREADABLE (…) — grace until <date>` or `— no
+grace, gated`. A good read logs the value it wrote, or the removal. Export Diagnostics shows the same. These are times only;
+key, email and machine ID are never logged.
+
+**D7 — harness builds (`MANIFOLD_LICENSE_HARNESS`).** These read and write `license.keychainFaultGraceUntil.harness.<name>`.
+A harness license must not extend the real install's grace, for the same reason the key and record are redirected
+(`KeychainStore.swift:151-159`). The trial clock is still never redirected.
+
+**Rejected:** any DEBUG or environment-variable switch that removes the bound. Profile carries `DEBUG=1` and is what testers get
+(`project.yml:81-82`; the same reasoning as `KeychainStore.swift:156-159`), so it would ship the bypass.
+
+**Size.** About 150-200 lines in `LicenseManager.swift`. The pure part goes in `LicenseRecord`, as `KeychainFaultGrace`: the
+value to write for a verdict, and whether a stored value is active. About 60 lines, with 8-10 tests in the style of
+`TrialNoticeTests`: licensed, pending, trial capped at its end, expired/locked/unlicensed → removed, missing, implausible,
+expired, inside the window, and the clock-skew boundary.
+
+### The soak harness and other unsigned test runs
+
+**Today.** Every unattended script builds with `CODE_SIGNING_ALLOWED=NO` (`scripts/soak/README.md:23`) and denies the
+license prompt: `scripts/soak/soak.mjs:271`, `scripts/soak/repro/run.sh:48,96-98,141`,
+`scripts/decklink-loopback/rc-soak.py:57-64`, `w1c-run.py:47-51`, `w1c-defout.py:27-30`, `cardlock-hunt.py:72-74`. Every
+such launch is a fault, and today a fault is usable without limit.
+
+**After this change.** A denied unsigned launch never writes the grace, so it can only use one written by some other
+build. Dev builds and the real install share `com.graviton.manifold` (`project.yml:483`), so any team-signed launch
+refreshes it: Xcode's Run, or `/Applications/Manifold.app`. A soak would then run or gate depending on when someone last
+launched a signed build. That is an unrecorded rig variable, the kind the 2026-11-16 night could not untangle. When gated,
+the content is disabled and files are refused (`WindowDeck.swift:2107`), and the night fails.
+
+**How to keep it working (recommendation first):**
+1. **Build soak and test candidates signed by the team.** Drop `CODE_SIGNING_ALLOWED=NO` and let automatic signing
+   (`project.yml:500-504`) sign them as Xcode does. The partition list then lets the build read with no prompt: no fault,
+   no deny loop, and conditions closer to what ships (the 0.9.4 reference night was Developer ID). The side effect is that
+   the candidate reads the real license and trial, like Xcode's Run already does: it may run the real 7-day check, and it
+   advances `trial.lastSeen`. UNKNOWN: whether `xcodebuild` can sign non-interactively from this session (access to the
+   signing key may prompt). Try it once, attended.
+2. **Alternative, if the real record must not be touched:** signed plus `MANIFOLD_LICENSE_HARNESS=soak`, with a beta/NFR key
+   activated once into the harness service, attended. Without that key the build sees the real trial, which on this Mac is
+   presumably expired, and gates. UNKNOWN: whether that activation reuses this Mac's machine slot.
+3. **Either way, in the scripts:** keep the deny helpers as a fallback. Fail fast with a clear reason when the launch logs
+   `no grace, gated`. Record `codesign -dv` and the grace value's presence and age in the run folder.
+4. **Rejected:** clicking Allow instead of Deny. An unsigned dev build would then read and write the real record,
+   which the deny practice exists to avoid.
+
+### Predictions (to run after the OK and the build)
+
+- P1 (unit) `KeychainFaultGrace`: every case under Size passes.
+- P2 (team-signed build, real Keychain): the launch logs the grace it wrote. `defaults read` of that one key, read-only,
+  shows a time 7 days out (licensed) or the trial's end.
+- P3 (unsigned build, `MANIFOLD_LICENSE_HARNESS=grace`, Deny): the harness grace key is absent → the Keychain gate, not "trial
+  ended". Try Again + Deny → still gated; the log shows a second attempt.
+- P4 (same, with the harness key set ≤ 7 days out, after reading and stashing it per the defaults rule): usable; the banner
+  gives the days left. Set in the past: gated. Set 30 days out: gated, logged as implausible. Restore afterwards.
+- P5 (unsigned, dialog left unanswered): `[LICENSE] state` appears about 20 s after launch on the fault path, not later.
+- P6 (`swift test`, the existing license suites): unchanged.
+
+### Open questions for Robbie
+
+1. Anchor on the last launch where the Keychain answered (D2, recommended), not on the last server validation?
+2. First launch of this build with a fault and no stored grace: gate at once (recommended: a missing value has to mean no
+   grace, or deleting it becomes the bypass), or allow one first-time grace?
+3. Fold item B into this (D5, recommended), with the late read allowed to write the trial clock?
+4. Soak: signed candidates (1, recommended) or a harness key (2)?
+5. Docs elsewhere, each in a session in that repo: update `LICENSING_SYSTEM.md:509-512`. Also say whether Graviton-Releases
+   `CLAUDE.md` § "Shared license client — decisions" should record this as Manifold-only (it does not change `license.js`).
+
+---
+
 ## ☐ 0.9.7: a camera-raw MXF says "an unrecognized codec" — name Sony X-OCN (and ARRIRAW in MXF) in the failed-open message (Robbie, 2026-12-04)
 
 **What happens.** A Sony Venice X-OCN MXF opens to 0.9.6's failed-open banner, "This file uses an unrecognized codec, which
@@ -1968,7 +2118,8 @@ once-guard (the stream-secret migration beside it has one). The baseline launch 
 the second ran on that launch and not on the final soak's is UNKNOWN (the final night's unified log has rotated away). Guard it as
 the migration is guarded.
 
-**B — a timeout on the launch keychain read (PARKED: medium, about 50–80 lines and 3–4 tests, `LicenseManager.swift`).** The read
+**B — a timeout on the launch keychain read (PARKED: medium, about 50–80 lines and 3–4 tests, `LicenseManager.swift`).** Proposed
+2026-12-05 for folding into the 1.0 Keychain-fault entry above (its D5): an unanswered dialog is a way around a bounded fail-open. The read
 is off the main thread but unbounded: an unanswered prompt leaves the state undetermined for as long as the dialog stays up. Race
 `gatherAtLaunch` against a timer (about 20 s); on timeout take the existing refusal path (hold state, write nothing, `isUsable` on the
 fault) and apply a late result through the normal path. The call itself cannot be canceled. **Needs a decision first:** a late key
