@@ -2126,6 +2126,27 @@ the content is disabled and files are refused (`WindowDeck.swift:2107`), and the
 
 ## ☐ 0.9.7: a camera-raw MXF says "an unrecognized codec" — name Sony X-OCN (and ARRIRAW in MXF) in the failed-open message (Robbie, 2026-12-04)
 
+**Status, 2026-12-05: Sony X-OCN built and checked in the app (uncommitted at the time of writing). ARRIRAW in MXF is not done
+(item 4).**
+
+**What was built.**
+- `MXFEssenceCoding` (`Packages/ManifoldCore/Sources/CodecSupport/MXFEssenceCoding.swift`) reads the header partition only and returns the
+  Picture Essence Coding labels.
+- `FrameEngine`'s failed open calls it only after `noDecoder` with codec `none` on an MXF. It logs the labels on the existing line and
+  shows "This file is Sony X-OCN (raw), which Manifold doesn’t play." Another label in the same Sony family shows "Sony camera raw";
+  anything else keeps today's text.
+- `MXFEssenceCodingTests` (11) build every header byte by byte; no real header is in the repository.
+
+**Checked.**
+- **Offline:** the same source, compiled into a throwaway tool, ran read-only on all three Venice clips. Each was recognized as Sony
+  X-OCN, and each read stopped at byte 82,604. The real label's version byte is 0x06, ignored by the match.
+- **In a team-signed Profile build** (guarded, quit by PID), opening `Venice_K35/V002C010_190813XG.mxf` logged:
+  `FrameEngine: libav open failed for V002C010_190813XG.mxf: noDecoder(name: "none", longName: nil) · picture essence coding
+  06.0e.2b.34.04.01.01.06.0e.06.04.01.02.06.05.01 (Sony X-OCN)`.
+- **On screen:** Robbie saw the banner show in that run. The script's accessibility read of the window found no banner text, so the
+  wording was not read by the script; the code sets it from the same value the line logs.
+- **Not checked in the app:** the window, timeline and output clearing, and the other two clips.
+
 **What happens.** A Sony Venice X-OCN MXF opens to 0.9.6's failed-open banner, "This file uses an unrecognized codec, which
 Manifold doesn't play." FFmpeg reports the stream as `Video: none` (Sony MXF, about 1.5 Gb/s; Robbie's ffprobe). The message is
 true but unhelpful: the file is camera raw, and the banner should say so, for example "This file is Sony X-OCN (raw), which

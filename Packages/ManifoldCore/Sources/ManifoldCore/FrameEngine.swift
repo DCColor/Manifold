@@ -3956,15 +3956,28 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                     + "src \(info.sourcePixelFormat), range \(info.rangeName), "
                     + "matrix \(info.matrixName), audio=\(info.hasAudio)")
             } catch {
-                print("FrameEngine: libav open failed for \(url.lastPathComponent): \(error)")
+                // A camera-raw MXF (0.9.7; docs/BUGS.md, "name Sony X-OCN"): libav has no entry for Sony's labels, so its codec is
+                // `none`. Only then, read the Picture Essence Coding label from the file's header partition (never the essence) and
+                // log it on this line, so a tester's diagnostics show what was found.
+                let isMXF = url.pathExtension.lowercased() == "mxf"
+                var cameraRaw: MXFEssenceCoding.CameraRaw?
+                var essenceNote = ""
+                if case LibavFrameSource.LibavError.noDecoder(let name, _) = error, name == "none", isMXF {
+                    let labels = MXFEssenceCoding.pictureEssenceCodings(url: url)
+                    cameraRaw = MXFEssenceCoding.recognize(any: labels)
+                    essenceNote = " · picture essence coding "
+                        + (labels.isEmpty ? "not found in the header" : labels.map(MXFEssenceCoding.dotted).joined(separator: ", "))
+                        + (cameraRaw.map { " (\($0.name))" } ?? "")
+                }
+                print("FrameEngine: libav open failed for \(url.lastPathComponent): \(error)\(essenceNote)")
                 // Say why, ONCE for this load, never a silent black window: a missing decoder names the codec (J2K audit
                 // Stage 0); anything else is "Manifold couldn't open this file." with libav's reason in plain words and a
                 // next step (`OpenFailure`). `libavOpenFailed` stops seeks from retrying, so a closed banner stays closed.
                 libavOpenFailed = true
                 switch error {
                 case LibavFrameSource.LibavError.noDecoder(let name, let longName):
-                    playbackError = UnsupportedCodec.message(
-                        name: name, longName: longName, container: url.pathExtension.lowercased() == "mxf" ? "MXF" : nil)
+                    playbackError = cameraRaw?.message ?? UnsupportedCodec.message(
+                        name: name, longName: longName, container: isMXF ? "MXF" : nil)
                 case LibavFrameSource.LibavError.open(let code):
                     playbackError = OpenFailure.message(OpenFailure.reason(libavCode: code))
                 case LibavFrameSource.LibavError.noVideoStream:
