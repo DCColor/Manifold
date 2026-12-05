@@ -268,9 +268,19 @@ if (process.env.SOAK_T0) {
   pos = logText().length;
 } else {
 // ── control 1 ────────────────────────────────────────────────────────────────────────────────
-alert('Ready. Manifold is launching. Deny the licence prompt, start Audio Hijack, open the beeps file, turn looping ON, then press play.');
+alert('Ready. Manifold is launching. Deny the license prompt if one appears, start Audio Hijack, open the beeps file, turn looping ON, then press play.');
 pos = await waitForLog(/\[BUILD\] configuration=/, 'launch');
 mark('manifold launched', { pids: manifoldPids() });
+// A denied license read is usable only inside the Keychain-fault grace (docs/BUGS.md, 2026-12-05). Without one the window is
+// disabled behind the Keychain gate and the night would measure nothing: stop now, with the reason. The launch read gives
+// up after 20 s, so its verdict is in by 30 s. A team-signed build reads without a prompt and never gets here (README.md).
+{
+  const gate = await waitForTail(/KEYCHAIN GATE:[^\n]*|keychain fault grace:|\[LICENSE\] state: (?!KEYCHAIN UNREADABLE)[^\n]*/, 0, 30);  // from 0: the log is fresh, and pos counts characters, not bytes
+  if (gate && gate.startsWith('KEYCHAIN GATE:')) {
+    alert(`Stopping: Manifold is at the Keychain gate (${gate}). Quit Manifold, and soak a team-signed build.`);
+    process.exit(6);
+  }
+}
 pos = await waitForLog(/FrameEngine: loaded/, 'file loaded', pos);
 pos = await waitForLog(/\[Play\] presented (2[0-9]|3[0-9])\.\d fps/, 'playing', pos);
 if (!(await preflightUntilHeard('control 1'))) { alert('Stopping: the recorder cannot hear Manifold.'); process.exit(1); }

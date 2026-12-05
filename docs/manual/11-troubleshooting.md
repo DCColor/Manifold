@@ -93,7 +93,8 @@ Known limitations:
 | "This license is already active on … of … machines." | Every Mac on your license is used. Contact support@graviton.tools to free one. |
 | "Could not reach the license server. Check your connection and try again." | Check your internet connection. |
 | "Activated. Manifold will finish registering this Mac the next time it can reach the license server." | You're activated. Nothing to do. |
-| "Your license couldn't be read" | macOS refused Manifold access to its keychain item. This doesn't mean your license is gone. Send a diagnostics report. |
+| "Your license couldn't be read" | macOS refused Manifold access to its keychain item, or didn't answer within 20 seconds. Your license isn't lost. Manifold keeps working for up to 7 days after it last read the license (never past the end of a trial). Click **Try Again** in Settings ▸ License, or quit and reopen Manifold. If it keeps happening, send a diagnostics report. |
+| "Manifold can't read its license" | Those 7 days have run out, or Manifold has never read the license on this Mac. Unlock your login keychain, or allow Manifold's access when macOS asks, then click **Try Again**. Don't re-enter your key: that can't fix a keychain problem. |
 | "This license is no longer valid." | Contact support@graviton.tools. |
 
 ### Updates

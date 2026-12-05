@@ -17,7 +17,10 @@
 //     so a reinstall can't reset it and a clock rollback can't extend it. It applies only while the
 //     client says UNLICENSED: a locked licence is not a trial.
 //   • The app is USABLE when the client says active (pending included), or in an active trial while
-//     unlicensed, or when the Keychain refused a read (we have no standing to lock anyone out).
+//     unlicensed, or when the Keychain refused or did not answer a read AND the Keychain-fault grace
+//     is still running: up to 7 days after the last launch where the Keychain answered, never past a
+//     trial's end (`KeychainFaultGrace`, docs/BUGS.md, "a Keychain fault keeps the app usable with no
+//     end", 2026-12-05). After that a fault gates, with the Keychain gate and Try Again.
 //
 //  SECURITY: only the PUBLIC key is embedded (see `LicenseCrypto.embeddedPublicKeyBase64`). The
 //  private key must NEVER appear in Manifold source or binary. NOTHING HERE LOGS the key, the email
@@ -46,6 +49,9 @@ struct TrialStatus {
     /// user whose trial is fine, and folding it into `active` hands a fresh trial to anyone who can
     /// make a Keychain read fail. See `LicenseManager.bootstrap`, which holds instead of deciding.
     var unreadable: Bool = false
+    /// When the trial ends (epoch seconds): its start plus `trialDuration`. nil when unreadable. The Keychain-fault grace
+    /// of an active trial ends here, so a fault never extends a trial (`KeychainFaultGrace`).
+    var endsAt: Double? = nil
 
     static let unknown = TrialStatus(active: false, daysRemaining: 0, expired: false, unreadable: true)
 }
@@ -90,7 +96,8 @@ enum TrialManager {
         guard let firstStr = first.value, let firstT = Double(firstStr) else {
             KeychainStore.license.set(String(nowT), for: kFirstLaunch)
             KeychainStore.license.set(String(nowT), for: kLastSeen)
-            return TrialStatus(active: true, daysRemaining: trialDays(elapsed: 0), expired: false)
+            return TrialStatus(active: true, daysRemaining: trialDays(elapsed: 0), expired: false,
+                               endsAt: nowT + trialDuration)
         }
 
         // A refused read of the void flag must not be read as "not voided" — that would be a way
@@ -122,7 +129,8 @@ enum TrialManager {
 
         let elapsed = max(0, nowT - firstT)
         let expired = voided || elapsed >= trialDuration
-        return TrialStatus(active: !expired, daysRemaining: trialDays(elapsed: elapsed), expired: expired)
+        return TrialStatus(active: !expired, daysRemaining: trialDays(elapsed: elapsed), expired: expired,
+                           endsAt: firstT + trialDuration)
     }
 
     private static func trialDays(elapsed: TimeInterval) -> Int {
@@ -269,9 +277,10 @@ enum LicenseState: Equatable {
     case locked(message: String)
     case trial(daysRemaining: Int)
     case trialExpired
-    /// The licence exists as far as we know, and the Keychain would not let us read it.
-    /// ⚠️ NEVER RENDERED AS "unlicensed" — see `LicenseManager.userFacingKeychainFault`.
-    case keychainUnreadable(OSStatus)
+    /// The licence exists as far as we know, and the Keychain would not let us read it, or did not
+    /// answer in time. Usable only inside the Keychain-fault grace (`LicenseManager.faultGrace`).
+    /// ⚠️ NEVER RENDERED AS "unlicensed" or "trial ended" — see `LicenseManager.userFacingKeychainFault`.
+    case keychainUnreadable(KeychainFault)
     case unlicensed
 
     /// Whether this answer lets the user work. The Keychain-fault case is decided by the manager.
@@ -291,8 +300,30 @@ enum LicenseState: Equatable {
         case .locked:                   return "LOCKED"
         case .trial(let d):             return "TRIAL (\(d) day\(d == 1 ? "" : "s") remaining)"
         case .trialExpired:             return "TRIAL EXPIRED"
-        case .keychainUnreadable(let s): return "KEYCHAIN UNREADABLE (\(keychainStatusDescription(s)))"
+        case .keychainUnreadable(let f): return "KEYCHAIN UNREADABLE (\(f.description))"
         case .unlicensed:               return "UNLICENSED (no key stored)"
+        }
+    }
+}
+
+/// Why the launch could not read the license: the Keychain refused (a status), or did not answer within
+/// `KeychainFaultGrace.launchReadTimeout` (a dialog left up; 0.9.6 item B, decision D5).
+enum KeychainFault: Equatable {
+    case refused(OSStatus)
+    case timedOut
+
+    /// For the log and diagnostics. Never shown in the UI (0.9.6 item 23).
+    var description: String {
+        switch self {
+        case .refused(let status): return keychainStatusDescription(status)
+        case .timedOut: return "no answer within \(Int(KeychainFaultGrace.launchReadTimeout)) s"
+        }
+    }
+
+    var answer: KeychainFaultGrace.Answer {
+        switch self {
+        case .refused: return .refused
+        case .timedOut: return .timedOut
         }
     }
 }
@@ -445,6 +476,12 @@ final class LicenseManager: ObservableObject {
     // read. They are left where they are: adoption rule 2 deletes nothing a shipped release wrote, and
     // 0.8.4 does not need them (it reads the key first). `license.email` and `license.machineId` left
     // in privacy P1. Every licence field lives in the Keychain, written only by the client.
+    //
+    // ONE DELIBERATE EXCEPTION, and it is not licence state: `license.keychainFaultGraceUntil`, a time,
+    // the end of the Keychain-fault grace (`KeychainFaultGrace`). It has to be outside the Keychain,
+    // because it is read exactly when the Keychain will not answer. It is written by this file only
+    // (`recordFaultGrace`), only after a read the Keychain answered, and it is neither a secret nor
+    // personal data. The client is not involved.
 
     // Published from the client's status (`apply`).
     /// An activation is stored: active or locked.
@@ -478,13 +515,21 @@ final class LicenseManager: ObservableObject {
     /// ungated with no gate on screen to explain it.
     @Published private(set) var state: LicenseState = .indeterminate
 
-    /// Set when the Keychain REFUSED a licence read (never when it merely had nothing).
+    /// Set when the Keychain REFUSED a licence read, or did not answer it in time (never when it merely
+    /// had nothing).
     ///
-    /// ⚠️ THIS IS THE FLAG THAT MUST REACH THE USER, and it is the whole point of the change: the
-    /// person whose licence exists but cannot be read has to be told THAT, not told they are
-    /// unlicensed. `isUsable` returns true while it is set, so they keep working; the UI explains
-    /// rather than gates. See `userFacingKeychainFault`.
-    @Published private(set) var keychainFaultStatus: OSStatus?
+    /// ⚠️ THIS IS THE FLAG THAT MUST REACH THE USER: the person whose licence exists but cannot be read
+    /// has to be told THAT, not told they are unlicensed or that their trial ended. Inside the grace
+    /// (`faultGrace`) they keep working and the UI explains; after it, the Keychain gate explains and
+    /// offers Try Again. See `userFacingKeychainFault`.
+    @Published private(set) var keychainFault: KeychainFault?
+
+    /// While `keychainFault` is set: the grace this fault found in the preferences plist. `.active` is
+    /// usable; anything else gates. nil when there is no fault.
+    @Published private(set) var faultGrace: KeychainFaultGrace.Stored?
+
+    /// Re-reads the grace while a fault is in it, so a session that outlives its grace gates then.
+    private var graceExpiryTask: Task<Void, Never>?
 
     /// The trial's launch notice, "3 days left in your trial." (docs/BUGS.md, 0.9.6 UI polish item 34; `TrialNotice`): set
     /// the first time this launch the state is a trial with 3 days or fewer left, and taken by the first window that shows
@@ -531,22 +576,23 @@ final class LicenseManager: ObservableObject {
     }
 
     /// The one gate the app reads. Licensed (the client says active, pending included) OR in an
-    /// active trial while unlicensed OR we could not read the Keychain and therefore have no
-    /// standing to lock anyone out. A LOCKED licence is none of these: it gates, with its message.
+    /// active trial while unlicensed OR the Keychain would not answer and the Keychain-fault grace is
+    /// still running. A LOCKED licence is none of these: it gates, with its message.
     ///
-    /// ⚠️ THE THIRD CLAUSE FAILS OPEN, DELIBERATELY. A Keychain read can fail for reasons that are
-    /// entirely the user's machine's business — a keychain not yet unlocked, a denied prompt, a
-    /// login keychain in a bad state — and every one of them is transient. Gating on an unknown
-    /// would take a paying, licensed user and show them a wall, which is both wrong and unfixable
-    /// from their side. Failing open costs us, at worst, an unlicensed user with a broken keychain
-    /// getting an extra session; the banner tells them what happened either way.
+    /// ⚠️ THE THIRD CLAUSE FAILS OPEN, BUT ONLY FOR SO LONG. A Keychain read can fail for reasons that
+    /// are entirely the user's machine's business — a keychain not yet unlocked, a denied prompt, a
+    /// login keychain in a bad state — and most of them are transient, so a paying user is not walled
+    /// off on the first one. Until 2026-12-05 this clause had no end: canceling the dialog made an
+    /// expired trial or a revoked licence usable on every launch, and skipped the server check. Now
+    /// the grace is the one an answered launch wrote down: 7 days, never past a trial's end, none
+    /// after a locked, expired or unlicensed verdict (`KeychainFaultGrace`, docs/BUGS.md).
     ///
     /// ⚠️ DO NOT CONSULT THIS BEFORE `bootstrap` HAS ANSWERED — use `gateDecision`, which is the
     /// three-way form and the only thing the gate reads. Every clause below is a reason to say YES,
     /// so `false` from this property means "we looked and the answer is no", NOT "we have not
     /// looked". Those were the same value once and that is the bug this file's fourth state fixes.
     var isUsable: Bool {
-        keychainFaultStatus != nil || state.permitsUse
+        (keychainFault != nil && faultGrace?.isActive == true) || state.permitsUse
     }
 
     /// What the gate does right now — the three-way form of `isUsable`, and the ONLY thing
@@ -561,24 +607,44 @@ final class LicenseManager: ObservableObject {
     ///   • It costs a real hazard to do the opposite. A `bootstrap` that never returns would leave
     ///     the app permanently DEAD — every control disabled, no gate on screen to say why, and no
     ///     way for the user to tell that from a crash.
-    ///   • It is the call `isUsable` already makes one clause up. A REFUSED Keychain read fails
-    ///     open, because we have no standing to lock anyone out on an unknown. Not-yet-asked is a
-    ///     strictly weaker claim than could-not-read, so it cannot warrant a harsher response.
+    ///   • It is BOUNDED: the launch read gives up after `KeychainFaultGrace.launchReadTimeout` and
+    ///     takes the fault path (`readAndDecide`). Before that timeout, a Keychain dialog left
+    ///     unanswered kept the app undetermined, and so usable, for as long as it stayed up.
     var gateDecision: GateDecision {
         if case .indeterminate = state { return .undetermined }
         return isUsable ? .open : .gated
     }
 
-    /// The user-facing explanation for a refused read, or nil when there is nothing to say.
-    ///
-    /// Says three things in order, because a message that only said the first would read as an
-    /// accusation: it is not their fault, they have not lost anything, and they are not blocked.
-    var userFacingKeychainFault: String? {
-        guard keychainFaultStatus != nil else { return nil }   // the status itself is in the log (item 23)
-        return """
-               Manifold couldn't read your license from the Keychain.                This does not mean your license is gone — it is still stored, and nothing has been                changed or removed. Manifold is running normally in the meantime. Quitting and                reopening usually clears it; if it keeps happening, send a diagnostics report                (Help ▸ Export Diagnostics…) rather than re-entering your key.
-               """
+    /// The days left in the Keychain-fault grace, or nil when there is no fault or no grace.
+    var faultGraceDaysLeft: Int? {
+        guard keychainFault != nil, case .active(let until)? = faultGrace else { return nil }
+        return KeychainFaultGrace.daysLeft(until: until, now: Date().timeIntervalSince1970)
     }
+
+    /// The user-facing explanation for a Keychain fault, or nil when there is nothing to say.
+    ///
+    /// Says, in order: what happened, that it is not their fault and nothing is lost, and then either
+    /// how long they can keep working or what to do now. The OSStatus is in the log and in Export
+    /// Diagnostics, not here (0.9.6 item 23).
+    var userFacingKeychainFault: String? {
+        guard let fault = keychainFault else { return nil }
+        let what: String
+        switch fault {
+        case .refused:
+            what = "Manifold couldn’t read your license from the Keychain."
+        case .timedOut:
+            what = "The Keychain didn’t answer when Manifold asked for your license. If macOS is showing a Keychain dialog, answer it."
+        }
+        let lost = "Your license isn’t lost: nothing was changed or removed."
+        let report = "If this keeps happening, send a diagnostics report (Help ▸ Export Diagnostics…) rather than re-entering your key."
+        if let days = faultGraceDaysLeft {
+            return "\(what) \(lost) Manifold will keep working for \(days) more day\(days == 1 ? "" : "s"); after that it needs to read "
+                + "your license again. Click Try Again in Settings ▸ License, or quit and reopen Manifold. \(report)"
+        }
+        return "\(what) \(lost) Unlock your login keychain, or allow Manifold’s access when macOS asks, then click Try Again. \(report)"
+    }
+
+    // MARK: - Launch
 
     /// Call once at launch. Evaluates the trial, reads the stored key and the licence fields,
     /// publishes what the license client says about them (offline: signature, expiry, stored
@@ -605,53 +671,83 @@ final class LicenseManager: ObservableObject {
             print("[LICENSE] public-key self-check: OK (embedded key round-trips)")
         }
         #endif
-
-        // ── 1. ONE GATHER, OFF THE MAIN ACTOR. The stored key and the trial clock, in one hop. ──
-        //
-        // ⚠️ THIS IS THE ONLY I/O LEFT IN THIS FUNCTION, AND THAT IS THE POINT. It used to hold
-        // four to eight synchronous `securityd` round trips inline on the main actor, which meant
-        // the main run loop could not turn — so the first window never painted and the app looked
-        // hung rather than slow (docs/BUGS.md, 2026-09-09). Everything from here to the end of this
-        // function runs on the main actor against values already in hand: no second stall, and no
-        // moment in which a half-decided state can be composed into a frame.
-        //
-        // The key is read UNCONDITIONALLY — no plist boolean gates it, which is the ordering fix
-        // described above and is unchanged by this one.
         if KeychainStore.licenseItemsRedirected {
             NSLog("[LICENSE] DEBUG: license items redirected to a harness Keychain service; "
-                  + "the preferences plist is not consulted")
+                  + "the preferences plist's legacy values are not consulted; fault grace key %@", faultGraceKey)
         }
-        let launch = await LicenseKeychain.gatherAtLaunch(keyAccount: LicenseRecordStore.keyAccount, store: store)
+        await readAndDecide()
+    }
+
+    /// Try Again, from the Keychain gate and from Settings: the launch read and decision, once more.
+    /// Not guarded by `startupOnce` (that guards startup alone); guarded by `isWorking`.
+    func retryLicenseRead() async {
+        guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        NSLog("[LICENSE] Try Again: reading the license again")
+        await readAndDecide()
+    }
+
+    /// ── 1. ONE GATHER, OFF THE MAIN ACTOR, AND NO LONGER THAN 20 s. ──
+    ///
+    /// ⚠️ THE GATHER IS THE ONLY I/O BEFORE THE PUBLISH, AND THAT IS THE POINT. It used to hold four to
+    /// eight synchronous `securityd` round trips inline on the main actor, which meant the main run loop
+    /// could not turn — so the first window never painted and the app looked hung rather than slow
+    /// (docs/BUGS.md, 2026-09-09). Everything in `decide` up to the publish runs on the main actor
+    /// against values already in hand: no second stall, and no moment in which a half-decided state can
+    /// be composed into a frame.
+    ///
+    /// The key is read UNCONDITIONALLY — no plist boolean gates it.
+    ///
+    /// ⚠️ THE TIMEOUT (0.9.6 item B, decision D5). A Keychain call blocked on a dialog cannot be
+    /// canceled, and while it waits the state is `.indeterminate`, which disables nothing. So after
+    /// `launchReadTimeout` this takes the fault path, with its grace. The read runs on, and when it
+    /// answers, its result goes through `decide` like any other — trial clock writes included, since
+    /// they are what a normal launch writes for a read that was answered.
+    private func readAndDecide() async {
+        let store = self.store
+        let outcome = await TimedRead.run(
+            timeout: KeychainFaultGrace.launchReadTimeout,
+            work: { await LicenseKeychain.gatherAtLaunch(keyAccount: LicenseRecordStore.keyAccount, store: store) },
+            late: { [weak self] launch in await self?.decideLate(launch) })
+        switch outcome {
+        case .value(let launch):
+            await decide(from: launch)
+        case .timedOut:
+            NSLog("[LICENSE] ⚠️ the license read had no answer in %d s — taking the fault path; a late answer will be applied",
+                  Int(KeychainFaultGrace.launchReadTimeout))
+            enterFault(.timedOut)
+        }
+    }
+
+    private func decideLate(_ launch: LicenseKeychain.LaunchRead) async {
+        NSLog("[LICENSE] the license read answered after the timeout — applying it")
+        await decide(from: launch)
+    }
+
+    /// Steps 2 to 4 of a launch, and the best-effort tail, from one gather's result. Shared by the
+    /// launch, a late answer and Try Again.
+    private func decide(from launch: LicenseKeychain.LaunchRead) async {
         let keyRead = launch.key
 
         if let status = keyRead.failureStatus {
-            // ── HOLD. Change nothing, decide nothing, gate nobody. ──
+            // ── HOLD. Change nothing and write nothing; the grace decides whether this launch works. ──
             //
-            // We do not know whether a licence is stored, so every available action is wrong:
-            // clearing activation punishes a licensed user, starting a trial rewards a broken
-            // read, and gating locks out someone who may well be paid up. The published state
-            // keeps whatever the cache said, `isUsable` returns true on the fault alone, and the
-            // banner explains it. The trial is not even evaluated — its clock lives in the same
-            // keychain that just refused us, so it would only produce a second unknown.
-            keychainFaultStatus = status
-            state = .keychainUnreadable(status)
-            lastMessage = userFacingKeychainFault
-            NSLog("[LICENSE] state: %@", state.summary)
+            // We do not know whether a licence is stored, so clearing activation would punish a
+            // licensed user and starting a trial would reward a broken read. The trial is not even
+            // evaluated — its clock lives in the same keychain that just refused us.
             NSLog("[LICENSE] ⚠️ license read refused — holding all state; nothing written, nothing cleared")
+            enterFault(.refused(status))
             logLegacyValuesLeftInPlace(reason: "the license could not be read from the Keychain")
             return
         }
-        keychainFaultStatus = nil
 
         // ── 2. Trial. Evaluated inside the gather, and only because the key read answered. ──
         trial = launch.trial
         if trial.unreadable {
             // The key read succeeded and the trial clock did not — a narrow window, but it means
             // the same thing and gets the same treatment.
-            keychainFaultStatus = errSecAuthFailed
-            state = .keychainUnreadable(errSecAuthFailed)
-            lastMessage = userFacingKeychainFault
-            NSLog("[LICENSE] state: %@", state.summary)
+            enterFault(.refused(errSecAuthFailed))
             logLegacyValuesLeftInPlace(reason: "the trial clock could not be read from the Keychain")
             return
         }
@@ -661,12 +757,9 @@ final class LicenseManager: ObservableObject {
         switch launch.fields {
         case .failure(let error)?:
             // The key is there and the record behind it cannot be read: the same hold as a refused
-            // key. Nothing is written over it (adoption rule 6), nobody is gated.
-            keychainFaultStatus = error.status
-            state = .keychainUnreadable(error.status)
-            lastMessage = userFacingKeychainFault
-            NSLog("[LICENSE] state: %@", state.summary)
+            // key. Nothing is written over it (adoption rule 6).
             NSLog("[LICENSE] ⚠️ could not %@ — holding all state; nothing written, nothing cleared", error.step)
+            enterFault(.refused(error.status))
             return
         case .success(let read)?:
             fields = read
@@ -675,6 +768,9 @@ final class LicenseManager: ObservableObject {
         }
 
         // ── 4. What the client says, decided offline: no network before the publish. ──
+        // The Keychain answered: the fault (if a timeout or an earlier try left one) is over, and
+        // `apply` records the grace this verdict earns.
+        clearFault()
         apply(client.status(from: fields))
         if let key = keyRead.value, case .unlicensed = client.status(from: fields),
            LicenseCrypto.verifiedPayload(key) == nil {
@@ -704,6 +800,118 @@ final class LicenseManager: ObservableObject {
         }
         apply(result.status)
         if result.changed { NSLog("[LICENSE] state: %@", state.summary) }
+    }
+
+    // MARK: - The Keychain-fault grace
+
+    /// The preferences key for this build: the real one, or the harness's own (decision D7).
+    /// The grace's one reader and writer; a harness build's is its own key only (`KeychainFaultGraceStore`).
+    private let faultGraceStore = KeychainFaultGraceStore(defaults: .standard, harnessName: KeychainStore.licenseHarnessName)
+    private var faultGraceKey: String { faultGraceStore.key }
+
+    private func storedFaultGrace() -> Double? { faultGraceStore.stored }
+
+    private static func logTime(_ t: Double) -> String {
+        ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: t))
+    }
+
+    /// A read the Keychain did not answer. Writes nothing; the grace decides whether this launch works.
+    private func enterFault(_ fault: KeychainFault) {
+        let decision = faultGraceStore.decideFault(fault.answer, now: Date().timeIntervalSince1970)
+        keychainFault = fault
+        faultGrace = decision.grace
+        state = .keychainUnreadable(fault)
+        lastMessage = userFacingKeychainFault
+        NSLog("[LICENSE] state: %@", state.summary)
+        logFaultGrace()
+        scheduleGraceRecheck()
+    }
+
+    private func clearFault() {
+        // The fault's own text goes with it, or a successful Try Again would leave it on screen.
+        if keychainFault != nil { lastMessage = nil }
+        keychainFault = nil
+        faultGrace = nil
+        graceExpiryTask?.cancel()
+        graceExpiryTask = nil
+    }
+
+    /// One line per fault, and ⚠️ THE "KEYCHAIN GATE:" PREFIX IS MATCHED BY THE SOAK AND TEST HARNESSES,
+    /// which stop with that reason rather than run a night against a gated window. Keep it.
+    private func logFaultGrace() {
+        let now = Date().timeIntervalSince1970
+        switch faultGrace {
+        case .active(let until)?:
+            NSLog("[LICENSE] keychain fault grace: %d day(s) left (until %@) — usable",
+                  KeychainFaultGrace.daysLeft(until: until, now: now), Self.logTime(until))
+        case .expired(let until)?:
+            NSLog("[LICENSE] KEYCHAIN GATE: no grace (it ended %@) — gated until the license can be read", Self.logTime(until))
+        case .implausible(let until)?:
+            NSLog("[LICENSE] KEYCHAIN GATE: no grace (stored value %@ is further out than any this build writes; ignored) "
+                  + "— gated until the license can be read", Self.logTime(until))
+        case .none?, nil:
+            NSLog("[LICENSE] KEYCHAIN GATE: no grace (none recorded) — gated until the license can be read")
+        }
+    }
+
+    /// While a fault is inside its grace, re-reads it every 5 minutes, so a session left open past the
+    /// grace's end gates then rather than at the next launch.
+    private func scheduleGraceRecheck() {
+        graceExpiryTask?.cancel()
+        graceExpiryTask = nil
+        guard keychainFault != nil, faultGrace?.isActive == true else { return }
+        graceExpiryTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 300 * 1_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                guard self.keychainFault != nil else { return }
+                let grace = KeychainFaultGrace.check(stored: self.storedFaultGrace(), now: Date().timeIntervalSince1970)
+                self.faultGrace = grace
+                self.lastMessage = self.userFacingKeychainFault
+                if !grace.isActive {
+                    self.logFaultGrace()
+                    return
+                }
+            }
+        }
+    }
+
+    /// After a read the Keychain answered: the grace this verdict earns, written, or removed when it
+    /// earns none. Called from `apply`, so a revocation found by the launch check, a deactivation and
+    /// an activation all update it.
+    private func recordFaultGrace() {
+        guard keychainFault == nil else { return }
+        let verdict: KeychainFaultGrace.Verdict
+        switch state {
+        case .licensed(_, let pending): verdict = .licensed(pending: pending)
+        // A trial whose end is unknown earns nothing: a fault must never count a trial as active
+        // without its recorded end.
+        case .trial: verdict = trial.endsAt.map { .trial(endsAt: $0) } ?? .unlicensed
+        case .locked: verdict = .locked
+        case .trialExpired: verdict = .trialExpired
+        case .unlicensed, .keychainUnreadable, .indeterminate: verdict = .unlicensed
+        }
+        // `apply` runs twice on a keyed launch (the offline status, then the check): the store writes once.
+        switch faultGraceStore.record(verdict, now: Date().timeIntervalSince1970) {
+        case .set(let until):
+            NSLog("[LICENSE] keychain fault grace recorded: until %@ (%@)", Self.logTime(until), faultGraceKey)
+        case .remove:
+            NSLog("[LICENSE] keychain fault grace removed (%@; %@)", state.summary, faultGraceKey)
+        case .leave:
+            break
+        }
+    }
+
+    /// For Export Diagnostics: the stored grace, as a time. Never anything else.
+    var storedFaultGraceSummary: String {
+        let now = Date().timeIntervalSince1970
+        switch KeychainFaultGrace.check(stored: storedFaultGrace(), now: now) {
+        case .none: return "none recorded"
+        case .active(let until):
+            return "until \(Self.logTime(until)) (\(KeychainFaultGrace.daysLeft(until: until, now: now)) day(s) left)"
+        case .expired(let until): return "ended \(Self.logTime(until))"
+        case .implausible(let until): return "IMPLAUSIBLE \(Self.logTime(until)) (ignored)"
+        }
     }
 
     /// Publishes a client status. The only place the published licence properties are set.
@@ -738,6 +946,7 @@ final class LicenseManager: ObservableObject {
                 NSLog("[LICENSE] trial notice offered: %d day(s) left", days)
             }
         }
+        recordFaultGrace()
     }
 
     // MARK: - The preferences plist (privacy P1)
@@ -775,7 +984,7 @@ final class LicenseManager: ObservableObject {
         do {
             switch try await client.activate(rawKey) {
             case .activated(_, _, _, let accepted):
-                keychainFaultStatus = nil
+                clearFault()
                 if let status = try? await client.status() { apply(status) }
                 lastMessage = accepted ? Self.pendingMessage : "Activated. Welcome!"
                 NSLog("[LICENSE] activation %@ — state: %@",
@@ -817,7 +1026,7 @@ final class LicenseManager: ObservableObject {
     func deactivate() async {
         do {
             try await client.deactivate()
-            keychainFaultStatus = nil
+            clearFault()
             apply(.unlicensed)
             lastMessage = "Deactivated on this machine. Note: the server still counts this machine until an admin deregisters it."
         } catch {
@@ -861,10 +1070,17 @@ struct LicenseSettingsSection: View {
                 }
             }
             statusRow
-            // The `keychainFaultStatus == nil` clause is the point: no key entry while the read is
-            // merely refused. Offering the field would invite a re-activation that spends a second
-            // machine slot to fix a problem that is not a licensing problem at all.
-            if license.gateDecision == .undetermined {
+            // No key entry and no deactivation during a Keychain fault: Try Again only. A key field
+            // would invite a re-activation that spends a second machine slot to fix a problem that is
+            // not a licensing problem at all, and Deactivate would tear down a licence we could not
+            // read — the undetermined branch's mistake, below.
+            if license.keychainFault != nil {
+                HStack(spacing: 8) {
+                    Button("Try Again") { Task { await license.retryLicenseRead() } }
+                        .disabled(license.isWorking)
+                    if license.isWorking { ProgressView().controlSize(.small) }
+                }
+            } else if license.gateDecision == .undetermined {
                 // ⚠️ NEITHER CONTROL, and this needed a third branch rather than a clause on the
                 // first one. Falling into the `else` while undetermined was the worse half of the
                 // bug: it offered "Deactivate on this machine" — tearing down a licence we have not
@@ -872,15 +1088,15 @@ struct LicenseSettingsSection: View {
                 // milder error in the same family, inviting a re-activation that spends a second
                 // machine slot before anything has been established as wrong.
                 EmptyView()
-            } else if !(license.licenseActivated && license.licenseValidated),
-                      license.keychainFaultStatus == nil {
+            } else if !(license.licenseActivated && license.licenseValidated) {
                 keyEntry
                 // Locked: a new key is the way out, and so is clearing the locked one.
                 if license.licenseActivated { deactivateButton }
             } else {
                 deactivateButton
             }
-            if let msg = license.lastMessage {
+            // The fault's own text is already the block at the top.
+            if let msg = license.lastMessage, msg != license.userFacingKeychainFault {
                 Text(msg).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -905,9 +1121,13 @@ struct LicenseSettingsSection: View {
             LabeledContent("Status") {
                 Text("Checking…").foregroundStyle(.secondary)
             }
-        } else if license.keychainFaultStatus != nil {
+        } else if license.keychainFault != nil {
             LabeledContent("Status") {
-                Text("Couldn’t read the Keychain — status unknown").foregroundStyle(.orange)
+                if let days = license.faultGraceDaysLeft {
+                    Text("Couldn’t read the Keychain — \(days) day\(days == 1 ? "" : "s") left to fix it").foregroundStyle(.orange)
+                } else {
+                    Text("Couldn’t read the Keychain — Manifold is locked until it can").foregroundStyle(.orange)
+                }
             }
         } else if case .locked = license.state {
             // The client's message is the `lastMessage` line under the controls.
@@ -951,10 +1171,58 @@ struct LicenseSettingsSection: View {
     }
 }
 
-/// The blocking gate: shown over the app when it is NOT usable (trial expired and not licensed).
-/// The app's features stay unreachable behind this until a key activates.
+/// The blocking gate: shown over the app when it is NOT usable. Two screens, never mixed:
+///
+///   • the LICENSE gate — trial ended, or license locked — with key entry; the app's features stay
+///     unreachable behind it until a key activates;
+///   • the KEYCHAIN gate — the license could not be read and the Keychain-fault grace has run out
+///     (`KeychainFaultGrace`). It says so, offers Try Again, and offers NO key field: activating
+///     writes to the same Keychain, and would spend a machine slot on a problem that is not a
+///     licensing problem. ⚠️ NEVER "trial ended" here — we do not know that.
 struct LicenseGateView: View {
     @ObservedObject private var license = LicenseManager.shared
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.92).ignoresSafeArea()
+            Group {
+                if license.keychainFault != nil {
+                    KeychainGateContent(license: license)
+                } else {
+                    LicenseGateContent(license: license)
+                }
+            }
+            .padding(40)
+            .frame(maxWidth: 460)
+        }
+    }
+}
+
+private struct KeychainGateContent: View {
+    @ObservedObject var license: LicenseManager
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "lock.circle").font(.system(size: 46)).foregroundStyle(.secondary)
+            Text("Manifold can’t read its license")
+                .font(.title2).bold()
+            if let fault = license.userFacingKeychainFault {
+                Text(fault)
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Button("Try Again") { Task { await license.retryLicenseRead() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(license.isWorking)
+                if license.isWorking { ProgressView().controlSize(.small) }
+            }
+        }
+    }
+}
+
+private struct LicenseGateContent: View {
+    @ObservedObject var license: LicenseManager
     @State private var keyField = ""
 
     private var isLocked: Bool {
@@ -963,46 +1231,32 @@ struct LicenseGateView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.92).ignoresSafeArea()
-            VStack(spacing: 18) {
-                Image(systemName: "lock.circle").font(.system(size: 46)).foregroundStyle(.secondary)
-                // Locked is not a trial that ended: say which, and the client's message says why.
-                Text(isLocked ? "Your Manifold license is locked" : "Your Manifold trial has ended")
-                    .font(.title2).bold()
-                Text("Enter a license key to continue using Manifold.")
-                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                // Belt and braces: `isUsable` already returns true on a fault, so this view should
-                // be unreachable in that state. If a future edit to `isUsable` breaks that, the
-                // gate says the true thing rather than the accusatory one.
-                if let fault = license.userFacingKeychainFault {
-                    Text(fault)
-                        .font(.callout).foregroundStyle(.orange)
-                        .multilineTextAlignment(.center).frame(maxWidth: 380)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        VStack(spacing: 18) {
+            Image(systemName: "lock.circle").font(.system(size: 46)).foregroundStyle(.secondary)
+            // Locked is not a trial that ended: say which, and the client's message says why.
+            Text(isLocked ? "Your Manifold license is locked" : "Your Manifold trial has ended")
+                .font(.title2).bold()
+            Text("Enter a license key to continue using Manifold.")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
 
-                HStack(spacing: 8) {
-                    TextField("MNFL-…", text: $keyField)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .frame(width: 300)
-                        .onSubmit { Task { await license.activate(key: keyField) } }
-                    Button("Activate") { Task { await license.activate(key: keyField) } }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(license.isWorking || keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if license.isWorking { ProgressView().controlSize(.small) }
-                if let msg = license.lastMessage {
-                    Text(msg).font(.callout).foregroundStyle(.orange)
-                        .multilineTextAlignment(.center).frame(maxWidth: 380)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text("Need a key? Visit graviton.tools")
-                    .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                TextField("MNFL-…", text: $keyField)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .frame(width: 300)
+                    .onSubmit { Task { await license.activate(key: keyField) } }
+                Button("Activate") { Task { await license.activate(key: keyField) } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(license.isWorking || keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .padding(40)
-            .frame(maxWidth: 460)
+            if license.isWorking { ProgressView().controlSize(.small) }
+            if let msg = license.lastMessage {
+                Text(msg).font(.callout).foregroundStyle(.orange)
+                    .multilineTextAlignment(.center).frame(maxWidth: 380)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("Need a key? Visit graviton.tools")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }

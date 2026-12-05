@@ -19,9 +19,18 @@ SR fit (§18.7). Nothing here is part of the app build.
 - **`$CODE_ROOT/Manifold/fixtures/Manifold-Test-Sources/`** (`CODE_ROOT` defaults to `~/Code`):
   `criterion12-flash-beep-25p-60s.mov`, the file control played in Manifold.
 - **Audio Hijack** recording Manifold's output, for the mute count.
-- **A Manifold build.**
-  `xcodebuild -project Manifold.xcodeproj -scheme Manifold -configuration Profile -derivedDataPath ./.build-cc/soak-Profile CODE_SIGNING_ALLOWED=NO build`,
-  or point `MANIFOLD_APP` at any `Manifold.app`.
+- **A team-signed Manifold build** (decided 2026-12-05). A build signed by team `8UQ7MDM87B` reads its license items
+  without a prompt (the partition list, `App/KeychainStore.swift`). An unsigned build (`CODE_SIGNING_ALLOWED=NO`) gets a
+  prompt, the harness denies it, and since 2026-12-05 a denied read is usable only inside the Keychain-fault grace: up to
+  7 days after a launch where the Keychain last answered (docs/BUGS.md, "a Keychain fault keeps the app usable with no
+  end"). Past that the build sits at the Keychain gate, every window disabled. The harnesses then stop early with the
+  reason (exit 6), rather than run a night against it.
+  `xcodebuild -project Manifold.xcodeproj -scheme Manifold -configuration Profile -derivedDataPath ./.build-cc/soak-Profile build`
+  (automatic signing, `project.yml`). Tried attended 2026-12-05: signed "Apple Development", team `8UQ7MDM87B`, verified
+  clean, and that build read the license with no prompt (P2). ⚠️ Whether the signing itself asks for key access, and so
+  whether it can run unattended, is still to be confirmed. If it cannot, the fallback is a real test license activated on the soak Mac, never a code path that
+  unlocks. Or point `MANIFOLD_APP` at any team-signed `Manifold.app`. Record `codesign -dv` of the candidate in the run
+  folder.
 - **For MediaMTX runs:** the `mediamtx` binary in `$MEDIAMTX_DIR` (default `$CODE_ROOT/Manifold/fixtures/mediamtx`).
 - `node` (≥ 22, for its built-in WebSocket), `python3`, `ffmpeg`, `swiftc`.
 - **Analysis dependencies kept outside the repo on purpose** (BUGS.md, "Sync calibration mode"):
@@ -52,7 +61,7 @@ node scripts/soak/control2.mjs <manifold-log>   # control 2 of a cloudflare-long
 names the run (`<prefix>-whep-mediamtx`, …).
 
 The operator's part is spoken by the orchestrator:
-1. deny the licence prompt;
+1. deny the license prompt, if an unsigned build shows one (the orchestrator stops if the build then reaches the Keychain gate);
 2. start Audio Hijack;
 3. open the fixture, looping on, and press play;
 4. re-pick Manifold in the recorder;
@@ -195,9 +204,9 @@ python3 scripts/soak/analysis/avlag.py "${CODE_ROOT:-$HOME/Code}/_scratch/manifo
 - **Starts the listener first, then launches Manifold with `MANIFOLD_DEBUG_DIAL_URL`:** the first
   window dials it once, 2 s after it appears. There is no retry; a run with no `[SRT] transport up`
   within 60 s aborts.
-- **Needs Accessibility for the process running it.** It denies the unsigned build's license
+- **Needs Accessibility for the process running it.** It denies an unsigned build's license
   prompt and, if the launch restored no window, clicks File ▸ New Window on the launched PID. It
-  sends no keystrokes.
+  sends no keystrokes. If the denied build reaches the Keychain gate, it quits it by PID and exits 6.
 - **Serves with `-pes_payload_size 0` by default:** one AAC frame per PES, but only for frames over
   170 bytes. ffmpeg groups smaller ones (digital silence) regardless, so a replayed file whose audio
   has digital silence needs a noise floor (§18.13, §18.15). Builds before the multi-frame fix

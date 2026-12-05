@@ -4,7 +4,8 @@
 # dials the URL 2 s after it appears; no bookmark, so no keychain read), Deny the unsigned build's
 # license prompt, and wait for the file to end. No keystrokes are sent (CLAUDE.md): the build is
 # held by PID, a missing window is opened with an accessibility click on File ▸ New Window of that
-# PID, and the build is quit by PID through scripts/manifold-proc.sh.
+# PID, and the build is quit by PID through scripts/manifold-proc.sh. Exits 6 if the build is at the Keychain gate (a denied
+# license read with no Keychain-fault grace left; use a team-signed build, scripts/soak/README.md).
 #   zsh scripts/soak/repro/run.sh <label> <file.ts>
 # Environment (optional):
 #   MANIFOLD_APP  the Manifold.app, a DEBUG (Profile) build from this tree. Default: the soak build,
@@ -96,6 +97,15 @@ say_ "build is pid $APPPID"
 # Deny license prompts and wait for the app to be up (its first [LICENSE] or any 10 s of life).
 for i in {1..40}; do deny; sleep 1; grep -q "\[LICENSE\]" "$LOG" 2>/dev/null && [[ $i -ge 8 ]] && break; done
 for i in {1..5}; do deny; sleep 1; done
+# A denied read is usable only inside the Keychain-fault grace (docs/BUGS.md, 2026-12-05). Without one the build shows the
+# Keychain gate and nothing in the window works: stop now, with the reason, rather than run against a gated window.
+# A team-signed build reads without a prompt and never hits this (scripts/soak/README.md).
+gated() {
+  grep -q "KEYCHAIN GATE:" "$LOG" 2>/dev/null || return 1
+  say_ "STOP: the build is at the Keychain gate ($(grep -m1 -o 'KEYCHAIN GATE:.*' "$LOG")). Use a team-signed build (scripts/soak/README.md)."
+  kill $FPID 2>/dev/null; "$PROC" quit "$APPPID" --timeout 15; "$PROC" guard; exit 6
+}
+gated
 # A launch after a forced quit can restore with no window, and the dial fires from the first window's
 # appearance. Open one by an accessibility click on this PID's File ▸ New Window: no keystroke.
 for i in {1..3}; do
@@ -108,7 +118,7 @@ done
 
 # The hook dials once: no retry. Wait up to 60 s for the transport, denying any re-prompt meanwhile.
 up=0
-for i in {1..60}; do deny; sleep 1; grep -q "\[SRT\] transport up" "$LOG" && { up=1; break; }; done
+for i in {1..60}; do deny; sleep 1; gated; grep -q "\[SRT\] transport up" "$LOG" && { up=1; break; }; done
 [[ $up == 1 ]] || { say_ "no SRT connect — abort"; kill $FPID 2>/dev/null; [[ -n "$APPPID" ]] && "$PROC" quit "$APPPID" --timeout 15; exit 1; }
 say_ "connected"
 
@@ -138,7 +148,7 @@ if [[ -n "${LOSS:-}" ]]; then
 fi
 
 # Keep denying license re-prompts until the file ends.
-while kill -0 $FPID 2>/dev/null; do deny; sleep 5; done
+while kill -0 $FPID 2>/dev/null; do deny; gated; sleep 5; done
 say_ "ffmpeg ended ($(tail -1 "$FLOG" 2>/dev/null))"
 sleep 20
 if [[ -n "$APPPID" ]]; then

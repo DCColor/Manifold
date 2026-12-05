@@ -1891,10 +1891,93 @@ measured behavior, or buys nothing for users, close to a release. Each entry say
 
 ---
 
-## ☐ PRE-SHIP (1.0), PLANNED 2026-12-05, AWAITING ROBBIE'S OK: a Keychain fault keeps the app usable with no end, skipping revocation and the trial (Robbie, 2026-12-05)
+## ☐ PRE-SHIP (1.0), BUILT 2026-12-05, uncommitted; unit tests and attended checks P2-P5 PASSED (2026-12-05): a Keychain fault keeps the app usable with no end, skipping revocation and the trial (Robbie, 2026-12-05)
 
 Source: Graviton_Licenses `LICENSING_SYSTEM.md:509-512` ("Not killed that launch: Manifold, when it cannot read the license
-from the Keychain"). Read-only so far. Nothing built.
+from the Keychain").
+
+**Decided (Robbie, 2026-12-05), all five open questions as recommended:** (1) the grace anchors on the last launch where
+the Keychain answered; (2) a fault with nothing recorded gates at once, with the Keychain gate; (3) item B's 20 s timeout is
+folded in, and a late read still writes the trial clock; (4) soak candidates are team-signed. The xcodebuild signing is to be
+tried once with Robbie present. If it can't be done unattended, the fallback is a real test license activated on the soak
+Mac, never a code path that unlocks. The scripts stop early, with the reason, when they reach the gate; (5) `LICENSING_SYSTEM.md`
+is updated, and Graviton-Releases' shared-client decisions note that this is Manifold-only (the Electron apps store licenses
+in files, not the Keychain).
+
+### Built (2026-12-05, uncommitted)
+
+- **`KeychainFaultGrace`** (`Packages/ManifoldCore/Sources/LicenseRecord/KeychainFaultGrace.swift`): the pure decision
+  (`decide(answer, stored, now)`), the value each verdict writes, the stored-value check (none / active / expired /
+  implausible), the harness key, and `TimedRead`, the 20 s race that hands a late value to a callback. 19 tests in
+  `KeychainFaultGraceTests`: licensed, pending, trial, locked, trial expired and unlicensed × answered, refused and timed
+  out; a first launch with no value; the grace's expiry; a trial's grace ending with the trial; an implausible value; the
+  clock-tolerance boundary; a non-finite value; the harness key; days left; the timeout, both ways. LicenseRecord
+  52/52 and LicenseClient 71/71 pass. Profile and Release compile.
+- **`LicenseManager`**: `bootstrap` → `readAndDecide` (the gather under `TimedRead`) → `decide(from:)`, shared by the
+  launch, a late answer and Try Again (`retryLicenseRead`). The three hold paths call `enterFault`: it writes nothing, takes
+  the grace from the plist, and logs either `keychain fault grace: N day(s) left (until …) — usable` or `KEYCHAIN GATE: no grace
+  (…) — gated until the license can be read`. The harnesses match the `KEYCHAIN GATE:` prefix. `apply` calls `recordFaultGrace`,
+  so the launch check's revocation, deactivation and activation all update the value. `isUsable` is
+  `(keychainFault != nil && faultGrace.isActive) || state.permitsUse`. While a fault is inside its grace, the grace is re-read
+  every 5 minutes, so a session left open past its end gates then. `TrialStatus.endsAt` carries the trial's end.
+  `keychainFaultStatus: OSStatus?` became `keychainFault: KeychainFault?` (`.refused(OSStatus)` / `.timedOut`).
+- **UI**: the gate splits into the license gate (unchanged) and the Keychain gate ("Manifold can’t read its license", the
+  explanation, **Try Again**, no key field). In Settings, a fault shows Try Again in place of the key field and of
+  Deactivate. Before this, a fault fell through to "Deactivate on this machine", tearing down a license that could not be
+  read. The status row gives the days left. The fault text no longer says "running normally" with no end.
+- **Export Diagnostics**: `fault grace : until … (N day(s) left)` / `none recorded` / `ended …`, and whether a fault is
+  usable or gated. Times only.
+- **`KeychainStore.licenseHarnessName`** is readable (nil outside DEBUG). The harness grace key is
+  `license.keychainFaultGraceUntil.harness.<name>`.
+- **Harnesses**: `scripts/soak/repro/run.sh`, `scripts/soak/soak.mjs`, and `rc-soak.py`, `w1c-run.py`,
+  `w1c-defout.py` and `cardlock-hunt.py` in `scripts/decklink-loopback/` wait up to 30 s for the launch's verdict. They deny
+  prompts meanwhile, which also closes the 0.9.6 "denied only the first" gap for `rc-soak.py`. On `KEYCHAIN GATE:` they quit
+  by PID and exit 6 with the reason (`soak.mjs` asks the operator to quit). `scripts/soak/README.md`: candidates are
+  team-signed. The build command no longer has `CODE_SIGNING_ALLOWED=NO`, marked NOT YET VERIFIED until the attended try.
+- **Docs**: the manual's troubleshooting rows (`docs/manual/11-troubleshooting.md`), `docs/manual/OUTLINE.md`, and the
+  release notes draft (`docs/release-notes/next.md`, "Changed").
+
+- **`KeychainFaultGraceStore`** (same file; added 2026-12-05 after Robbie asked what a harness build can do): the grace's
+  one reader and writer, over one `UserDefaults` key, the real one or a harness's own. `LicenseManager` reads and writes
+  the grace only through it. **The harness guarantee:** a `MANIFOLD_LICENSE_HARNESS` build writes only its own key, and only
+  after an answered licensed or active-trial launch (D7). It never reads, writes or extends the real install's grace, and
+  never makes a locked, expired or unlicensed verdict usable. 8 tests in `KeychainFaultGraceStoreTests`, on a scratch
+  defaults suite, pin it: `testHarnessNeverWritesOrRemovesTheRealGrace`, `testHarnessFaultCannotBorrowTheRealGrace`,
+  `testRealFaultCannotBorrowAHarnessGrace`, `testHarnessUnusableVerdictsLeaveNothingToFaultInto`,
+  `testHarnessGraceIsNoLongerThanTheRules`, and three on the store (writes once within a minute, a remove with nothing
+  stored, a fault writes nothing). `MANIFOLD_LICENSE_HARNESS` is the only harness path into licensing
+  (`App/KeychainStore.swift:181`). `TrialManager.resetForTesting` has no caller. LicenseRecord 60/60.
+
+### Results (2026-12-05, attended, Robbie at the Mac; guarded before and after every launch, quit by PID)
+
+- **Signing try:** `xcodebuild … -derivedDataPath ./.build-cc/soak-Profile build` (no `CODE_SIGNING_ALLOWED=NO`) succeeded,
+  signed "Apple Development", `TeamIdentifier=8UQ7MDM87B`, `codesign --verify --deep --strict` clean. Build only, no launch.
+  Whether macOS put up a signing-key prompt that Robbie answered decides if it can run unattended: Robbie to confirm.
+- **P2 PASS** (team-signed, real Keychain): no prompt; `state: LICENSED (Standard)`; `keychain fault grace recorded: until
+  2026-12-12T17:15:33Z`, once; `launch check: valid`. `defaults read` of the key: launch time + 7 days.
+- **P3 PASS** (unsigned, `MANIFOLD_LICENSE_HARNESS=grace`, Deny): `KEYCHAIN GATE: no grace (none recorded)`; the window
+  read by AX showed "Manifold can’t read its license" and the no-grace text, no key field, every app control disabled.
+  Try Again (AX click) then Deny: `Try Again: reading the license again`, gated again. The real grace (P2's, running) was
+  unchanged and did not make the harness build usable; the harness key was never written.
+- **P4 PASS** (harness key set after a domain export as the stash): +3 days → `keychain fault grace: 3 day(s) left` and
+  usable, with no gate and enabled controls. Settings ▸ License showed "…keep working for 3 more days…", the status
+  "Couldn’t read the Keychain — 3 days left to fix it", Try Again, no key field and no Deactivate. −1 hour → `KEYCHAIN GATE: no
+  grace (it ended …)`. +30 days → `KEYCHAIN GATE: no grace (stored value … is further out than any this build writes;
+  ignored)`. Restored: harness key deleted. The domain matched the stash by key name except the Settings window frame,
+  which the app saved itself when License… was opened.
+- **P5 PASS** (dialog left unanswered): launch 12:18:08.55; `had no answer in 20 s` and `state: KEYCHAIN UNREADABLE (no
+  answer within 20 s)` at 12:18:28.57; the gate's "didn’t answer" text on screen. Denied at 12:18:44: `answered after the
+  timeout — applying it`, then the refusal, still gated.
+- **P1 and P6 PASS:** the unit suites, as above.
+
+**Found on the way, not changed:**
+1. The trial-unreadable path reports `errSecAuthFailed` (-25293) in the state line, Settings and diagnostics, while the
+   trial read actually got -128 (it is logged on the line before). This predates this change
+   (`App/LicenseManager.swift:747-750`). A fix carries the real status in `TrialStatus`: small, ask first.
+2. Accessibility exposes no title for the Keychain gate's Try Again button, nor for the app's other content buttons (AX
+   name, title and description are all empty). VoiceOver may announce them only as "button". Worth an Accessibility
+   Inspector pass.
+3. `defaults write -float` stores 32-bit floats, so a hand-set grace is rounded to about 128 s. It only matters for tests.
 
 ### Confirmed from the code
 
@@ -2118,8 +2201,8 @@ once-guard (the stream-secret migration beside it has one). The baseline launch 
 the second ran on that launch and not on the final soak's is UNKNOWN (the final night's unified log has rotated away). Guard it as
 the migration is guarded.
 
-**B — a timeout on the launch keychain read (PARKED: medium, about 50–80 lines and 3–4 tests, `LicenseManager.swift`).** Proposed
-2026-12-05 for folding into the 1.0 Keychain-fault entry above (its D5): an unanswered dialog is a way around a bounded fail-open. The read
+**B — a timeout on the launch keychain read.** ✅ FOLDED INTO the 1.0 Keychain-fault entry (decided 2026-12-05, its D5; built
+2026-12-05, uncommitted): 20 s, then the fault path with its grace, and a late answer applied, trial clock writes included. The read
 is off the main thread but unbounded: an unanswered prompt leaves the state undetermined for as long as the dialog stays up. Race
 `gatherAtLaunch` against a timer (about 20 s); on timeout take the existing refusal path (hold state, write nothing, `isUsable` on the
 fault) and apply a late result through the normal path. The call itself cannot be canceled. **Needs a decision first:** a late key

@@ -158,18 +158,26 @@ struct KeychainStore {
     /// redirected trial clock would be a fresh trial for anyone who sets the variable. Redirected, a
     /// build sees no licence and the real trial — nothing it could not see by deactivating.
     static let licenseItems: KeychainStore = {
-        #if DEBUG
         if let name = licenseHarnessName { return KeychainStore(service: "tools.graviton.manifold.license.harness.\(name)") }
-        #endif
         return license
     }()
 
-    /// True when `licenseItems` is the harness service. The preferences plist is then not consulted
-    /// either: its legacy licence values belong to the real install.
+    /// True when `licenseItems` is the harness service. The preferences plist's legacy licence values are
+    /// then not consulted: they belong to the real install. The Keychain-fault grace has its own key per
+    /// harness (`KeychainFaultGrace.defaultsKey(harnessName:)`), so a harness never touches the real one.
     static var licenseItemsRedirected: Bool { licenseItems.service != license.service }
 
+    /// The `MANIFOLD_LICENSE_HARNESS` name in a DEBUG build, else nil.
+    static var licenseHarnessName: String? {
+        #if DEBUG
+        return harnessNameFromEnvironment
+        #else
+        return nil
+        #endif
+    }
+
     #if DEBUG
-    private static let licenseHarnessName: String? = {
+    private static let harnessNameFromEnvironment: String? = {
         guard let raw = ProcessInfo.processInfo.environment["MANIFOLD_LICENSE_HARNESS"] else { return nil }
         let name = raw.filter { $0.isLetter || $0.isNumber || $0 == "-" }
         return name.isEmpty ? nil : name

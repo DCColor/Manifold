@@ -69,6 +69,21 @@ def guard():
     if r.returncode: say(f"GUARD TRIPPED, stopping: {r.stderr.strip()}"); sys.exit(2)
 def menu(pid, bar, item):
     sh("osascript", "-e", f'tell application "System Events" to tell (first process whose unix id is {pid}) to click menu item "{item}" of menu 1 of menu bar item "{bar}" of menu bar 1')
+def keychain_gate(log, wait=30):
+    """After a launch: the build's KEYCHAIN GATE line if it is gated, else None. A denied license read is usable only inside the
+    Keychain-fault grace (docs/BUGS.md, 2026-12-05); without one the window is disabled behind the Keychain gate, so a run
+    against it measures nothing. Waits for the launch's verdict (the read gives up after 20 s), denying prompts meanwhile.
+    A team-signed build reads without a prompt and never gates here (scripts/soak/README.md)."""
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < wait:
+        txt = open(log, errors="replace").read()
+        m = re.search(r"KEYCHAIN GATE:[^\n]*", txt)
+        if m: return m.group(0)
+        if "keychain fault grace:" in txt: return None
+        states = re.findall(r"\[LICENSE\] state: ([^\n]*)", txt)
+        if states and "KEYCHAIN UNREADABLE" not in states[-1]: return None
+        deny_licence_prompt(); time.sleep(1)
+    return None
 def deny_licence_prompt():
     """An unsigned build's licence prompt, and only that: Deny writes nothing and clears nothing. Anything else on SecurityAgent is left alone."""
     if sh("pgrep", "-x", "SecurityAgent").returncode: return False
@@ -122,6 +137,8 @@ def launch_once(label, n, gate, steps, deadline, state):
     time.sleep(7)
     if sh(PROC, "check", str(pid)).returncode: say("the build did not come up"); stop_helpers(); return "no-launch"
     deny_licence_prompt()
+    g = keychain_gate(log)
+    if g: say(f"STOP: the build is at the Keychain gate ({g}). Use a team-signed build (scripts/soak/README.md)."); quit_build(); sys.exit(6)
     sh(PROC, "open", str(pid), FIXTURE); time.sleep(3.5)
     sh(AXT, str(pid), "place", TITLE, "ASUS"); time.sleep(1.5)
     if not NO_OUTPUT:

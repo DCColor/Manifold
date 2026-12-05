@@ -652,8 +652,11 @@ enum LicenseContext {
             out.append("     a reading. Nothing here is evidence of this user's license state, and")
             out.append("     in particular the trial line does NOT mean the trial has expired.")
         }
-        if let status = mgr.keychainFaultStatus {
-            out.append("  ⚠️ KEYCHAIN FAULT: \(keychainStatusDescription(status))")
+        // The Keychain-fault grace: a time, never anything else (docs/BUGS.md, 2026-12-05).
+        out.append("  fault grace    : \(mgr.storedFaultGraceSummary)")
+        if let fault = mgr.keychainFault {
+            out.append("  ⚠️ KEYCHAIN FAULT: \(fault.description)")
+            out.append("     \(mgr.isUsable ? "Usable inside the fault grace." : "GATED: the fault grace has run out, or none was recorded.")")
             out.append("     The license state above is CACHED, not read. Do not read this report as")
             out.append("     evidence the user is unlicensed.")
         }
