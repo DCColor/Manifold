@@ -1176,19 +1176,23 @@ final class SRTClient: ObservableObject {
 
     private func logStatsIfDue(_ session: OpaquePointer) {
         #if DEBUG || MANIFOLD_TELEMETRY
-        var messages: UInt64 = 0, bytes: UInt64 = 0, timeouts: UInt64 = 0
-        ManifoldSRTSessionCopyTransportStats(session, &messages, &bytes, &timeouts)
         var stats = ManifoldSRTAccessUnitReaderStats()
         ManifoldSRTSessionCopyReaderStats(session, &stats)
 
-        NSLog("""
-              [SRT-AU] +%ds  transport: msgs=%llu bytes=%llu recvTimeouts=%llu | reader: pkts=%llu \
-              AUs=%llu key=%llu | noStartCode=%llu noVCL=%llu ptsFromDTS=%llu noDTS=%llu noPTS=%llu
-              """,
-              statsTicks, messages, bytes, timeouts,
-              stats.packetsReceived, stats.accessUnits, stats.keyframes,
-              stats.packetsWithoutStartCode, stats.packetsWithoutAccessUnit,
-              stats.accessUnitsPTSFromDTS, stats.accessUnitsWithoutDTS, stats.accessUnitsWithoutPTS)
+        // The per-second heartbeat: MANIFOLD_LIVE_VERBOSE=1 only (batch B). The AVCC warning below is an event and
+        // always logs; the session totals are logged elsewhere, always.
+        if LiveLogGates.verbose {
+            var messages: UInt64 = 0, bytes: UInt64 = 0, timeouts: UInt64 = 0
+            ManifoldSRTSessionCopyTransportStats(session, &messages, &bytes, &timeouts)
+            NSLog("""
+                  [SRT-AU] +%ds  transport: msgs=%llu bytes=%llu recvTimeouts=%llu | reader: pkts=%llu \
+                  AUs=%llu key=%llu | noStartCode=%llu noVCL=%llu ptsFromDTS=%llu noDTS=%llu noPTS=%llu
+                  """,
+                  statsTicks, messages, bytes, timeouts,
+                  stats.packetsReceived, stats.accessUnits, stats.keyframes,
+                  stats.packetsWithoutStartCode, stats.packetsWithoutAccessUnit,
+                  stats.accessUnitsPTSFromDTS, stats.accessUnitsWithoutDTS, stats.accessUnitsWithoutPTS)
+        }
 
         // A non-zero packetsWithoutStartCode means libavformat handed us AVCC (length-prefixed)
         // bytes rather than Annex-B, which the scanner cannot read — the stream would be silently

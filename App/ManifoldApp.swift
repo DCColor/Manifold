@@ -61,6 +61,11 @@ struct ManifoldApp: App {
         #if DEBUG
         MainActor.assumeIsolated { AppearanceProbe.startIfAsked() }
         #endif
+        // Live log volume (test-hook batch B, docs/TEST_HOOK_AUDIT.md §11): per-second lines only with
+        // MANIFOLD_LIVE_VERBOSE=1, the live probes only with MANIFOLD_LIVE_PROBES=1. Read once, here, before any
+        // live source or LiveClock exists; every gate reads this value and nothing re-reads the environment.
+        LiveDiagnostics.configure(LiveDiagnostics.flags(environment: ProcessInfo.processInfo.environment))
+        ManifoldWebRTCSetLiveVerbose(LiveDiagnostics.verbose)
         #if DEBUG
         // ⚠️ THE ONLY THING THAT TURNS [LIVECLOCK] ON, AND IT IS `#if DEBUG` ON PURPOSE.
         //

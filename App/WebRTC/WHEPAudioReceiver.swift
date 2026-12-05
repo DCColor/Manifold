@@ -253,9 +253,12 @@ final class WHEPAudioReceiver {
     /// stalls, `framesDecoded` stops advancing and the line goes silent — so the one failure this
     /// log exists to catch is the exact case it cannot report. Keyed to the host clock instead, it
     /// keeps talking through a total decode failure, which is when it is worth reading.
+    ///
+    /// Test-hook batch B (docs/TEST_HOOK_AUDIT.md §11): every 10 s by default, every second with
+    /// MANIFOLD_LIVE_VERBOSE=1, so it still talks through a stall. A line carrying a `note` (a refusal) keeps 1 s.
     private func heartbeat(presentation: Double? = nil, note: String? = nil) {
         let now = CACurrentMediaTime()
-        guard now - lastHeartbeat >= 1.0 else { return }
+        guard now - lastHeartbeat >= (note == nil ? LiveLogGates.flowInterval : 1.0) else { return }
         lastHeartbeat = now
         let drift = driftProbe?(clock())
         NSLog("[WHEP-AUDIO] chain — rx=%d decoded=%d failed=%d sbFail=%d enqueued=%d · "

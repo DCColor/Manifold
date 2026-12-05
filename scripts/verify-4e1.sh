@@ -28,7 +28,8 @@ case "$1" in
       -f whip "http://127.0.0.1:8889/live/whip" ;;
   new)
     [[ -n "$2" ]] || { echo "usage: $0 new <log> [seconds]"; exit 1; }
-    MANIFOLD_DEBUG_PLI_EVERY_S="${3:-5}" "$NEW" 2>&1 | tee "$2" ;;
+    # MANIFOLD_LIVE_VERBOSE=1: the per-second [WHEP-DECODE] line `summary` reads (test-hook batch B).
+    MANIFOLD_LIVE_VERBOSE=1 MANIFOLD_DEBUG_PLI_EVERY_S="${3:-5}" "$NEW" 2>&1 | tee "$2" ;;
   head)
     [[ -n "$2" ]] || { echo "usage: $0 head <log>"; exit 1; }
     "$OLD" 2>&1 | tee "$2" ;;

@@ -96,4 +96,7 @@ if ! pgrep -f "soak.mjs $LABEL" >/dev/null; then
   echo "orchestrator stopped at setup:"; cat "$SOAK_OUT/soak-$LABEL.out"; exit 1
 fi
 echo "orchestrator running (tail -f $SOAK_OUT/soak-$LABEL.out); launching Manifold → $LOG"
-cd "$REPO" && caffeinate -dims "$APP/Contents/MacOS/Manifold" > "$LOG" 2>&1
+# MANIFOLD_LIVE_PROBES=1 / MANIFOLD_LIVE_VERBOSE=1: the [AV-CONTENT]/[AV-LAG] probes and the per-second lines
+# ([LIVECLOCK] depth, [WHEP-SR] a#… v#…) the analysis reads are off without them (test-hook batch B;
+# scripts/check-log-gates.py checks this line).
+cd "$REPO" && MANIFOLD_LIVE_PROBES=1 MANIFOLD_LIVE_VERBOSE=1 caffeinate -dims "$APP/Contents/MacOS/Manifold" > "$LOG" 2>&1

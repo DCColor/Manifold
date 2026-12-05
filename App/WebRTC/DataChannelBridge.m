@@ -49,8 +49,8 @@ static void ManifoldRTCLog(rtcLogLevel level, const char *message) {
     NSLog(@"[WEBRTC] (%d) %@", (int)level, [MFPrivacyLog withholdingIPAddresses:text]);
 }
 
-/// One-time library init. The smoke test does this inline; the session path needs the same
-/// thing, and both calls are idempotent, so it is hoisted into a dispatch_once.
+/// One-time library init, before the first session. Both calls are idempotent; the dispatch_once
+/// keeps it to one.
 static void ManifoldWebRTCEnsureInitialized(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -59,44 +59,15 @@ static void ManifoldWebRTCEnsureInitialized(void) {
     });
 }
 
-const char *ManifoldWebRTCVersion(void) {
-    // Compile-time macro from rtc/version.h — proves the header search path.
-    return RTC_VERSION;
+/// MANIFOLD_LIVE_VERBOSE=1, set once at launch by the app (ManifoldWebRTCSetLiveVerbose).
+static atomic_bool ManifoldWebRTCLiveVerbose = false;
+
+void ManifoldWebRTCSetLiveVerbose(BOOL verbose) {
+    atomic_store(&ManifoldWebRTCLiveVerbose, verbose ? true : false);
 }
 
-BOOL ManifoldWebRTCLinkSmokeTest(NSString *_Nullable *_Nullable outMessage) {
-    // 1. First real call into the archive. If the static lib did not link, the
-    //    failure is at BUILD time (undefined symbol _rtcInitLogger), not here.
-    rtcInitLogger(RTC_LOG_INFO, ManifoldRTCLog);
-
-    // 2. Bring up the transport machinery.
-    rtcPreload();
-
-    // 3. Empty config: no ICE servers, no bind address, automatic everything.
-    //    Zero-initializing is the documented way to take all defaults.
-    rtcConfiguration config;
-    memset(&config, 0, sizeof(config));
-
-    int pc = rtcCreatePeerConnection(&config);
-    if (pc <= 0) {
-        // Negative values are rtcErr codes; 0 is never a valid handle.
-        if (outMessage) {
-            *outMessage = [NSString stringWithFormat:
-                @"libdatachannel %s linked, but rtcCreatePeerConnection failed (%d)",
-                RTC_VERSION, pc];
-        }
-        return NO;
-    }
-
-    int del = rtcDeletePeerConnection(pc);
-
-    if (outMessage) {
-        *outMessage = [NSString stringWithFormat:
-            @"libdatachannel %s — linked, logger installed, PeerConnection "
-            @"created (id %d) and deleted (rc %d). ICE/SRTP/SCTP/DTLS all resolved.",
-            RTC_VERSION, pc, del];
-    }
-    return del >= 0;
+static inline bool ManifoldWebRTCIsLiveVerbose(void) {
+    return atomic_load_explicit(&ManifoldWebRTCLiveVerbose, memory_order_relaxed);
 }
 
 #pragma mark - WHEP session
@@ -773,6 +744,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     uint64_t _previousDroppedBusy;
     NSDate *_rtpStartedAt;
     int _quietTicks;
+    int _audioQuietTicks;
     int _pliRequests;                    // main thread only: log counter for PLIs actually sent
     NSTimeInterval _lastPliRequestedAt;  // main thread only: shared PLI throttle, 0 until first send
     BOOL _loggedOffMainPli;              // main thread only: one-shot guard for the off-main warning
@@ -1475,7 +1447,9 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
                         ? @"SAME — RFC 3550 declares these two streams synchronizable"
                         : @"DIFFERENT — the sender does NOT declare these synchronizable")
                   : @"UNKNOWN (no SDES seen; reduced-size RTCP)");
-    } else if (ready) {
+    } else if (ready && ManifoldWebRTCIsLiveVerbose()) {
+        // Per SR pair: MANIFOLD_LIVE_VERBOSE=1 only (batch B). The residual is still accumulated above, and
+        // the session verdict reports its min/mean/max.
         MD_SR_LOG(@"[WHEP-SR] a#%llu v#%llu  Δ = %+.3f ms  residual = %+.3f ms vs first pair",
               aCount, vCount, delta * 1000.0, residual * 1000.0);
     } else if (!haveTa0 || !haveTv0) {
@@ -1874,10 +1848,16 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // in this whole path, because it separates "never arrived" from "arrived and died downstream"
     // in one glance. `audioStatsSummary` existed for exactly this and was never called from
     // anywhere, so none of these counters had ever reached a log.
+    //
+    // Batch B (docs/TEST_HOOK_AUDIT.md §11): every second with MANIFOLD_LIVE_VERBOSE=1. Without it, only
+    // the zero case logs, every 5 s while it lasts, like `no RTP` below: that is the line that matters.
     if (_audioTrack > 0 || _audioNegotiated) {
         const uint64_t audioDelta = _audioPackets - _previousAudioPackets;
         _previousAudioPackets = _audioPackets;
-        NSLog(@"[WHEP-AUDIO] rtp — %llu pkt/s · %@", audioDelta, [self audioStatsSummary]);
+        _audioQuietTicks = audioDelta == 0 ? _audioQuietTicks + 1 : 0;
+        if (ManifoldWebRTCIsLiveVerbose() || (_audioQuietTicks > 0 && _audioQuietTicks % 5 == 0)) {
+            NSLog(@"[WHEP-AUDIO] rtp — %llu pkt/s · %@", audioDelta, [self audioStatsSummary]);
+        }
     }
 
     os_unfair_lock_lock(&_rtpLock);
@@ -1921,7 +1901,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
               now.payloadType);
     }
 
-    NSLog(@"[WHEP-RTP] +%.0fs  frames=%llu (key=%llu, skipped=%llu)  NALs: SPS=%llu PPS=%llu IDR=%llu slice=%llu "
+    // The per-second line: MANIFOLD_LIVE_VERBOSE=1 only (batch B). Every line below it is an event and always logs.
+    if (ManifoldWebRTCIsLiveVerbose()) NSLog(@"[WHEP-RTP] +%.0fs  frames=%llu (key=%llu, skipped=%llu)  NALs: SPS=%llu PPS=%llu IDR=%llu slice=%llu "
           @"SEI=%llu  |  pkts=%llu seqGaps=%llu declaredLost=%llu reorder=%llu  |  "
           @"recovered=%llu stillMissing=%llu outstanding=%llu  |  "
           @"nacks=%llu (seqs=%llu)  |  "

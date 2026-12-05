@@ -2824,7 +2824,8 @@ final class SRTFrameRouter {
         let now = CACurrentMediaTime()
         if lastFlowLogHost == 0 { lastFlowLogHost = now; lastFlowLogEnqueued = framesEnqueued; return }
         let elapsed = now - lastFlowLogHost
-        guard elapsed >= 1.0 else { return }
+        // A 10 s rollup by default, 1 Hz with MANIFOLD_LIVE_VERBOSE=1 (batch B, B1). `rate` is over the interval.
+        guard elapsed >= LiveLogGates.flowInterval else { return }
         let rate = Double(framesEnqueued - lastFlowLogEnqueued) / elapsed
         lastFlowLogHost = now
         lastFlowLogEnqueued = framesEnqueued

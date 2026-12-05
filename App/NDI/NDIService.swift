@@ -1012,12 +1012,9 @@ final class NDIService: ObservableObject {
         #endif
         return desktopAudioLeadDefault
     }()
-    /// Set on main when the lead changes; consumed by the pump, which re-anchors immediately. Nothing
-    /// sets it since the lead ladder was removed (batch A); the pump's branch is left for batch B.
-    private var desktopAudioLeadChanged = false
-
-    /// The lock guarding the desktop-audio state above (`desktopAudioLead`,
-    /// `desktopAudioLeadChanged`) and `rendererForceReport` — main writes, the pump thread reads.
+    /// The lock guarding the desktop-audio state above (`desktopAudioLead`) — main writes, the pump
+    /// thread reads. (It also guarded `desktopAudioLeadChanged` and `rendererForceReport`, which only
+    /// the lead ladder set; both went with it, in test-hook batch B.)
     /// `UnfairLock` for the same reason `LiveDisplaySize` uses one: the reader is latency-sensitive
     /// and must never block behind an unboosted holder. (It also guarded the tone test's mode,
     /// removed in batch A; the name stays.)
@@ -1657,9 +1654,6 @@ final class NDIService: ObservableObject {
     /// Latched by `noteRendererPush` so the 1 Hz line has a value even on a pull that produced no
     /// buffer — stale is informative, absent is not.
     private var rendererLastNewestPTS = Double.nan
-    /// Forces the next renderer line out at once. It was set by the Debug menu's lead ladder, removed
-    /// in batch A; nothing sets it now. Left for batch B, which owns this line.
-    private var rendererForceReport = false
 
     /// Per-push bookkeeping. CHEAP and unconditional — one property read and two increments.
     private func noteRendererPush(newestPTS: Double) {
@@ -1702,13 +1696,14 @@ final class NDIService: ObservableObject {
     /// synthesised audio.
     private func reportRendererStateIfDue(now: Double) {
         guard let read = liveAudioRendererState else { return }
+        // Per second: MANIFOLD_LIVE_VERBOSE=1 only (test-hook batch B, docs/TEST_HOOK_AUDIT.md §11). A FAILED
+        // renderer is still stated at once, by `noteRendererPush`.
+        guard LiveLogGates.verbose else { return }
         toneLock.lock()
         let lead = desktopAudioLead
-        let forced = rendererForceReport
-        rendererForceReport = false
         toneLock.unlock()
 
-        guard forced || now - rendererLastReport >= 1.0 else { return }
+        guard now - rendererLastReport >= 1.0 else { return }
         rendererLastReport = now
         let st = read()
         let pushes = rendererPushes, notReady = rendererNotReadyPushes
@@ -1725,8 +1720,7 @@ final class NDIService: ObservableObject {
             + "· status=\(st.statusLabel)\(err) · ready=\(st.isReadyForMoreMediaData ? "YES" : "NO") "
             + "· pushes=\(pushes) (of which \(notReady) while NOT ready) "
             + "· syncRate=\(String(format: "%.4f", st.synchronizerRate)) "
-            + "· queue=newestPTS−timebase=\(q) ms"
-            + (forced ? "  ← first reading at this lead" : ""))
+            + "· queue=newestPTS−timebase=\(q) ms")
     }
 
     /// ── THE CLOSED LOOP, ON THE PUMP THREAD ──────────────────────────────────────────────────
@@ -1766,18 +1760,14 @@ final class NDIService: ObservableObject {
     /// corrections compose instead of fighting.
     private func serviceDesktopAudioAnchor(mediaNow: Double, wallNow: Double) {
         guard let anchor = anchorLiveAudio else { return }
-        // The lead is runtime-adjustable (Debug ▸ Desktop Audio Lead), so it is read per call rather
-        // than captured — and a change forces the first-anchor branch below, which is the whole of
-        // "re-anchor cleanly instead of reconnecting".
+        // Read under the lock, per call: main writes the lead (on connect), the pump reads it here.
         toneLock.lock()
         let lead = desktopAudioLead
-        let leadChanged = desktopAudioLeadChanged
-        desktopAudioLeadChanged = false
         toneLock.unlock()
 
         // FIRST ANCHOR. `beginLiveAudio` parks the synchronizer at rate 0 and holds it there until
         // something anchors the timebase, so without this NDI would be silent, not merely drifting.
-        guard anchoredDesktopAudio, !leadChanged else {
+        guard anchoredDesktopAudio else {
             anchor(mediaNow - lead, wallNow)
             anchoredDesktopAudio = true
             lastAnchorCheck = wallNow

@@ -100,7 +100,9 @@ let package = Package(
         .library(name: "LicenseRecord", targets: ["LicenseRecord"]),
         // Linked by the APP target directly (project.yml): the Graviton license client, ported from
         // Graviton-Releases shared/license.js (Ed25519 keys, /activate and /validate, the hardware ID).
-        .library(name: "LicenseClient", targets: ["LicenseClient"])
+        .library(name: "LicenseClient", targets: ["LicenseClient"]),
+        // Re-exported by ManifoldCore (LiveDiagnosticsReexport.swift): the two live-diagnostics launch switches.
+        .library(name: "LiveDiagnostics", targets: ["LiveDiagnostics"])
     ],
     targets: [
         // Clang module exposing the vendored static libav headers to Swift. Only
@@ -915,6 +917,23 @@ let package = Package(
                 .swiftLanguageMode(.v5)
             ]
         ),
+        // The two live-diagnostics launch switches (docs/TEST_HOOK_AUDIT.md §11, batch B). Its own target so swift test
+        // can reach it: no test target depends on ManifoldCore.
+        .target(
+            name: "LiveDiagnostics",
+            path: "Sources/LiveDiagnostics",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
+        .testTarget(
+            name: "LiveDiagnosticsTests",
+            dependencies: ["LiveDiagnostics"],
+            path: "Tests/LiveDiagnosticsTests",
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
         .target(
             name: "LicenseRecord",
             dependencies: ["LicenseClient"],
@@ -949,7 +968,7 @@ let package = Package(
         ),
         .target(
             name: "ManifoldCore",
-            dependencies: ["CFFmpeg", "ScopeCompute", "AudioResample", "LiveAudioResample", "CardClock", "SyncCalibration",
+            dependencies: ["CFFmpeg", "ScopeCompute", "AudioResample", "LiveAudioResample", "CardClock", "SyncCalibration", "LiveDiagnostics",
                            "FileAudioLookahead", "StartupRealign", "FileChroma", "ColorimetryModel", "CodecSupport",
                            "ContainerRepair", "FrameGrid", "AudioOutputLayout", "FileScan", "PictureGeometry",
                            "AudioFileInfo", "StillImageInfo", "SMPTETimecode", "FrameGrab",

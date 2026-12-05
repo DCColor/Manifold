@@ -542,6 +542,9 @@ public final class LiveClock: @unchecked Sendable {
     /// A clock is constructed per connection (`LiveDisplayRoute`, `SyntheticLiveSource`), always
     /// after launch, so an opt-in at startup is captured by every clock that can ever exist.
     private let telemetryEnabled: Bool
+    /// `MANIFOLD_LIVE_VERBOSE` (batch B, docs/TEST_HOOK_AUDIT.md §11): the 1 Hz depth line needs it as well as telemetry.
+    /// Every event line and the publication-gap rollup need telemetry only. Captured at construction, like `telemetryEnabled`.
+    private let verboseEnabled: Bool
     #endif
 
     public init(startupDepth: Double = 0.15, targetDepth: Double = 0.15) {
@@ -551,6 +554,7 @@ public final class LiveClock: @unchecked Sendable {
         Self.telemetryOptInLock.lock()
         self.telemetryEnabled = Self.telemetryOptIn
         Self.telemetryOptInLock.unlock()
+        self.verboseEnabled = LiveDiagnostics.verbose
         #endif
     }
 
@@ -1806,7 +1810,7 @@ public final class LiveClock: @unchecked Sendable {
         // and advanced the cadence gate, so the timing path is untouched whether this is on or
         // off — only the write is conditional. It also keeps the check at 1 Hz rather than
         // per frame.
-        guard telemetryEnabled else { return }
+        guard telemetryEnabled, LiveDiagnostics.writes(.perSecond, verbose: verboseEnabled) else { return }
         FileHandle.standardError.write(Data(String(
             format: "[LIVECLOCK] depth=%.3fs target=%.3f rate=%.4f err=%+.4f count=%d\n",
             log.depth, log.target, log.rate, log.depth - log.target, log.count).utf8))

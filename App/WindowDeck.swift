@@ -1903,9 +1903,13 @@ final class DeckRegistry {
         // `MANIFOLD_AVLAG_FILE=1` (measurement only, pre-ship removal): with no live audio, report audio − clock as 0, so a
         // FILE logs [AV-LAG] too. A file's clock is the synchronizer's audio timeline, so `av` then reads where the picture
         // is against that timeline when it reaches the glass (the frame choice and tick → glass), not the audio device.
-        let avLagFile = ProcessInfo.processInfo.environment["MANIFOLD_AVLAG_FILE"] == "1"
-        renderer?.avLagAudioMinusClock = { [weak engine] c in
-            engine?.liveAudioHeardMinusClock(against: c) ?? (avLagFile ? 0 : nil)
+        // Installed only with MANIFOLD_LIVE_PROBES=1 (test-hook batch B, docs/TEST_HOOK_AUDIT.md §11): with no hook the
+        // renderer runs neither [AV-LAG] nor the [AV-CONTENT] flash detector. Sync Calibration's detector is separate.
+        if LiveLogGates.probes {
+            let avLagFile = ProcessInfo.processInfo.environment["MANIFOLD_AVLAG_FILE"] == "1"
+            renderer?.avLagAudioMinusClock = { [weak engine] c in
+                engine?.liveAudioHeardMinusClock(against: c) ?? (avLagFile ? 0 : nil)
+            }
         }
         #endif
 

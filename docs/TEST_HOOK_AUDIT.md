@@ -372,3 +372,200 @@ are dispatch queue labels (`LiveAudioResampleSteering.swift:331`, `:1729`; `Fram
   public build. Confirm the one-build model supersedes those entries, and update them.
 - **NDI desktop audio.** Whether that investigation is closed decides item 5's tone, A/B and lead items.
 - **License harness.** Whether the live license tests will run again before 1.0 decides item 8.
+
+---
+
+## 11. Batch B (0.9.7): plan approved 2026-12-05 (B1–B6); built and measured the same day (§11.11)
+
+Read-only so far. Line numbers are as of `4b4d0ce`.
+
+### 11.1 Decisions needed first
+
+- **B1, the support rollups.** Item 1 turns `[SRT-FLOW]` and `[WHEP-FLOW]` off by default. §7.2 above recommended keeping
+  them, and `scripts/release-mac.sh:10-16` ships Profile precisely so they reach Export Diagnostics. **Recommendation:** the
+  two FLOW lines (only those) every 10 s by default, and 1 Hz with `MANIFOLD_LIVE_VERBOSE=1`. A support export keeps a
+  flow history for the whole session at a tenth of the cost. The alternative is off entirely, as asked; then support needs
+  the tester to relaunch from Terminal with the variable set.
+- **B2, lines that are periodic but not per second.** These stay on by default: they are rollups, not heartbeats.
+  - the depth ledger, every 5 s (`App/Live/LiveDepthTelemetry.swift:157`);
+  - the steering window line and `[WHEP-SRFIT]`, every 10 s (`LiveAudioResampleSteering.swift:237`). SRFIT must reach a
+    Release log (`:324-326`);
+  - `[LIVECLOCK] publication gaps`, per window (`LiveClock.swift:1896-1906`).
+
+  The per-SR `[WHEP-SR] a#… v#…` line (`DataChannelBridge.m:1479`) fires on every sender report, so it goes to verbose.
+  Its first pair, holding and session summary lines stay.
+- **B3, rc-soak.py.** It reads none of the gated tags: its tags are `[CADENCE]`, `[PLAYBACK-STATS]`, `[TRANSPORT]`, …
+  (§8). Setting either variable there changes nothing it reads. It also changes the night's environment, which the
+  rc096 dry-check refuses: `allowenv`/`envafter` accept only the standard set
+  (`~/Code/_scratch/manifold-rc096/tests/dry-check.zsh:32-48`). **Recommendation:** leave rc-soak.py as it is, and let the new
+  check prove it needs neither variable. If you want them set anyway, the night rig's `STD_ENV` changes with it.
+- **B4, where the check lives.** The night dry-check is per night and outside the repo (`_scratch/manifold-rc096/tests/`).
+  **Recommendation:** a static check in the repo, `scripts/check-log-gates.py`, committed with the change. The next night's
+  dry-check runs it as one more PASS/FAIL line, so nights don't each reinvent it.
+- **B5, `[AV-LAG]`.** It is 1 Hz in every live session. It is `#if DEBUG`, which is always on in Profile
+  (`MetalVideoRenderer.swift:3990-3997`, hook installed at `WindowDeck.swift:1898-1910`). It goes behind the probes
+  variable with `[AV-CONTENT]`, because the same hook drives both.
+- **B6, `ManifoldWebRTCVersion`.** Its only use is the smoke test, so it is removed with it.
+- **Names:** `MANIFOLD_LIVE_VERBOSE=1` (per-second lines) and `MANIFOLD_LIVE_PROBES=1` (beep detector, flash detector, AV-LAG,
+  renderer and paired probes). Only the exact value `1` turns either on.
+
+### 11.2 Item 1: per-second lines behind `MANIFOLD_LIVE_VERBOSE`
+
+| Line | Where | Cadence | Plan |
+|---|---|---|---|
+| `[LIVECLOCK] depth= target= rate=` | `LiveClock.swift:1802-1815` | 1 Hz per clock | Verbose |
+| `[SRT-FLOW] enqueued=…` | `App/SRT/SRTFrameRouter.swift:2824-2860` | 1 Hz | 10 s by default, 1 Hz verbose (B1) |
+| `[SRT-AU] +Ns transport…` | `App/SRT/SRTClient.swift:1177-1195`, timer `:1060` | 1 Hz | Verbose. Session totals stay. |
+| `[WHEP-FLOW]` and the `[WHEP-DRIFT]` line beside it | `App/WebRTC/WHEPFrameRouter.swift:1541-1555`, `:1260-1280` | 1 Hz | as `[SRT-FLOW]` (B1) |
+| `[WHEP-DECODE]` stats | `App/WebRTC/WHEPClient.swift:435` timer, `:496-523` | 1 Hz | Verbose. The PLI backstop line (`:491`) stays. |
+| `[WHEP-AUDIO] chain —` | `App/WebRTC/WHEPAudioReceiver.swift:250-261` | 1 Hz | Verbose |
+| `[WHEP-AUDIO] rtp — N pkt/s` | `App/WebRTC/DataChannelBridge.m:1880` | 1 Hz | Verbose |
+| `[WHEP-RTP] +Ns frames=…` | `DataChannelBridge.m:1924` | 1 Hz | Verbose. Its indented sub-lines (`:1946-2007`: too tight, skipped, backpressure, anomalies) print only when their count is nonzero; they **stay**, as events. |
+| `[WHEP-SR] a#… v#…` | `DataChannelBridge.m:1479` | per SR | Verbose (B2) |
+| `[NDI-AUDIO] renderer:` | `App/NDI/NDIService.swift:1700-1730` | 1 Hz | Verbose. Not on your list, but it is the same kind of line; say if it should stay. |
+
+Everything else stays on by default: connect, disconnect, first RTP, no RTP for N s, PLI, errors, state and format
+changes, LIVECLOCK startup, freeze-guard, queue-full, starvation and target steps, session totals.
+
+**Mechanism.** `LiveDiagnostics` in ManifoldCore holds two flags, set once in `ManifoldApp.init` from the environment
+(beside `LiveClock.enableTelemetry`, `App/ManifoldApp.swift:76`) and read-only afterwards. Clocks snapshot the flag at
+construction, as `telemetryEnabled` already does (`LiveClock.swift:533-552`). `DataChannelBridge.m` gets a C setter,
+called once at launch, and a static BOOL its two 1 Hz lines check.
+
+### 11.3 Item 2: probes behind `MANIFOLD_LIVE_PROBES`
+
+- `LiveAudioRendererProbe` and `LiveAudioPairedProbe` are created only when both telemetry and probes are on
+  (`FrameEngine.swift:4476`, `:4485`). The `[AV-CONTENT]` beep detectors follow the renderer probe (`:4124-4125`), so with
+  probes off there is no detector and no per-buffer scan.
+- `[STARVE]`/`[ZERO]` (`FrameEngine.swift:4130`): if they turn out to ride the same probe, they go with it. To be confirmed
+  in the code before building.
+- The renderer's flash detector and `[AV-LAG]`: `WindowDeck.swift:1907` installs the hook only when probes are on. With
+  no hook, the renderer computes no mean luma at all (`MetalVideoRenderer.swift:3991-4008`).
+- **Untouched:** Sync Calibration's detector (`CalibrationBeepTap`, `AVContentBeepDetector.swift:124-150`;
+  `MetalVideoRenderer.swift:3984-3988`). It is a user feature with its own on/off.
+
+### 11.4 Item 3: harnesses set the variables, and a check enforces it
+
+| Reader of a gated tag | Tag | Launcher that sets the variable |
+|---|---|---|
+| `scripts/soak/soak.mjs`, `soaklog.mjs`, `soaklog.test.mjs` (fixtures only), `analysis/avcontent.py` | `[AV-CONTENT]`, `[AV-LAG]` | `scripts/soak/go.sh:99`: `MANIFOLD_LIVE_PROBES=1 MANIFOLD_LIVE_VERBOSE=1` |
+| `scripts/soak/analysis/avlag.py` | `[LIVECLOCK] depth`, `[AV-LAG]` | `go.sh` (same line) |
+| `scripts/soak/repro/run.sh` | `[AV-LAG]` | itself, at its launch line |
+| `scripts/decklink-loopback/linkpace-summary.py` | `[AV-LAG]` | `linkpace.sh` launch lines (`:96` and siblings) |
+| `scripts/verify-4e1.sh` | `[WHEP-DECODE]` | **Corrected while building:** this row said its hook went in batch A. It did not: `MANIFOLD_DEBUG_PLI_EVERY_S` is still read (`DataChannelBridge.m`, `+sessionWithStunServer:error:`), so the script still runs. Kept; its `new` launch sets `MANIFOLD_LIVE_VERBOSE=1`. It goes with the hook (`docs/BUGS.md`, "PRE-SHIP: remove the step 4e-1 PLI debug trigger"). |
+| `scripts/release-mac.sh:10-16` | names the FLOW lines in a comment | Updated to say what B1 decides |
+
+`scripts/check-log-gates.py` (new) holds one table of gated tags → variable, and one table of reader → launcher. It scans
+`scripts/` for every file that matches a gated tag. It fails if a reader is not in the table, or if its launcher does not
+set the variable. It ignores test fixtures (`*.test.mjs`) and docs. It has a self-test that plants a reader with no
+launcher and expects a failure. The next night's dry-check calls it.
+
+### 11.5 Item 4: batch A leftovers
+
+- `NDIService.swift`: remove `desktopAudioLeadChanged` (`:1017`, read at `:1774-1775`; nothing sets it) and its
+  re-anchor branch, plus `rendererForceReport` (`:1662`, `:1707-1708`, `:1712`) and the "first reading at this lead" suffix.
+  The lock's doc comment (`:1019-1023`) is updated to match.
+- `DataChannelBridge.m:62-137` and `.h:11-13`, `:40-65`: remove `ManifoldWebRTCLinkSmokeTest` and `ManifoldWebRTCVersion`.
+  `ManifoldRTCLog` and `ManifoldWebRTCEnsureInitialized` stay; the session path uses them.
+- `DiagnosticsExport.swift:427`: drop `"WEBRTC-SMOKE"` from `manifoldTags`. Nothing emits it.
+
+### 11.6 Item 5: `check-us-spelling.py`
+
+`main` (`:468-495`) takes any path as root (`:476`). New: an argument is accepted only if it resolves to the repo root
+(the script's parent's parent). Anything else exits 2 with "pass the repo root or nothing". `findings`,
+`note_findings` and `doc_findings` count the files they open, and a run that opened zero exits 2, with `--logs` likewise.
+`release-mac.sh:244` already passes the root and is unaffected. The self-check gains both cases.
+
+### 11.7 Item 6: the trial clock's real OSStatus
+
+`TrialManager.recordLaunchAndEvaluate` returns `.unknown` without the status (`App/LicenseManager.swift:86-117`), and
+`decide(from:)` substitutes `errSecAuthFailed` (`:747-750`). Planned fix:
+- `TrialStatus` gains `unreadableStatus: OSStatus?`, and each of the three failed reads passes its own status;
+- `decide` uses it, falling back to `errSecAuthFailed` only if it is nil.
+
+The state line and Export Diagnostics then show the read's own code, for example -128. **Settings shows no OSStatus** (0.9.6
+item 23), so it doesn't change; it already reads the same fault. Verified by a guarded launch (below), because
+`TrialManager` is app code with no unit-test target.
+
+### 11.8 Tests
+
+- **LiveDiagnostics:** env parsing (only `1` turns a flag on), and that the flags are captured once.
+- **LiveClock:** a test that with telemetry on and verbose off, the 1 Hz line is not emitted and an event line still is.
+  The emit sink is already one private function per kind; the test injects a sink. If injecting means more than a
+  small constructor parameter, I'll stop and say so.
+- **`check-log-gates.py`:** its self-test, plus a run on the real tree (PASS).
+- **`check-us-spelling.py`:** its self-check, plus four runs: bare (clean), the root (clean), a file path (refused),
+  and an empty folder (refused).
+- The existing suites, spelling (bare), Profile build.
+
+### 11.9 Measurement: minutes of a live SRT session in the 4 MB buffer
+
+The export keeps a 128 KiB head and a 3,968 KiB tail (`App/DiagnosticsExport.swift:198-199`). LogTap tees every byte back to
+stderr (`:28-29`), so a run's stderr file measures what the buffer sees. Method, one guarded session (ask before each launch):
+
+1. **Before:** HEAD (`4b4d0ce`), team-signed into `.build-cc/batchB-before`, so there's no Keychain prompt. A local SRT listener
+   (`ffmpeg -readrate 1 -i fixtures/soak/gop25-h264-1920s.mp4 -c copy -f mpegts srt://127.0.0.1:9000?mode=listener`: 32 min,
+   H.264 and AAC, 25p) is dialed through `MANIFOLD_DEBUG_DIAL_URL`. 12 minutes; measure bytes and lines per tag from +2 to +12
+   min, and sample `%CPU` every 10 s.
+2. **After, default:** the same.
+3. **After, both variables on:** 4 minutes, to show every gated line comes back for the harnesses.
+
+Result: tail minutes = 3,968 KiB ÷ (KiB per minute), before and after, plus the top tags by bytes, and CPU with and
+without the beep detector.
+
+The item 6 check rides on run 3's neighbor: one short unsigned launch with `MANIFOLD_LICENSE_HARNESS=grace` and a Deny.
+Its state line must show -128.
+
+### 11.10 What I will not touch
+
+`rc-soak.py` and its nights (B3), the night rigs in `_scratch` (B4: only the next night's dry-check gets one line), and any
+line that fires once per event.
+
+### 11.11 Built and measured, 2026-12-05
+
+**Changes from the plan, found while building.**
+
+- `scripts/verify-4e1.sh` is kept. §11.4 said its hook went in batch A; it did not (the row is corrected). Its `new`
+  launch sets `MANIFOLD_LIVE_VERBOSE=1`.
+- Three per-second functions held event lines, which stay on by default:
+  - the SRT AVCC warning in `SRTClient.logStatsIfDue`;
+  - `[WHEP-AUDIO] rtp` at zero packets, every 5 s, like `no RTP`;
+  - the `[WHEP-AUDIO] chain` heartbeat, which becomes a 10 s line so it still reports a decode stall.
+- `[WHEP-DRIFT]` is a 5 s rollup and stays.
+- `MANIFOLD_AVLAG_FILE=1` now also needs `MANIFOLD_LIVE_PROBES=1`, because the hook it feeds is installed only with probes.
+- The probes gate also turns off `[SRT-RENDERER]` (the renderer probe, `LiveAudioRendererProbe`), the largest tag by far.
+
+**Measurement.** Local ffmpeg SRT listener on `fixtures/soak/gop25-h264-1920s.mp4`, dialed through
+`MANIFOLD_DEBUG_DIAL_URL`. Team-signed Profile builds.
+- KiB per minute is the log's growth from +60 s to the end.
+- CPU is the process's CPU time over the same window.
+- Logs: `~/Code/_scratch/manifold-batchB/`.
+
+| Run | Build | Variables | Length | KiB/min | Minutes in the 3,968 KiB tail | CPU |
+|---|---|---|---|---|---|---|
+| 1 | HEAD 4b4d0ce | n/a | 12 min | 554.0 | 7.2 | 39.5% |
+| 2 | batch B | none | 12 min | 56.1 | **70.8** | 38.9% |
+| 3 | batch B | both `=1` | 4 min | 554.8 | 7.2 | 38.7% |
+
+- **Before:** `[SRT-RENDERER]` was 5,468 of 6,522 KiB (33,774 lines in 12 min).
+- **After, by default:**
+  - `[AV-LAG]`, `[AV-CONTENT]`, `[STARVE]`/`[ZERO]`, `[LIVECLOCK] depth=` and `[SRT-AU] +Ns`: 0 lines.
+  - `[SRT-FLOW]`: 72 lines, against 709 before.
+- **Run 3:** both variables bring every gated line back at the old rate.
+- **CPU:** the same within noise in all three runs. On this stream the probes and the logging do not cost measurable CPU.
+
+**Left at 1 Hz in the default build, not in this batch's scope (candidates for a later batch):**
+- `[SRT-AUDIO] chain` (~650 lines in 12 min) and `packing` (539);
+- `[RENDER-PERF]` and `[Play] presented` (702 each);
+- `[SRT]` (741).
+
+Together these are most of the 56 KiB/min.
+
+**Item 6.** Unsigned `.build-cc` Profile, `MANIFOLD_LICENSE_HARNESS=grace`, the Keychain prompt denied by AX:
+`[LICENSE] trial clock unreadable (OSStatus -128 …)`, then `[LICENSE] state: KEYCHAIN UNREADABLE (OSStatus -128 …)`, then
+the Keychain gate (no harness grace recorded). Before the fix this line read -25293.
+
+**Checks.** `swift test` (ManifoldCore) passes with 0 failures. `check-us-spelling.py` is clean, both bare and with
+`--logs`. `check-log-gates.py` is clean. The Profile build succeeds. Every launch was guarded before and after and quit
+by PID. No SecurityAgent dialog was left open.
+

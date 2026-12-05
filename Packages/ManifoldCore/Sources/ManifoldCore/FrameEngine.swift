@@ -4120,7 +4120,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                          probe: LiveAudioRendererProbe?, paired: LiveAudioPairedProbe?) {
             self.renderer = renderer; self.tap = tap; self.path = path; self.resample = resample
             self.steering = steering; self.calibration = calibration; self.probe = probe; self.paired = paired
-            // [AV-CONTENT] (pre-ship removal, docs/BUGS.md): on whenever the renderer probe is.
+            // [AV-CONTENT] (pre-ship removal, docs/BUGS.md): on whenever the renderer probe is, which needs
+            // `MANIFOLD_LIVE_PROBES=1` (batch B).
             self.beepIn = probe != nil ? AVContentBeepDetector(tag: "in") : nil
             self.beepOut = probe != nil ? AVContentBeepDetector(tag: "out") : nil
         }
@@ -4473,7 +4474,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // Per SESSION, so a reconnect starts a fresh gap accounting rather than carrying the
         // disconnect across as one enormous hole.
         liveAudioProbe?.detach()
-        let probe = LiveClock.telemetryIsEnabled
+        // `MANIFOLD_LIVE_PROBES` (batch B, docs/TEST_HOOK_AUDIT.md §11.3): without it there is no renderer probe, and so
+        // no [AV-CONTENT] beep detector, no [STARVE]/[ZERO] scan and no paired probe — nothing scans audio per buffer.
+        let probe = LiveClock.telemetryIsEnabled && LiveDiagnostics.probes
             ? LiveAudioRendererProbe(tag: path.rawValue.uppercased()) : nil
         probe?.attach(to: audioRenderer)
         probe?.recordRateSet(rate: 0, mediaTime: .nan, origin: "beginLiveAudio (hold)")
@@ -4482,7 +4485,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // `synchronizer` is `nonisolated(unsafe)` and the closure only reads it, so the probe can
         // sample from the transport's own thread without a main-actor hop — which is the whole
         // point of measuring on the enqueue thread.
-        let paired = LiveClock.telemetryIsEnabled
+        let paired = LiveClock.telemetryIsEnabled && LiveDiagnostics.probes
             ? LiveAudioPairedProbe(tag: "[\(path.rawValue.uppercased())-PAIRED]",
                                    readTimebaseSeconds: { [synchronizer] in
                                        CMTimeGetSeconds(synchronizer.currentTime())

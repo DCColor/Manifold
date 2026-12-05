@@ -93,7 +93,7 @@ run)
   axtool
   $PROC guard || { echo "GUARD: the installed app is running — stopping, nothing launched"; exit 2; }
   : > $LOG
-  MANIFOLD_DECKLINK_CADENCE_LOG=1 "$APPB/Contents/MacOS/Manifold" >> $LOG 2>&1 &
+  MANIFOLD_LIVE_PROBES=1 MANIFOLD_DECKLINK_CADENCE_LOG=1 "$APPB/Contents/MacOS/Manifold" >> $LOG 2>&1 &
   PID=$!; nap 7
   $PROC check $PID || { echo "the build did not come up"; exit 3; }
   menu() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $PID) to click menu item \"$2\" of menu 1 of menu bar item \"$1\" of menu bar 1" >/dev/null; }
@@ -126,10 +126,10 @@ window)
     ffmpeg -hide_banner -loglevel error -re -f lavfi -i "testsrc2=s=1920x1080:r=60000/1001" -f lavfi -i "sine=f=1000:r=48000" \
       -c:v h264_videotoolbox -b:v 12M -g 60 -c:a aac -f mpegts "srt://127.0.0.1:9000?mode=listener" > $OUT/$LABEL.srt 2>&1 &
     SRTPID=$!; nap 1
-    MANIFOLD_PLAYBACK_STATS=1 MANIFOLD_DEBUG_DIAL_URL='srt://127.0.0.1:9000' "$APPB/Contents/MacOS/Manifold" >> $LOG 2>&1 &
+    MANIFOLD_LIVE_PROBES=1 MANIFOLD_PLAYBACK_STATS=1 MANIFOLD_DEBUG_DIAL_URL='srt://127.0.0.1:9000' "$APPB/Contents/MacOS/Manifold" >> $LOG 2>&1 &
   else
     T=${F:t}
-    MANIFOLD_PLAYBACK_STATS=1 "$APPB/Contents/MacOS/Manifold" >> $LOG 2>&1 &
+    MANIFOLD_LIVE_PROBES=1 MANIFOLD_PLAYBACK_STATS=1 "$APPB/Contents/MacOS/Manifold" >> $LOG 2>&1 &
   fi
   PID=$!; nap 7
   $PROC check $PID || { echo "the build did not come up"; [[ -n $SRTPID ]] && kill $SRTPID; exit 3; }

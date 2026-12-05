@@ -14,6 +14,11 @@
 #  Diagnostics… depends on. A Release build compiles those lines out, and a tester's
 #  diagnostics file would carry the connection lifecycle and nothing else — enough to debug
 #  "won't connect", useless for "judders on my machine". Release is for the public build.
+#  Since test-hook batch B (docs/TEST_HOOK_AUDIT.md §11) a Profile build writes the FLOW
+#  lines as a 10 s rollup, the rollups and every event as before, and the per-second lines
+#  ([LIVECLOCK] depth, [SRT-AU] +Ns, [WHEP-RTP] +Ns, …) only with MANIFOLD_LIVE_VERBOSE=1,
+#  so the export's tail holds more of a session. The live probes ([AV-CONTENT], [AV-LAG],
+#  [STARVE]/[ZERO]) run only with MANIFOLD_LIVE_PROBES=1.
 #
 #  ⚠️ THE SCHEME'S ARCHIVE ACTION IS PINNED TO Release (project.yml, schemes.Manifold.archive).
 #  `-configuration` on the command line overrides it, which is what happens below — but that

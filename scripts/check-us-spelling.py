@@ -37,6 +37,7 @@ Usage:  python3 scripts/check-us-spelling.py [--logs] [repo root]
         exit 0 clean, 1 on any finding, 2 if the self-check fails.
 """
 import os
+import tempfile
 import re
 import sys
 
@@ -182,6 +183,27 @@ def literals(src, objc):
         i += 1
 
 
+# Files read by the current scan. A run that reads none has checked nothing, and says so instead of "clean".
+SCANNED = [0]
+
+
+def is_repo_root(path):
+    """True when `path` is a Manifold checkout's root: the only argument this script takes. A file or a subfolder
+    (`scripts/check-us-spelling.py App/Foo.swift`) used to scan nothing and still print "clean"."""
+    return (os.path.isdir(path) and os.path.isdir(os.path.join(path, "App"))
+            and os.path.isfile(os.path.join(path, "scripts", "check-us-spelling.py")))
+
+
+def scan(root, logs=False):
+    """(findings, files read) for one run."""
+    SCANNED[0] = 0
+    if logs:
+        bad = list(findings(root, logs=True))
+    else:
+        bad = list(findings(root)) + list(note_findings(root)) + list(doc_findings(root))
+    return bad, SCANNED[0]
+
+
 def findings(root, logs=False):
     """logs=False: user-facing literals (log text skipped). logs=True: only the log text the default skips."""
     roots = [os.path.join(root, "App")]
@@ -199,6 +221,7 @@ def findings(root, logs=False):
                 rel = os.path.relpath(path, root)
                 with open(path, encoding="utf-8") as fh:
                     src = fh.read()
+                SCANNED[0] += 1
                 for line, text, in_log in literals(src, objc):
                     skipped = bool(in_log or LOG_TAG.match(text)
                                    or any(rel.endswith(p) and s in text for p, s in ALLOW))
@@ -402,7 +425,9 @@ def doc_paths(root):
 def doc_findings(root):
     for path in doc_paths(root):
         with open(path, encoding="utf-8") as fh:
-            yield from doc_prose_findings(os.path.relpath(path, root), fh.read())
+            text = fh.read()
+        SCANNED[0] += 1
+        yield from doc_prose_findings(os.path.relpath(path, root), text)
 
 
 # Doc prose (doc_prose_findings) the rules must FAIL and must PASS, as (file, text).
@@ -424,8 +449,20 @@ DOC_SELF_CHECK_PASS = [
 
 
 def self_check():
-    """Return the SELF_CHECK strings the rules get wrong."""
-    wrong = [f"should FAIL but passes: {t!r}" for t in SELF_CHECK_FAIL if not list(check_text(t))]
+    """Return the SELF_CHECK strings the rules get wrong, and any way the argument and zero-file guards fail."""
+    here = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    wrong = []
+    if not is_repo_root(here):
+        wrong.append(f"the repo root is refused as a root: {here!r}")
+    for bad_root in (os.path.abspath(__file__), os.path.join(here, "App"), os.path.join(here, "scripts"),
+                     os.path.join(here, "no-such-folder")):
+        if is_repo_root(bad_root):
+            wrong.append(f"a non-root is accepted as the root: {bad_root!r}")
+    with tempfile.TemporaryDirectory() as empty:
+        for logs in (False, True):
+            if scan(empty, logs=logs)[1] != 0:
+                wrong.append(f"an empty folder counts files read (logs={logs})")
+    wrong += [f"should FAIL but passes: {t!r}" for t in SELF_CHECK_FAIL if not list(check_text(t))]
     wrong += [f"should PASS but fails ({[w for w, _ in check_text(t)]}): {t!r}" for t in SELF_CHECK_PASS
               if list(check_text(t))]
     wrong += [f"doc prose should FAIL but passes: {t!r}" for r, t in DOC_SELF_CHECK_FAIL
@@ -457,6 +494,7 @@ def note_findings(root):
         if not os.path.isfile(path):
             continue
         rel = os.path.relpath(path, root)
+        SCANNED[0] += 1
         with open(path, encoding="utf-8") as fh:
             for line, text in enumerate(fh, 1):
                 if any(rel == p and s in text for p, s in NOTES_ALLOW):
@@ -473,25 +511,35 @@ def main():
     args = sys.argv[1:]
     logs = "--logs" in args
     args = [a for a in args if a != "--logs"]
+    if len(args) > 1:
+        print("check-us-spelling: takes one argument, the repo root, or none. Run it bare.")
+        return 2
     root = os.path.abspath(args[0] if args else os.path.join(os.path.dirname(__file__), ".."))
+    if not is_repo_root(root):
+        print(f"check-us-spelling: {args[0]!r} is not the repo root. The argument is the root, never a file or a folder "
+              "inside it; run it bare to check this checkout.")
+        return 2
+    bad, scanned = scan(root, logs=logs)
+    if scanned == 0:
+        print(f"check-us-spelling: read no files under {root!r}, so nothing was checked.")
+        return 2
     if logs:
-        bad = list(findings(root, logs=True))
         for rel, line, word, why, text in bad:
             print(f"{rel}:{line}: {why} '{word}': {text[:120]!r}")
         if bad:
             print(f"\n{len(bad)} finding(s) in log text. Use American spelling, and change every test and soak/report "
                   "script that matches the old text in the same change.")
             return 1
-        print("check-us-spelling --logs: no British spellings or day-month-year dates in log text.")
+        print(f"check-us-spelling --logs: no British spellings or day-month-year dates in log text ({scanned} files).")
         return 0
-    bad = list(findings(root)) + list(note_findings(root)) + list(doc_findings(root))
     for rel, line, word, why, text in bad:
         print(f"{rel}:{line}: {why} '{word}': {text[:120]!r}")
     if bad:
         print(f"\n{len(bad)} finding(s). Use American spelling, or, for log text built outside a log "
               "call, add it to ALLOW in scripts/check-us-spelling.py.")
         return 1
-    print("check-us-spelling: no British spellings or day-month-year dates in user-facing strings, release notes or docs/.")
+    print("check-us-spelling: no British spellings or day-month-year dates in user-facing strings, release notes or "
+          f"docs/ ({scanned} files).")
     return 0
 
 

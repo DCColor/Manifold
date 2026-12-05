@@ -49,11 +49,21 @@ struct TrialStatus {
     /// user whose trial is fine, and folding it into `active` hands a fresh trial to anyone who can
     /// make a Keychain read fail. See `LicenseManager.bootstrap`, which holds instead of deciding.
     var unreadable: Bool = false
+    /// The OSStatus of the read that failed, when `unreadable`. The state line and Export Diagnostics show it (e.g. -128,
+    /// a denied prompt), not a stand-in (test-hook batch B item 6; it was always -25293, errSecAuthFailed).
+    var unreadableStatus: OSStatus? = nil
     /// When the trial ends (epoch seconds): its start plus `trialDuration`. nil when unreadable. The Keychain-fault grace
     /// of an active trial ends here, so a fault never extends a trial (`KeychainFaultGrace`).
     var endsAt: Double? = nil
 
     static let unknown = TrialStatus(active: false, daysRemaining: 0, expired: false, unreadable: true)
+
+    /// Unreadable, with the status of the read that failed.
+    static func unknown(_ status: OSStatus) -> TrialStatus {
+        var t = unknown
+        t.unreadableStatus = status
+        return t
+    }
 }
 
 /// Evaluates the client-side trial. First-launch and last-seen timestamps live in the Keychain so
@@ -87,7 +97,7 @@ enum TrialManager {
         if let status = first.failureStatus {
             NSLog("[LICENSE] trial clock unreadable (%@) — holding, no trial stamped",
                   keychainStatusDescription(status))
-            return .unknown
+            return .unknown(status)
         }
 
         // First ever launch: stamp the trial start. Reached ONLY on a confirmed `.absent` — see
@@ -105,7 +115,7 @@ enum TrialManager {
         let voidedRead = KeychainStore.license.read(kVoided)
         if let status = voidedRead.failureStatus {
             NSLog("[LICENSE] trial void flag unreadable (%@) — holding", keychainStatusDescription(status))
-            return .unknown
+            return .unknown(status)
         }
         var voided = (voidedRead.value == "1")
 
@@ -114,7 +124,7 @@ enum TrialManager {
         let lastRead = KeychainStore.license.read(kLastSeen)
         if let status = lastRead.failureStatus {
             NSLog("[LICENSE] trial last-seen unreadable (%@) — holding", keychainStatusDescription(status))
-            return .unknown
+            return .unknown(status)
         }
         if let lastStr = lastRead.value, let lastT = Double(lastStr) {
             if nowT < lastT - rollbackTolerance {
@@ -746,8 +756,8 @@ final class LicenseManager: ObservableObject {
         trial = launch.trial
         if trial.unreadable {
             // The key read succeeded and the trial clock did not — a narrow window, but it means
-            // the same thing and gets the same treatment.
-            enterFault(.refused(errSecAuthFailed))
+            // the same thing and gets the same treatment. The read's own status, when it was kept.
+            enterFault(.refused(trial.unreadableStatus ?? errSecAuthFailed))
             logLegacyValuesLeftInPlace(reason: "the trial clock could not be read from the Keychain")
             return
         }

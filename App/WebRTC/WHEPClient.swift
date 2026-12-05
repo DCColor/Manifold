@@ -495,20 +495,23 @@ final class WHEPClient: ObservableObject {
 
         // ── DIAGNOSTIC DECODE STATS (telemetry-only) ─────────────────────────────────────────────
         #if DEBUG || MANIFOLD_TELEMETRY
-        let accessUnits = now.accessUnitsReceived - was.accessUnitsReceived
-        NSLog("""
-              [WHEP-DECODE] +%ds  decoded=%d/s (total=%d)  %dx%d %@  |  AUs=%d/s  \
-              dropped: preIDR=%d noFmt=%d sbFail=%d  |  errors=%d  |  PLI: sent=%d suppressed=%d
-              """,
-              decodeStatsTicks, decoded, now.framesDecoded,
-              now.width, now.height, LiveVideoDecoder.formatName(now.pixelFormat),
-              accessUnits,
-              now.droppedAwaitingKeyframe - was.droppedAwaitingKeyframe,
-              now.droppedNoFormatDescription - was.droppedNoFormatDescription,
-              now.sampleBufferFailures - was.sampleBufferFailures,
-              now.decodeErrors - was.decodeErrors,
-              now.keyframeRequests - was.keyframeRequests,
-              now.keyframeRequestsSuppressed - was.keyframeRequestsSuppressed)
+        // The per-second line: MANIFOLD_LIVE_VERBOSE=1 only (test-hook batch B). The lines below it are events.
+        if LiveLogGates.verbose {
+            let accessUnits = now.accessUnitsReceived - was.accessUnitsReceived
+            NSLog("""
+                  [WHEP-DECODE] +%ds  decoded=%d/s (total=%d)  %dx%d %@  |  AUs=%d/s  \
+                  dropped: preIDR=%d noFmt=%d sbFail=%d  |  errors=%d  |  PLI: sent=%d suppressed=%d
+                  """,
+                  decodeStatsTicks, decoded, now.framesDecoded,
+                  now.width, now.height, LiveVideoDecoder.formatName(now.pixelFormat),
+                  accessUnits,
+                  now.droppedAwaitingKeyframe - was.droppedAwaitingKeyframe,
+                  now.droppedNoFormatDescription - was.droppedNoFormatDescription,
+                  now.sampleBufferFailures - was.sampleBufferFailures,
+                  now.decodeErrors - was.decodeErrors,
+                  now.keyframeRequests - was.keyframeRequests,
+                  now.keyframeRequestsSuppressed - was.keyframeRequestsSuppressed)
+        }
 
         if now.decodeErrors > was.decodeErrors {
             NSLog("[WHEP-DECODE]   last decode error: %d", now.lastDecodeError)

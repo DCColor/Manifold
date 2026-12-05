@@ -71,7 +71,8 @@ FPID=$!
 sleep 2
 
 say_ "launch Manifold → $LOG (dials srt://127.0.0.1:9000 once its first window appears)"
-MANIFOLD_DEBUG_DIAL_URL='srt://127.0.0.1:9000' caffeinate -dims "$APP" > "$LOG" 2>&1 &
+# MANIFOLD_LIVE_PROBES=1: [AV-LAG] is off without it (test-hook batch B; scripts/check-log-gates.py).
+MANIFOLD_LIVE_PROBES=1 MANIFOLD_DEBUG_DIAL_URL='srt://127.0.0.1:9000' caffeinate -dims "$APP" > "$LOG" 2>&1 &
 MPID=$!
 # ⚠️ `$!` IS THE BUILD ITSELF, NOT CAFFEINATE'S PARENT. caffeinate runs the utility in its own process and
 # forks a caffeinate child to hold the assertion (measured 2026-12-03: `$!` was the utility, caffeinate its

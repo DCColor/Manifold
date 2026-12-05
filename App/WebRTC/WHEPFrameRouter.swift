@@ -1375,7 +1375,7 @@ final class WHEPFrameRouter {
         return sampleBuffer
     }
 
-    /// 1 Hz `[WHEP-FLOW]`. This is the staged-diagnosis line: if no pixels appear, it says WHICH
+    /// `[WHEP-FLOW]`, every 10 s (1 Hz with MANIFOLD_LIVE_VERBOSE=1). This is the staged-diagnosis line: if no pixels appear, it says WHICH
     /// stage is empty. delivered > 0 with enqueued == 0 means the promote or the sample build is
     /// failing (promoteFail counts the first). Both climbing with depth/count at zero means frames
     /// reach the queue but the clock never lets them come due. Both climbing with a healthy depth
@@ -1542,7 +1542,9 @@ final class WHEPFrameRouter {
         let now = CACurrentMediaTime()
         if lastFlowLogHost == 0 { lastFlowLogHost = now; lastFlowLogEnqueued = framesEnqueued; return }
         let elapsed = now - lastFlowLogHost
-        guard elapsed >= 1.0 else { return }
+        // A 10 s rollup by default, 1 Hz with MANIFOLD_LIVE_VERBOSE=1 (test-hook batch B). The rate is averaged over
+        // `elapsed`, so it reads the same at either cadence.
+        guard elapsed >= LiveLogGates.flowInterval else { return }
         let rate = Double(framesEnqueued - lastFlowLogEnqueued) / elapsed
         lastFlowLogHost = now
         lastFlowLogEnqueued = framesEnqueued

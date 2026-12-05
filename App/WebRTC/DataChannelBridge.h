@@ -8,9 +8,10 @@
 //  Objective-C/C and pulls in NO libdatachannel headers, so `rtc/rtc.h` never
 //  reaches Swift or the bridging header's module scan. The .m file owns all of it.
 //
-//  STEP 1 OF 4 (WHEP): a LINK SMOKE TEST — prove the static library is present,
-//  initialized, and callable, and that the app still launches with the DeckLink C++
-//  in the same binary. (`ManifoldWebRTCLinkSmokeTest`, below.)
+//  STEP 1 OF 4 (WHEP): a link smoke test, proving the static library was present,
+//  initialized and callable beside the DeckLink C++. It was removed in test-hook
+//  batch B (docs/TEST_HOOK_AUDIT.md §11): the session path below now proves the same
+//  thing on every WHEP connect.
 //
 //  STEP 2 OF 4 (WHEP): the HANDSHAKE — `ManifoldWHEPSession`, below. A recvonly
 //  PeerConnection, a non-trickle SDP offer, a remote answer, and ICE/DTLS coming up.
@@ -35,34 +36,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// libdatachannel's compile-time version string (e.g. "0.24.5"), read from the
-/// `RTC_VERSION` macro in `rtc/version.h`.
-///
-/// This proves the HEADERS resolved. It does not prove linkage — the macro is
-/// baked in at compile time — so treat it only as the first half of the check.
-/// Returns a string literal; never NULL, never needs freeing.
-const char *ManifoldWebRTCVersion(void);
-
-/// Exercises real libdatachannel entry points to prove the STATIC ARCHIVE linked
-/// and its whole transitive dependency graph resolved.
-///
-/// In order, it:
-///   1. installs a log callback via `rtcInitLogger` — the first genuine call into
-///      the archive, and it lights up the library's internal C++ logging (plog),
-///   2. calls `rtcPreload`, which spins up the transport machinery,
-///   3. creates and immediately deletes a `PeerConnection` with an empty config —
-///      no ICE servers, no gathering, no network traffic. Constructing one forces
-///      libjuice (ICE), libSRTP, usrsctp and Mbed TLS (certificate generation) to
-///      actually be reachable, which a bare `rtcInitLogger` call would not.
-///
-/// Deliberately does NOT call `rtcCleanup()`: that blocks until every resource is
-/// released, and a hang there would muddy the one signal this function exists to
-/// give. Full teardown belongs with real WHEP session lifecycle later.
-///
-/// @param outMessage On return, a human-readable summary suitable for logging.
-///                   Optional; pass NULL to ignore.
-/// @return YES if every step succeeded.
-BOOL ManifoldWebRTCLinkSmokeTest(NSString *_Nullable *_Nullable outMessage);
+/// Turns this file's per-second lines on (`[WHEP-RTP] +Ns`, `[WHEP-AUDIO] rtp`, the per-SR
+/// `[WHEP-SR] a#… v#…`). Off by default; the app sets it once at launch from
+/// MANIFOLD_LIVE_VERBOSE=1 (LiveDiagnostics, test-hook batch B). Events always log.
+void ManifoldWebRTCSetLiveVerbose(BOOL verbose);
 
 #pragma mark - WHEP session (step 2: the handshake)
 
