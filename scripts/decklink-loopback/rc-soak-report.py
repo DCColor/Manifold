@@ -39,6 +39,10 @@
 #                      remade, how many were made while playing (written before the next Pause: must be 0), in the pause, or finished
 #                      after Play resumed; and holds / skips / late / dropped in two windows: ±WIN s around the press, and from the
 #                      Pause to WIN s after the last thumbnail was made (the next Play included). Those are inside the totals above too.
+#                      Unclassifiable (rc-soak.py's ClockMap, 2026-12-06): a thumbnail a wall-clock step leaves on both sides of a Pause
+#                      or Play. Counted as remade, never as made while playing; it does not fail the block, and is shown with ?? on its
+#                      line and in the MARKERS total, to be read by hand. Each block's clock steps are listed (records from before
+#                      2026-12-06 have none: "not recorded").
 #   0.9.5 GATE         the 0.9.5 release gate as written in Manifold-BUILD.md (Robbie, 2026-11-19, amended 2026-11-20), on its own line
 #                      after the GATE line above (the 0.9.3 rule, unchanged: other tools parse it). Every block run:
 #                      1. 0 freezes, 0 unrecovered events (as GATE: freezes, silent starts, renderer GAVE UP, silent-start recovery
@@ -512,6 +516,9 @@ def markers_report(meta, a, total):
           f"{'open' if meta.get('markers_slot') else 'NOT FOUND'}, thumbnails cached at start {meta.get('thumbs_at_start')}; "
           f"Regenerate while playing {len(rg)}")
     ok = meta.get("markers_loaded") == meta["markers_expected"] and meta.get("markers_slot")
+    cs = meta.get("clock_steps")
+    print("   clock steps (wall against host): " + ("not recorded" if cs is None else ", ".join(
+        f"{st['delta_ms']:+.1f} ms after host {st['after_host']:.3f}, before {st['seen_host']:.3f}" for st in cs) or "none"))
     def window(lo, hi):
         hs = [h for h in a["holds"] if lo <= h[1] <= hi]
         lds = collections.Counter()
@@ -522,17 +529,22 @@ def markers_report(meta, a, total):
         w1 = window(r["host"] - WIN, r["host"] + WIN)
         end = (max(r["made"]) if r.get("made") else (r["pause_host"] or r["host"])) + WIN
         w2 = window(r["pause_host"], end) if r.get("pause_host") is not None else (0, 0, {})
-        good = r.get("ax_rc") == 0 and r.get("app_n") == meta["markers_expected"] and len(r.get("made", [])) == meta["markers_expected"] \
+        unc = r.get("unclassifiable") or 0; nmade = len(r.get("made", [])) + unc
+        good = r.get("ax_rc") == 0 and r.get("app_n") == meta["markers_expected"] and nmade == meta["markers_expected"] \
             and r.get("made_while_playing") == 0
         ok = ok and good
+        steps = r.get("clock_steps") or []
         print(f"     regen {r['n']} at {r['wall']}: {r.get('ax')}; app n={r.get('app_n')}, removed {r.get('removed')}, remade "
-              f"{len(r.get('made', []))}: while playing {r.get('made_while_playing')}, in the pause {r.get('made_in_pause')}, finished after "
-              f"Play {r.get('finished_after_play')}, first {r.get('first_after_pause_s')} s after Pause{'' if good else '  !!'}"
+              f"{nmade}: while playing {r.get('made_while_playing')}, in the pause {r.get('made_in_pause')}, finished after "
+              f"Play {r.get('finished_after_play')}, unclassifiable {unc}, first {r.get('first_after_pause_s')} s after Pause"
+              + ("; clock stepped " + ", ".join("%+.1f ms" % st["delta_ms"] for st in steps) if steps else "")
+              + ('' if good else '  !!') + (f"  ?? {unc} UNCLASSIFIABLE (candidates {r.get('unclassifiable_candidates')}): read by hand" if unc else "")
               + (f" ({r['note']})" if r.get("note") else ""))
         print(f"        around the press ±{WIN:.0f} s: holds {w1[0]}, skips {w1[1]}, late/dropped {w1[2] or 'none'}; "
               f"Pause → last thumbnail +{WIN:.0f} s: holds {w2[0]}, skips {w2[1]}, late/dropped {w2[2] or 'none'}")
-        total["markers regenerates"] += 1; total["markers thumbnails remade"] += len(r.get("made", []))
+        total["markers regenerates"] += 1; total["markers thumbnails remade"] += nmade
         total["markers thumbnails made while playing"] += r.get("made_while_playing") or 0
+        total["markers thumbnails unclassifiable (clock step)"] += unc
         total["markers thumbnails finished after Play resumed"] += r.get("finished_after_play") or 0
         total["markers holds+skips near regenerate"] += w1[0] + w1[1] + w2[0] + w2[1]
         total["markers late/dropped near regenerate"] += sum(w1[2].values()) + sum(w2[2].values())
@@ -645,6 +657,8 @@ def main(d, labels):
         mk = total["markers blocks failing"] == 0 and total["markers thumbnails made while playing"] == 0
         print(f"== MARKERS (every Regenerate pressed and remade all thumbnails, none made while playing): {'PASS' if mk else 'FAIL'} — "
               f"regenerates {total['markers regenerates']}, made while playing {total['markers thumbnails made while playing']}, "
+              f"unclassifiable {total['markers thumbnails unclassifiable (clock step)']}"
+              f"{'  ?? read them by hand (their block lines)' if total['markers thumbnails unclassifiable (clock step)'] else ''}, "
               f"blocks failing {total['markers blocks failing']}; near them: holds+skips {total['markers holds+skips near regenerate']}, "
               f"late/dropped {total['markers late/dropped near regenerate']}")
     print(f"== GATE (0 freezes, 0 unrecovered events, 0 holds/skips beyond expected cadence): {'PASS' if ok else 'FAIL'} — "

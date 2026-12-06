@@ -19,7 +19,11 @@
 # clock (CLOCK_UPTIME_RAW = CACurrentMediaTime): one written before the next Pause is a thumbnail made while playing. That reads
 # completion, not start (an in-flight one started in a pause may finish after Play; those are listed on their own). Card late /
 # dropped and the window's late / dropped are stamped on the host clock as they are read (0.25 s), for rc-soak-report.py's windows.
-import datetime, glob, hashlib, json, os, random, re, subprocess, sys, time
+# The write times are wall clock, and timed steps the wall clock (settimeofday) during a night. So the wall-minus-host offset is
+# sampled on every pass (ClockMap), each write time is put on the host clock with the offset in effect at it, and a step is logged
+# ("clock stepped"). A thumbnail a step leaves on both sides of a Pause or Play is "unclassifiable", never "made while playing"
+# (rc97-2398-cmp-2, 2026-12-06: one offset taken at the press and a −58.1 ms step 8 s before the Pause put 2 of 5 before it).
+import bisect, collections, datetime, glob, hashlib, json, os, random, re, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(os.path.dirname(HERE))
 PROC = f"{REPO}/scripts/manifold-proc.sh"; AXT = f"{REPO}/build/linkpace/linkpace-ax"; DEV = f"{REPO}/build/decklink-loopback"
 OUT = os.environ.get("RC_OUT", os.path.expanduser("~/Code/_scratch/manifold-rc-soak"))
@@ -28,6 +32,60 @@ AXS = f"{DEV}/rc-soak-ax"; THUMBS = os.path.expanduser("~/Library/Caches/com.gra
 REGEN_EVERY, REGEN_CLEAR, REGEN_TRACK = 600.0, 3.0, 150.0
 
 def uptime(): return time.clock_gettime(time.CLOCK_UPTIME_RAW)
+
+STEP = 0.002   # s: a move of the wall-minus-host offset larger than this between two samples is a clock step
+class ClockMap:
+    """The wall clock (time.time, the clock a file's mtime is in) against the host clock (CLOCK_UPTIME_RAW, the logs' `host`).
+    Sampled on every pass. A move of the offset of more than STEP between two samples is a step: the samples after it start a new
+    segment. The step happened at some host time between the last sample before it and the first after it, so a segment's offset
+    certainly holds between its own first and last samples and possibly out to its neighbors' nearest samples; outside that it
+    cannot. A wall time therefore maps to one host time per segment whose possible span contains it: usually one, two when the
+    wall time falls where a step makes it ambiguous. Within a segment the offset of the nearest sample is used (a slew moves it
+    well under STEP between passes)."""
+    def __init__(s, step=STEP): s.step = step; s.segs = []; s.steps = []   # segs: [[(host, offset), ...], ...]
+    def sample(s, wall=None, host=None):
+        """Adds one sample (now, unless given) and returns the step it shows, else None."""
+        if wall is None:
+            for _ in range(3):   # bracket the wall read with two host reads; retry if descheduled between them
+                h0 = uptime(); wall = time.time(); h1 = uptime()
+                if h1 - h0 < 0.001: break
+            host = (h0 + h1) / 2
+        off = wall - host
+        if not s.segs: s.segs.append([(host, off)]); return None
+        ph, po = s.segs[-1][-1]
+        if abs(off - po) <= s.step: s.segs[-1].append((host, off)); return None
+        st = dict(delta_ms=round((off - po) * 1000, 3), after_host=round(ph, 3), seen_host=round(host, 3), seen_wall=round(wall, 3))
+        s.steps.append(st); s.segs.append([(host, off)]); return st
+    def candidates(s, wall):
+        """The host times this wall time can be, one per segment that can hold it, earliest segment first."""
+        out = []
+        for i, seg in enumerate(s.segs):
+            lo = s.segs[i - 1][-1][0] if i else float("-inf")
+            hi = s.segs[i + 1][0][0] if i + 1 < len(s.segs) else float("inf")
+            hosts = [h for h, _ in seg]; guess = wall - seg[-1][1]
+            j = bisect.bisect_left(hosts, guess); near = min((k for k in (j - 1, j) if 0 <= k < len(seg)), key=lambda k: abs(hosts[k] - guess))
+            h = wall - seg[near][1]
+            if lo < h < hi: out.append(h)
+        return out
+    def steps_since(s, host): return [st for st in s.steps if st["seen_host"] >= host]
+
+def remade(before, cur):
+    """Thumbnails as they were at the press ({name: mtime}) and now: (how many of the old are still there unchanged, the new write
+    times). A remade file is one whose mtime differs, not one newer than the press: a backward step can date a new file earlier."""
+    return sum(1 for k, t in cur.items() if before.get(k) == t), sorted(t for k, t in cur.items() if before.get(k) != t)
+
+def classify(walls, clock, pause_host, play_host):
+    """Each remade thumbnail's write time (wall), put on the host clock by `clock`, as made while playing (before the Pause, or with
+    no Pause seen), in the pause, or finished after Play. One a step leaves in two of those is unclassifiable: it is listed with its
+    candidate host times and counted in none. Returns (host times of the classified, sorted; counts; unclassifiable)."""
+    def kind(h): return "playing" if pause_host is None or h < pause_host else "after" if play_host is not None and h >= play_host else "pause"
+    made, n, unc = [], collections.Counter(), []
+    for w in sorted(walls):
+        hs = clock.candidates(w); ks = {kind(h) for h in hs}
+        if len(ks) == 1: made.append(hs[-1]); n[ks.pop()] += 1
+        else: unc.append([round(h, 3) for h in hs])
+    return sorted(made), n, unc
+
 def fingerprint(path, edge=4 * 1024 * 1024):
     """FileFingerprint.compute (Packages/ManifoldCore/Sources/Markers/FileFingerprint.swift): the thumbnail cache's folder name."""
     h = hashlib.sha256(b"manifold.markers.fingerprint.v1"); size = os.path.getsize(path); h.update(size.to_bytes(8, "little"))
@@ -185,7 +243,17 @@ def block(app, fixture, length, mode, dest, label, minutes, markers=0, extra_env
     regen = None; next_regen = time.monotonic() + REGEN_EVERY; last_ev = 0.0; stats_late = stats_drop = 0
     d = Freeze(); f = open(log, errors="replace"); buf = ""; last = time.monotonic(); t0 = time.monotonic(); fz = None
     budget = k * CYCLE_S + 16 + 600
+    clock = ClockMap(); meta["clock_steps"] = clock.steps
+    def tick():
+        """One clock sample; a step is said (soak.out) and saved with the block."""
+        st = clock.sample()
+        if st:
+            t = datetime.datetime.fromtimestamp(st["seen_wall"])
+            say(f"clock stepped {st['delta_ms']:+.1f} ms at {t:%H:%M:%S}.{t.microsecond // 1000:03d} (seen then; it happened after host "
+                f"{st['after_host']:.3f}, before host {st['seen_host']:.3f})"); save()
+    tick()
     while True:
+        tick()
         chunk = f.read()
         if chunk:
             buf += chunk; lines = buf.split("\n"); buf = lines.pop()
@@ -221,34 +289,36 @@ def block(app, fixture, length, mode, dest, label, minutes, markers=0, extra_env
                 fz["recovered_after_s"] = None; fz["note"] = f"still after {UNRECOVERED:.0f} s: block ended"; meta["freezes"].append({k2: v for k2, v in fz.items() if k2 != "mono"})
                 say("UNRECOVERED freeze: ending the block"); quit_build("unrecovered freeze"); return
         if markers and regen is None and time.monotonic() >= next_regen and d.playing and uptime() - last_ev >= REGEN_CLEAR:
-            before = thumbs(fp); h0 = uptime(); w0 = time.time(); r = sh(AXS, str(pid), "regen")
+            before = thumbs(fp); h0 = uptime(); r = sh(AXS, str(pid), "regen")
             regen = dict(n=len(meta["regens"]) + 1, host=round(h0, 3), wall=datetime.datetime.now().isoformat(timespec="seconds"),
-                         offset=w0 - h0, ax=r.stdout.strip(), ax_rc=r.returncode, cached_before=len(before), w0=w0,
+                         ax=r.stdout.strip(), ax_rc=r.returncode, cached_before=len(before), before=before,
                          pause_host=None, next_play_host=None, app_n=None, removed=0, mono=time.monotonic())
             next_regen += REGEN_EVERY
             say(f"regenerate {regen['n']} while playing: {regen['ax']} (rc {r.returncode})")
         if regen is not None:
-            cur = thumbs(fp)
-            regen["removed"] = max(regen["removed"], regen["cached_before"] - sum(1 for t in cur.values() if t <= regen["w0"]))
-            new = sorted(t - regen["offset"] for t in cur.values() if t > regen["w0"])
+            cur = thumbs(fp); tick()   # a sample after the read, so a step just before it is known before anything is classified
+            kept, new = remade(regen["before"], cur)
+            regen["removed"] = max(regen["removed"], regen["cached_before"] - kept)
             if len(new) >= markers or time.monotonic() - regen["mono"] > REGEN_TRACK or regen["ax_rc"]:
                 ph, nh = regen["pause_host"], regen["next_play_host"]
-                regen.update(made=[round(x, 3) for x in new],
-                             made_while_playing=sum(1 for x in new if ph is None or x < ph),
-                             made_in_pause=sum(1 for x in new if ph is not None and x >= ph and (nh is None or x < nh)),
-                             finished_after_play=sum(1 for x in new if nh is not None and x >= nh),
-                             first_after_pause_s=round(new[0] - ph, 3) if new and ph is not None and new[0] >= ph else None)
+                made, n, unc = classify(new, clock, ph, nh); steps = clock.steps_since(regen["host"])
+                regen.update(made=[round(x, 3) for x in made], made_while_playing=n["playing"], made_in_pause=n["pause"],
+                             finished_after_play=n["after"], unclassifiable=len(unc), unclassifiable_candidates=unc, clock_steps=steps,
+                             first_after_pause_s=round(made[0] - ph, 3) if made and ph is not None and made[0] >= ph else None)
                 say(f"regenerate {regen['n']}: app n={regen['app_n']}, removed {regen['removed']}, remade {len(new)}; while playing "
                     f"{regen['made_while_playing']}, in the pause {regen['made_in_pause']}, finished after Play {regen['finished_after_play']}"
-                    + ("  !! A THUMBNAIL WAS MADE WHILE PLAYING" if regen["made_while_playing"] else ""))
-                meta["regens"].append({k2: v for k2, v in regen.items() if k2 not in ("mono", "w0", "offset")}); save(); regen = None
+                    f", unclassifiable {len(unc)}"
+                    + ("; clock stepped " + ", ".join("%+.1f ms" % st["delta_ms"] for st in steps) + " since the press" if steps else "")
+                    + ("  !! A THUMBNAIL WAS MADE WHILE PLAYING" if regen["made_while_playing"] else "")
+                    + (f"  ?? {len(unc)} UNCLASSIFIABLE: a clock step leaves them on both sides of a Pause or Play" if unc else ""))
+                meta["regens"].append({k2: v for k2, v in regen.items() if k2 not in ("mono", "before")}); save(); regen = None
         if d.done: break
         if os.path.exists(f"{OUT}/STOP"): say("STOP file"); break
         if time.monotonic() - t0 > budget: say("transport did not finish in the budget"); break
         if time.monotonic() - last > 30: last = time.monotonic(); deny_licence_prompt()
         time.sleep(0.25)
     if regen is not None:   # ended while tracking: keep what was seen
-        meta["regens"].append({k2: v for k2, v in regen.items() if k2 not in ("mono", "w0", "offset")} | dict(note="block ended while tracking"))
+        meta["regens"].append({k2: v for k2, v in regen.items() if k2 not in ("mono", "before")} | dict(note="block ended while tracking"))
     time.sleep(3)
     if output: menu(pid, "File", "Stop DeckLink Output"); time.sleep(2.5)
     menu(pid, "File", "Close All"); time.sleep(1.5)

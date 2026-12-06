@@ -642,6 +642,36 @@ the pins, but reproducing them takes real time.
             excludes.
           - **Follow-ups for 0.9.7/1.0 (`BUGS.md`):** hysteresis at the half-frame decision in `noteDeckLinkVirtualPull`, and a
             "virtual-timeline edge" class in `rc-soak-report.py`.
+      - **0.9.7 release-candidate soak (2026-12-06 01:41 – 08:49): GATE PASS; 0.9.5 GATE FAIL, on markers only, in one block. That failure
+        is a harness exception (Robbie, 2026-12-06): a wall-clock step, not a thumbnail made while playing.** No 0.9.7 rule was set; the
+        night was judged by the 0.9.5 gate above. Candidate: `.build-cc/soak-Profile`, a Profile build of `2fdb08a`, 0.9.7 (30),
+        team-signed (Apple Development, team 8UQ7MDM87B), sha256 `484de4a0f8b00878…`. Same matrix and rules as 0.9.6, with
+        `MANIFOLD_DECKLINK_CADENCE_LOG=2`. Chain, logs, `RIG.md`, `soak.report`: `~/Code/_scratch/manifold-rc097/`.
+        - **Night:** all 7 blocks ran, each exit 0 with a clean guard. Wall 7.13 h, 6.53 h playing. 0 freezes, 0 unrecovered, 0 holds,
+          0 skips; renderer 0 stalls, 0 near-misses (`soak.report:143-181`). Both ao48 blocks PASS. 0 license prompts denied over 10
+          launches. MARKERS: 30 Regenerates, 2 thumbnails "made while playing", both in `rc97-2398-cmp-2` regenerate 4 (`soak.out:217`,
+          `soak.report:125`). Every other block PASS.
+        - **The exception: regenerate 4 of `rc97-2398-cmp-2`.** Press at 07:27:52.681 (host 808503.43; `[MARKERS] regenerate thumbnails
+          n=5`, `rc97-2398-cmp-2.log:235604`), `[TRANSPORT] pause` at host 808530.136 (`:238304`), next Play at 808536.144 (`:238620`).
+          **timed stepped the wall clock −58.122 ms at 07:28:11.903** (`log show`, process `timed`: `settimeofday`, `cmd,apply,src,
+          settimeofday … adjust,-0.058122039`), between the press and the Pause. `rc-soak.py` then put a JPEG's mtime (wall) on the host
+          clock with one offset taken at the press, so all five landed 58 ms early: −25, −2, +12, +24, +37 ms from the Pause. Corrected for
+          the step they are +33, +56, +70, +82, +95 ms, the same one-at-a-time burst as the night's other 29 Regenerates (first JPEG
+          +28 to +58 ms; `manifold-rc096`: 30 of 30 at +18 to +58 ms). Made while playing they would have started at the press, 26.7 s
+          before the Pause. timed stepped the clock twice more that night (05:57:25.106, −68.7 ms; 06:48:52.325, +145.4 ms); neither
+          fell inside a Regenerate's window.
+        - **Not an app change.** The thumbnailer makes nothing while playing (`ThumbnailFeed.next`'s `!playing`,
+          `Packages/ManifoldCore/Sources/Markers/ThumbnailFeed.swift:52`; `MarkerThumbnailer.swift:162`) and starts its queue on Pause
+          (`:94-95`). Between 0.9.6 (`6b1ba45`) and `2fdb08a` nothing under `App/Markers/` or in the thumbnail cache, feed or attempts
+          changed. The `FrameEngine.swift` diff is the audio stats' `readsThroughLibav`, the X-OCN failed-open message and batch B's
+          live-probe gates.
+        - **Harness fixed (2026-12-06):** `rc-soak.py` samples the wall-minus-host offset on every pass (`ClockMap`), maps each mtime with
+          the offset in effect at it, says "clock stepped Δ ms at …", and counts a thumbnail a step leaves on both sides of a Pause or
+          Play as "unclassifiable", never as made while playing. `rc-soak-report.py` shows the unclassifiable count and each block's
+          clock steps. Tests: `scripts/decklink-loopback/test_rc_soak.py` (this regenerate's numbers among them). The night's `soak.sh`
+          (scratch, not in this repo) logs timed's `settimeofday` steps after every block from the rerun on (`timedsteps`).
+        - **Follow-up:** a markers-only rerun of this candidate with the fixed harness (`soak.sh markers`: one 23.976 Computer block, one
+          59.94 SDI block, 60 min each), in `~/Code/_scratch/manifold-rc097-markers/`. Result: not yet run.
 - [ ] After the release: commit the `CURRENT_PROJECT_VERSION` bump the script wrote (none when `--build` named the
       build already in `project.yml`, as after a soak)
 
