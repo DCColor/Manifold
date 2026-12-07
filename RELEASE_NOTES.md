@@ -5,6 +5,16 @@ which parses the section matching the version being released and puts the entrie
 manifest as a `notes` array. Keep entries short — they render in an update dialog, not on a
 changelog page. Format notes are at the bottom.
 
+## 0.9.7
+
+- Audio stats in the Inspector: click Scan Audio to measure every channel of every audio track in a file. Each channel reads Present or Silent, with its peak and RMS in dBFS. The scan runs in the background, and the results are remembered for the file.
+- A channel is Silent when its peak is below −90 dBFS. Flip calls a channel silent by its average (RMS) instead, so a channel that's empty except for a short click can read Silent in Flip and Present in Manifold.
+- If macOS can't give Manifold its license (a locked keychain, or access refused), Manifold keeps working for up to 7 days after it last read it, then shows "Manifold can't read its license" with Try Again. Your license is never removed or changed.
+- A Sony X-OCN file now says it's Sony X-OCN, which Manifold doesn't play, instead of naming an unrecognized codec.
+- The Inspector scrolls when it's taller than the window.
+- Help ▸ Export Diagnostics… holds much more of a live stream: about 70 minutes of an SRT session, up from about 7.
+- Fixed: very rarely, an audio-only file playing to SDI could repeat a frame partway through a Play.
+
 ## 0.9.6
 
 - Help ▸ Manifold User Guide opens the whole guide in one window, with a sidebar of chapters and ⌘F search across all of them.
