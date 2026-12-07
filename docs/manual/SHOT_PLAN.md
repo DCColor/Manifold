@@ -16,7 +16,7 @@ Flags used below:
 - **[HW]**: needs hardware or a live sender: DeckLink, NDI from OBS, SRT from OBS.
 - **[STATE]**: needs a state that isn't the default: an error banner, a refused offset, a calibration in progress, a
   changed setting. The row says how to reach it and how to undo it.
-- **[OPEN]**: needs a decision from Robbie before shooting. Listed again in § 11.
+- **[DECIDED Dn]**: was an open decision; Robbie decided it on 2026-12-06. § 11 has each decision.
 
 ---
 
@@ -71,28 +71,28 @@ one key, read first, chained with `&&` (CLAUDE.md § Rules). Delete the snapshot
 | P4 | **HDR off** on the LG for §§ 3–6 and 8. Turn it on only for § 7. | |
 | P5 | Settings ▸ Files ▸ **Frame Export** reads **Desktop**. | Several shots need Desktop, and frame exports land there. |
 | P6 | Make the two folders as the first shot is saved: `docs/manual/images/`, `docs/guides/images/`. | |
-| P7 | **[OPEN]** Neutral test LUT for color-lut and lut-outputs. | No `.cube` is in `fixtures/`. `scripts/lut/make_synthetic_luts.py` makes synthetic ones. Generate one into `~/Code/Manifold/fixtures/lut/` with a neutral file name (for example `guide-test.cube`), or name one of yours. Never a client's look. |
-| P8 | **[OPEN]** Still for files-still. | `fixtures/stills/SDR PNG/` holds `IMG_0009.png` and `IMG_1611.png`: camera-roll names. Look at both before shooting. If either shows a person, a client's work or anything private, pick another still. |
+| P7 | **[DECIDED D2]** Test LUT: `~/Code/Manifold/fixtures/guide/guide-warm.cube`. | Made 2026-12-06: synthetic, 33-point, TITLE "Guide Warm", a gentle warm look (R × 1.04, G × 1.005, B × 0.92 on display code values). Recipe in `fixtures/guide/README.txt`. |
+| P8 | **[DECIDED D3]** Still: `~/Code/Manifold/fixtures/stills/guide/guide-scope-skin-1080p.png`. | Made 2026-12-06: one frame (1 s) of `scope_skin_1080p.mov`, 1920 × 1080 RGB PNG tagged BT.709 (cICP 1/1/0/1). Recipe in `fixtures/stills/guide/README.txt`. No camera-roll pictures (the `IMG_…` files). |
 
 ### 2.1 How to capture
 
 - **Window only (most rows):** ⌘⇧4, Space, Option-click the window. No shadow. Rename the file; don't re-encode it.
-- **A row that says "window with the menu", "the list", "popover" or "sheet" [OPEN]:** in macOS a menu or popover is
-  its own window, so a window capture leaves it out. A menu capture gets the menu alone. SCREENSHOTS.md allows only
-  "window or menu". The two ways to get both:
-  1. (recommended) ⌘⇧5 ▸ **Capture Selected Portion**, Options ▸ Timer **5 seconds**. Draw the rectangle around the
-     window and the open menu, start the timer, and open the menu during the countdown. P3 must hold: the rectangle
-     takes whatever is behind the menu and the window's corners. This is an area capture, outside the rule as
-     written. Robbie decides, then SCREENSHOTS.md is updated to match.
-  2. Capture the window and the menu separately and put them together, like workflow-at-a-glance. That is slower and
-     re-encodes.
+- **A row whose Capture names a menu, list, popover, panel or sheet [DECIDED D1]: a rectangle.** In macOS a menu
+  or popover is its own window, so a window capture leaves it out. Use ⇧⌘5 ▸ **Capture Selected Portion**, Options ▸
+  Timer **5 seconds**, and open the menu during the countdown. P3 must hold: the rectangle takes whatever is behind
+  the menu and the window's corners.
+  - **One saved selection per size.** Leave the window where it is for the whole setup. Draw the rectangle once per
+    window size, around the window and the space its menus open into. ⇧⌘5 keeps the last selection, so the setups
+    below already take each size's shots together. Redraw only when the size changes (2f's wide and narrow windows,
+    § 8's 25% window, the Settings window, a sheet's window) or a menu runs past the rectangle. Check each capture's
+    edges before saving.
 
   The Transform chain panel is a popover too: it closes when focus moves, so open it during the countdown. Check the
   first sheet capture (settings-export-streams): if a window capture includes the attached sheet, sheets use the plain
   window method. UNKNOWN until tried.
-- **Hold-a-key rows (color-compare-badge):** ⌘⇧5 ▸ Capture Selected Window, timer 5 s. Click the window, then hold
-  **C** in Manifold until the shutter. If the countdown takes focus from Manifold and the badge doesn't show, use way
-  1 with the rectangle around the window.
+- **Hold-a-key rows (color-compare-badge):** ⇧⌘5 ▸ Capture Selected Window, timer 5 s. Click the window, then hold
+  **C** in Manifold until the shutter. If the countdown takes focus from Manifold and the badge doesn't show, use the
+  saved rectangle for that size instead.
 - **Before saving any shot:** read the window title and every field. No URL, key, passphrase, path (except
   obs-media-source's), Mac name, IP address, license name or status.
 
@@ -167,7 +167,7 @@ Close the Transform chain panel. Check the mode reads macOS before 2d.
 |---|---|---|---|---|---|---|
 | 2.16 | color-tags-menu | | No correction on. Click **Tags**: Auto, the five presets, Reset to File's Tags, Next Tag Override, Load LUT…. | window with the menu | `docs/manual/images/color-tags-menu@2x.png` | 960 pt wide |
 | 2.17 | color-override | [STATE] | **Tags ▸ Rec.2020 SDR**, then open **Tags** again and change one tag in Override: the presets, the Override section with the changed tag, Reset to File's Tags at the top. **Undo:** **Tags ▸ Auto**, and check the Source line reads the file's own tags. | window with the menu | `docs/guides/images/color-override@2x.png` | 960 pt wide |
-| 2.18 | color-lut | [STATE] [OPEN] P7 | **Tags ▸ Load LUT…** with the neutral test LUT. The open panel will show a path: don't capture it. Then open **Tags** again: the LUT's name, LUT Outputs, Bypass LUT, Remove LUT, Recent LUTs. | window with the menu | `docs/manual/images/color-lut@2x.png` | 960 pt wide |
+| 2.18 | color-lut | [STATE] [DECIDED D2] | **Tags ▸ Load LUT…** with `~/Code/Manifold/fixtures/guide/guide-warm.cube`. The picture warms gently; that is the look. The open panel will show a path: don't capture it. Then open **Tags** again: the LUT's name, LUT Outputs, Bypass LUT, Remove LUT, Recent LUTs. | window with the menu | `docs/manual/images/color-lut@2x.png` | 960 pt wide |
 | 2.19 | lut-outputs | [STATE] ⧉ 2.18 if it shows Interpolation | The same menu, also showing **Interpolation**. If 2.18 already shows it, save 2.18 again. **Undo:** **Remove LUT**. | window with the menu | `docs/guides/images/lut-outputs@2x.png` | 960 pt wide |
 
 Recent LUTs keeps the test LUT's name after Remove LUT. It's a neutral name, so leave it.
@@ -233,11 +233,11 @@ empty. **Never** Delete All Stored Markers…: it removes every file's markers.
 
 | Order | ID | Flags | File | Exact UI state | Capture | Save as | Size |
 |---|---|---|---|---|---|---|---|
-| 5.1 | files-still | [OPEN] P8 | a still from `~/Code/Manifold/fixtures/stills/SDR PNG/` | View ▸ 50% or Fit: the controls read "Still image", its size and SDR. Check the title shows a file name only. | window | `docs/manual/images/files-still@2x.png` | under 960 pt wide |
+| 5.1 | files-still | [DECIDED D3] | `~/Code/Manifold/fixtures/stills/guide/guide-scope-skin-1080p.png` | View ▸ 50%: the controls read "Still image", its size and SDR. Check the title shows a file name only. | window | `docs/manual/images/files-still@2x.png` | under 960 pt wide |
 | 5.2 | files-audio-card | | `~/Code/Manifold/fixtures/audio/wav-48000-stereo-24.wav` | Playing: the card with name, format, channels, sample rate, length, and the scrubber. | window | `docs/manual/images/files-audio-card@2x.png` | as it opens |
 | 5.3 | scopes-audio-meters | [STATE] | `~/Code/Manifold/fixtures/audio/wav-48000-5.1-24.wav` | Playing, scopes open, one slot on **Audio Meters**: six meters moving. Capture mid-play. **Undo:** the slot back. | window | `docs/manual/images/scopes-audio-meters@2x.png` | window with the scopes |
 | 5.4 | files-fields-menu | | `~/Code/Manifold/fixtures/guide/guide-1080i2997-interlaced.mov` (1080i29.97, TFF) | View ▸ 50%, paused on a frame with movement so Weave shows combing, the **Fields** control open: Both fields (Weave), Field 1, Field 2, Deinterlace. Leave Fields on Both afterwards. | window with the menu | `docs/manual/images/files-fields-menu@2x.png` | 960 pt wide |
-| 5.5 | sync-clip-frame | [STATE] | the **25p** sync clip, saved from the app (below) | **A/V ▸ Save Sync Clip…**, choose the **25p** clip, save into `/Users/Shared/Manifold Demo/`. Open it, step to a flash frame (the burned-in label showing), **File ▸ Export Frame** to the Desktop. Move the PNG into place and rename it. **Not a screen capture, and no `@2x`.** | the exported frame | `docs/guides/images/sync-clip-frame.png` | 1920 × 1080 px |
+| 5.5 | sync-clip-frame | [STATE] [DECIDED D5] | the **25p** sync clip (its only use), saved from the app (below) | **A/V ▸ Save Sync Clip…**, choose the **25p** clip, save into `/Users/Shared/Manifold Demo/`. Open it, step to a flash frame (the burned-in label showing), **File ▸ Export Frame** to the Desktop. Move the PNG into place and rename it. **Not a screen capture, and no `@2x`.** | the exported frame | `docs/guides/images/sync-clip-frame.png` | 1920 × 1080 px |
 
 5.2 and 5.3 play sound out of the Mac Studio, in the machine room. Nothing needs listening to.
 
@@ -275,20 +275,17 @@ never a client feed. **Add, edit and delete no saved streams.**
    SRT listener, H.264 VT, CBR 6000, 1 s keyframes, Main, no B-frames, 709 Limited, 23.976, AAC 320. Afterwards,
    compare OBS's log with the row. Manifold dials it through the saved bookmark **Local SRT**. Its passphrase is in
    the Keychain, which a team-signed build reads with no prompt.
-2. **[OPEN] The clip in OBS: 23.976, not 25p.** SCREENSHOTS.md (Group F) says to copy the 25p clip for OBS's Media
-   Source. SRT Local runs at 23.976, Save Sync Clip preselects the stream's own rate, and a 25p clip in a 23.976
-   canvas drops and repeats frames. That makes the calibration shots (7.8, 7.9) less likely to settle. Plan: OBS
-   plays the **23.976** clip from `/Users/Shared/Manifold Demo/`, and the 25p clip is used only for 5.5. Robbie
-   confirms, then SCREENSHOTS.md is corrected.
-3. **[OPEN] Don't change the tested SYNC scene.** Scene collections are shared by every profile, and the SYNC scene
-   is what the tested profiles send. Pointing its Media Source at `/Users/Shared/Manifold Demo/` changes a tested
-   setup. Duplicate the collection (for example "Manifold Demo", from the template
-   `scripts/syncclips/obs-scene-collection.json`), point its Media Source at the 23.976 clip with **Loop** and
-   **Restart playback when source becomes active** on. Add its row to `docs/OBS_TEST_PROFILES.md` before first use
-   (CLAUDE.md § Test environment).
-4. **NDI name.** The NDI output is DistroAV's global Main Output, named **OBS PGM** (`docs/OBS_TEST_PROFILES.md:42`).
-   Rename it **Manifold Demo** for 7.1 and 7.2, and **rename it back to OBS PGM at the end**. Note the change in the
-   session log.
+2. **[DECIDED D5] The clip in OBS: 23.976.** SRT Local runs at 23.976 and Save Sync Clip preselects the stream's own
+   rate. A 25p clip in a 23.976 canvas would drop and repeat frames, and calibration (7.8, 7.9) would be less likely
+   to settle. OBS plays the **23.976** clip from `/Users/Shared/Manifold Demo/`. The 25p clip is used only for 5.5.
+3. **[DECIDED D6] A duplicate scene collection; the tested SYNC scene is not changed.** The row for **Manifold Demo**
+   is already in `docs/OBS_TEST_PROFILES.md` (§ Profiles, under Scenes), marked PLANNED. In OBS: Scene Collection ▸
+   Duplicate of "Untitled", named **Manifold Demo**. Point its "Media" source at the 23.976 clip in
+   `/Users/Shared/Manifold Demo/`, with **Loop** and **Restart playback when source becomes active** on. Check it
+   against the row, then replace PLANNED with the date in that file.
+4. **[DECIDED D6] NDI name.** The NDI output is DistroAV's global Main Output, named **OBS PGM**
+   (`docs/OBS_TEST_PROFILES.md:42`). Rename it **Manifold Demo** for 7.1 and 7.2, and **rename it back to OBS PGM at
+   the end**. Note the change in the session log.
 5. Read OBS's settings read-only. Copy no URL, key or passphrase out of them. Never open Settings ▸ Stream in a
    picture.
 
@@ -296,7 +293,7 @@ never a client feed. **Add, edit and delete no saved streams.**
 
 | Order | ID | Flags | Exact UI state | Capture | Save as | Size |
 |---|---|---|---|---|---|---|
-| 7.1 | streams-ndi-menu | [HW] NDI [OPEN] | OBS sending NDI as **Manifold Demo**. In a new window, arrow beside **Streaming** ▸ **NDI**: the list shows Manifold Demo. Opening that submenu starts NDI discovery; that's expected. **NDI names sources "MACHINE (source)", so this Mac's name will most likely show, and then the shot can't be saved.** Decide before the week: send from a machine with a neutral name, or rename OBS's sender machine. Never rename this Mac for it. | window with the menu | `docs/manual/images/streams-ndi-menu@2x.png` | window with the menu |
+| 7.1 | streams-ndi-menu | [HW] NDI [STATE] [DECIDED D4] | NDI names sources "MACHINE (source)". **Before the shot, Robbie renames this Mac** in System Settings ▸ General ▸ Sharing to a neutral name (for example **Studio**), writing the old name down first. Restart OBS's NDI output so it announces the new name. In a new window, arrow beside **Streaming** ▸ **NDI**: the list shows "STUDIO (Manifold Demo)" or similar. Opening that submenu starts NDI discovery; that's expected. If the real name still shows, don't save. **Undo, straight after the shot:** rename the Mac back in Sharing, and check the name. | window with the menu | `docs/manual/images/streams-ndi-menu@2x.png` | window with the menu |
 | 7.2 | streams-error-banner | [HW] NDI [STATE] | Stop OBS's NDI output, then choose **Manifold Demo** quickly, before it leaves the menu: the orange "No NDI source found on this network within 5 seconds." on the picture. Any message showing an address is out. **Undo:** close the window; start OBS's NDI output again only if 7.1 needs another try. | window | `docs/manual/images/streams-error-banner@2x.png` | window |
 
 7.2 needs the NDI source to still be listed after it has stopped sending. If it leaves the list too fast, try again;
@@ -330,7 +327,8 @@ play. **The window title must show "Local SRT", never an address.** Check before
 | 7.11 | obs-media-source | [HW] OBS | OBS ▸ the sync clip's Media Source **Properties**: Local File in `/Users/Shared/Manifold Demo/` (the one path allowed in a shot), Loop and Restart playback when source becomes active checked. Cancel the dialog. | the dialog | `docs/guides/images/obs-media-source@2x.png` | the dialog |
 | 7.12 | workflow-at-a-glance | [HW] OBS, composite | Capture **OBS's main window alone** with the sync clip in the scene (never Settings ▸ Stream). Check its status bar and docks show no URL or key. Put it together with 7.9 in an image editor, with labels. The only re-encoded picture besides 5.5. | composite | `docs/guides/images/workflow-at-a-glance@2x.png` | about 1280 pt wide |
 
-**After F:** stop streaming and the NDI output in OBS. Rename the NDI output back to **OBS PGM**. Switch OBS back to
+**After F:** stop streaming and the NDI output in OBS. Rename the NDI output back to **OBS PGM**. Check this Mac
+has its own name again (7.1). Switch OBS back to
 its usual scene collection. Close the stream window. Check in Streaming ▸ Manage… that the saved streams are as
 before, by name only.
 
@@ -352,16 +350,16 @@ before, by name only.
 
 ---
 
-## 11. Open decisions (all [OPEN] flags)
+## 11. Decisions (Robbie, 2026-12-06)
 
-| # | Decision | Where |
-|---|---|---|
-| D1 | The capture method for window-with-menu, popover and sheet rows: a rectangle capture against a hidden, plain desktop (recommended), or two captures put together. SCREENSHOTS.md's "window or menu only" then needs a line to match. | § 2.1; every row whose Capture column names a menu, list, popover, panel or sheet |
-| D2 | The neutral test LUT: generate one with `scripts/lut/make_synthetic_luts.py`, or name one. | P7; 2.18, 2.19 |
-| D3 | The still for files-still: `IMG_0009.png` / `IMG_1611.png` need a look first. | P8; 5.1 |
-| D4 | streams-ndi-menu: NDI's "MACHINE (source)" naming will probably show this Mac's name. Send from a neutrally named machine, or drop the shot. | 7.1 |
-| D5 | The OBS sync clip: 23.976 to match SRT Local (recommended), against SCREENSHOTS.md's 25p. | F0.2 |
-| D6 | A duplicated OBS scene collection for the demo, with its row added to `docs/OBS_TEST_PROFILES.md` first. | F0.3 |
+| # | Decision | Done in the docs | Where it applies |
+|---|---|---|---|
+| D1 | **Rectangle capture on a plain, hidden desktop**, with one saved ⇧⌘5 selection per window size, for every shot with a menu, list, popover, panel or sheet. | SCREENSHOTS.md § Rules for every shot rewritten to match. | § 2.1; every such row |
+| D2 | **A synthetic LUT with a visible, gentle look (warm)**, in `fixtures/`, used for both LUT shots. | Made: `fixtures/guide/guide-warm.cube`, recipe in `fixtures/guide/README.txt`. SCREENSHOTS.md color-lut names it. | P7; 2.18, 2.19 |
+| D3 | **No camera-roll PNGs. A synthetic still**, a frame exported from `scope_skin_1080p.mov`, in `fixtures/stills/`. | Made: `fixtures/stills/guide/guide-scope-skin-1080p.png`, recipe in `fixtures/stills/guide/README.txt`. SCREENSHOTS.md files-still names it. | P8; 5.1 |
+| D4 | **Robbie renames this Mac in Sharing for the NDI shot only**, and changes it back straight after. | SCREENSHOTS.md streams-ndi-menu says so. | 7.1, After F |
+| D5 | **23.976 for calibration** (OBS's Media Source, 7.7 to 7.9). **25p only for the sync clip frame.** | SCREENSHOTS.md Group F rewritten. | F0.2; 5.5 |
+| D6 | **Duplicate the scene collection**, with its row in `docs/OBS_TEST_PROFILES.md` first; **rename the NDI output back** to OBS PGM after. | The row is in OBS_TEST_PROFILES.md, marked PLANNED until the collection is made and checked. SCREENSHOTS.md Group F says so. | F0.3, F0.4; After F |
 
 ## 12. Count check
 

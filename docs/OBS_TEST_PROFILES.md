@@ -48,6 +48,15 @@ Shared by every profile below unless stated otherwise:
 - In the same collection, **BLIPS_NOISE** has a source "BEEPS" pointing at `manifold-sync-23.976p.mp4`,
   which no longer exists. OBS logs `Failed to open media` for it at every launch. It is not in SYNC.
 
+**Scene collection "Manifold Demo": PLANNED, not yet created** (added 2026-12-06, before first use, for the guide
+screenshots: `docs/manual/SHOT_PLAN.md` § 9). Not a test path, and no measurement is taken with it.
+
+| Collection | Made from | Scene and source | Used with | Restore after |
+|---|---|---|---|---|
+| **Manifold Demo** | Scene Collection ▸ Duplicate of "Untitled". "Untitled" and its SYNC scene are not changed | One scene with the media source "Media": `/Users/Shared/Manifold Demo/` + the bundled 23.976 sync clip (saved from A/V ▸ Save Sync Clip…), **Loop** and **Restart playback when source becomes active** on | Profile **SRT Local**, unchanged; NDI Main Output renamed **Manifold Demo** for the NDI shots | Switch back to "Untitled"; NDI Main Output back to **OBS PGM** |
+
+When it is made, check it against this row, replace PLANNED with the date it was made, and record any difference.
+
 **Two recording settings that are not test paths.** SRT Local and SRT Local 2 record with Apple VT HEVC
 (`main42210`, 7000). WHIP and MediaMTX Local have a Simple-mode Opus fallback. Neither is used by any test.
 

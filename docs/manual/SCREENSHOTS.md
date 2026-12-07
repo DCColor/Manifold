@@ -11,13 +11,22 @@ as a User Guide shot, saved twice (marked **same capture**).
 
 ## Rules for every shot
 
-- **Window or menu only:** ⌘⇧4, then Space, then click the window or menu. Hold Option as you click to leave out the
-  shadow, so the picture sits flat on the page. Never the whole screen: other windows on this Mac hold private
-  conversations and credentials.
+- **A window alone:** ⌘⇧4, then Space, then click the window. Hold Option as you click to leave out the shadow, so the
+  picture sits flat on the page.
+- **A window with a menu, list, popover, panel or sheet** (the row's Size or Capture says so): a menu or popover is a
+  window of its own, so a window capture leaves it out. Use a rectangle instead: ⇧⌘5 ▸ **Capture Selected Portion**,
+  Options ▸ Timer **5 seconds**, and open the menu during the countdown. Keep the window in one place, and draw the
+  rectangle once per window size, around the window and the space its menus open into. ⇧⌘5 keeps the last selection,
+  so take the shots of one size together and redraw only when the size changes or a menu runs past the rectangle
+  (Robbie, 2026-12-06).
+- **A plain, hidden desktop for every rectangle:** a rectangle takes whatever is behind the menu and the window's
+  corners. Quit or hide every other app first, and use a plain dark desktop picture.
+- **Never the whole screen:** other windows on this Mac hold private conversations and credentials.
 - **Dark appearance** (System Settings ▸ Appearance ▸ Dark).
 - **2× Retina.** See *Before you start*: the LG is not in a Retina mode today.
-- **Fixtures and test clips only** (`~/Code/Manifold/fixtures/`, including `fixtures/guide/` made for these shots,
-  `HDR TEST.mov`, the sync clips, an OBS test profile). Never client media.
+- **Fixtures and test clips only** (`~/Code/Manifold/fixtures/`, including `fixtures/guide/` and `fixtures/stills/guide/`
+  made for these shots, `HDR TEST.mov`, the sync clips, an OBS test profile). Never client media, and no camera-roll
+  pictures (the `IMG_…` files in `fixtures/stills/`).
 - **Nothing private in the picture:** no stream URLs, stream keys or passphrases, no license key, licensee name or
   license status, no file paths (a file name alone is fine when it's a fixture's; the one exception is obs-media-source,
   whose clip lives in `/Users/Shared/Manifold Demo/`), no Mac name, no IP addresses. Check the window title and every
@@ -79,7 +88,7 @@ color in it.
 | reference-this-display | Sync and Color Guide ▸ Reference mode and display calibration | **Same capture** as color-this-display, saved again. | `docs/guides/images/reference-this-display@2x.png` | window with the panel |
 | color-tags-menu | Color and display modes ▸ Fix a file that's tagged wrong | Click **Tags** with no correction on: Auto, the five presets, Reset to File's Tags, Next Tag Override, Load LUT…. | `docs/manual/images/color-tags-menu@2x.png` | 960 pt wide |
 | color-override | Sync and Color Guide ▸ Overriding a source's color tags | **Tags** ▸ choose **Rec.2020 SDR**, then open **Tags** again and change one tag in the Override section: the menu showing the presets, the Override section with the changed tag, and Reset to File's Tags at the top. Choose Auto afterwards. | `docs/guides/images/color-override@2x.png` | 960 pt wide |
-| color-lut | Color and display modes ▸ Use a LUT | **Tags ▸ Load LUT…** with a test LUT whose name is neutral (a LUT of yours, never a client's look). Open **Tags** again: the LUT's name, LUT Outputs, Bypass LUT, Remove LUT, Recent LUTs. | `docs/manual/images/color-lut@2x.png` | 960 pt wide |
+| color-lut | Color and display modes ▸ Use a LUT | **Tags ▸ Load LUT…** with `~/Code/Manifold/fixtures/guide/guide-warm.cube` ("Guide Warm": synthetic, a gentle warm look). Open **Tags** again: the LUT's name, LUT Outputs, Bypass LUT, Remove LUT, Recent LUTs. | `docs/manual/images/color-lut@2x.png` | 960 pt wide |
 | lut-outputs | Sync and Color Guide ▸ LUTs | The same menu as color-lut, also showing **Interpolation**. If color-lut already shows Interpolation, save that capture again. Choose Remove LUT afterwards. | `docs/guides/images/lut-outputs@2x.png` | 960 pt wide |
 | scopes-strip | Scopes and framing guides ▸ Show the scopes | Scopes open (⌥⌘S) with Waveform, Vectorscope and Parade, playing paused. | `docs/manual/images/scopes-strip@2x.png` | 960 pt wide |
 | scopes-picker | Scopes and framing guides ▸ Show the scopes | Click the first scope's name: the list of scopes open. Capture the window with the list. | `docs/manual/images/scopes-picker@2x.png` | 960 pt wide |
@@ -112,7 +121,7 @@ LG, dark. One file at a time.
 
 | ID | Chapter ▸ section | Capture | Save as | Size |
 |---|---|---|---|---|
-| files-still | Opening files ▸ Still images and audio files | A still from `~/Code/Manifold/fixtures/stills/SDR PNG/`, View ▸ 50% or Fit: the controls reading "Still image" with its size and SDR. | `docs/manual/images/files-still@2x.png` | under 960 pt wide |
+| files-still | Opening files ▸ Still images and audio files | `~/Code/Manifold/fixtures/stills/guide/guide-scope-skin-1080p.png` (a frame of `scope_skin_1080p.mov`), View ▸ 50%: the controls reading "Still image" with its size and SDR. | `docs/manual/images/files-still@2x.png` | under 960 pt wide |
 | files-audio-card | Opening files ▸ Still images and audio files | `~/Code/Manifold/fixtures/audio/wav-48000-stereo-24.wav` playing: the card with name, format, channels, sample rate and length, and the scrubber. | `docs/manual/images/files-audio-card@2x.png` | as it opens |
 | scopes-audio-meters | Scopes and framing guides ▸ The scopes ▸ Audio Meters | `~/Code/Manifold/fixtures/audio/wav-48000-5.1-24.wav` playing, scopes open with one slot on **Audio Meters**: six meters moving. Clip lights only if the file clips. | `docs/manual/images/scopes-audio-meters@2x.png` | window with the scopes |
 | files-fields-menu | Opening files ▸ Interlaced files | `~/Code/Manifold/fixtures/guide/guide-1080i2997-interlaced.mov` (1080i29.97, top field first), View ▸ 50%, paused on a frame with movement, with the **Fields** control open: Both fields (Weave), Field 1, Field 2, Deinterlace. | `docs/manual/images/files-fields-menu@2x.png` | 960 pt wide |
@@ -132,16 +141,25 @@ retag or copy it). **View ▸ 25%** (picture 960 × 540 pt).
 
 ## Group F: live streams
 
-LG, dark. Start Audio Hijack only if a row needs sound measured (none here). Before you start: in OBS, rename the NDI
-output **Manifold Demo**, and copy the 25p sync clip (A/V ▸ Save Sync Clip…) into `/Users/Shared/Manifold Demo/` for
-OBS's Media Source. An OBS test profile from
-`docs/OBS_TEST_PROFILES.md` (name it, and check it against its row first) sending over local SRT and NDI. Use the sync
-clip or a test pattern, never a client feed. **Don't add, edit or delete saved streams for these shots.** Saved
+LG, dark. Start Audio Hijack only if a row needs sound measured (none here). Before you start (Robbie, 2026-12-06):
+
+- **Sync clip: 23.976.** Save the 23.976 clip (A/V ▸ Save Sync Clip…) into `/Users/Shared/Manifold Demo/` for OBS's
+  Media Source. The SRT Local profile runs at 23.976, and calibration uses that clip. The 25p clip is for
+  sync-clip-frame only.
+- **Scene collection: a duplicate.** Duplicate OBS's scene collection as **Manifold Demo** and point its Media Source
+  at the 23.976 clip there. Never change the tested SYNC scene. Its row in `docs/OBS_TEST_PROFILES.md` comes first.
+- **NDI name:** rename the NDI output **Manifold Demo**, and rename it back to **OBS PGM** afterwards.
+- **Profile:** SRT Local from `docs/OBS_TEST_PROFILES.md` (name it, and check it against its row first), sending over
+  local SRT and NDI.
+
+Use the sync clip or a test pattern, never a client feed. **Don't add, edit or delete saved streams for these shots.** Saved
 streams are hard to restore (`docs/BUGS.md`, stream-bookmark durability).
 
 | ID | Chapter ▸ section | Capture | Save as | Size |
 |---|---|---|---|---|
-| streams-ndi-menu | Live streams ▸ Connect an NDI source | Rename OBS's NDI output **Manifold Demo** first. Then arrow beside **Streaming** ▸ **NDI** open, listing Manifold Demo. NDI can put the sending computer's name before the source's: if this Mac's name shows, don't save the shot. | `docs/manual/images/streams-ndi-menu@2x.png` | window with the menu |
+| streams-ndi-menu | Live streams ▸ Connect an NDI source | Rename OBS's NDI output **Manifold Demo** first. Then arrow beside **Streaming** ▸ **NDI** open, listing Manifold Demo. NDI puts the sending computer's name before the source's, so first rename this Mac in System Settings ▸ General ▸
+Sharing to a neutral name (for example **Studio**), and write the old name down. Change it back straight after the
+shot. If the real name still shows, don't save the shot. | `docs/manual/images/streams-ndi-menu@2x.png` | window with the menu |
 | streams-sources-sheet | Live streams ▸ Connect an SRT, web or HLS stream | Streaming ▸ **Manage…**: the saved streams by name, the Add a stream fields **empty**. If any saved stream shows its address, don't save the shot. Close it without saving. | `docs/manual/images/streams-sources-sheet@2x.png` | the window |
 | streams-error-banner | Live streams ▸ Connect an SRT, web or HLS stream ▸ When a stream doesn't play | The orange message "No NDI source found on this network within 5 seconds." on the picture. For example, stop OBS's NDI output, then choose the source before it leaves the menu. Any message that shows an address is out. | `docs/manual/images/streams-error-banner@2x.png` | window |
 | streams-av-menu | Live streams ▸ Sound and picture sync ▸ Set the audio offset | SRT stream playing, offset set to +40 ms (⌥⇧] four times), the **A/V** menu open: Sound later, Sound earlier, Reset to 0 ms, Save…, Revert to Saved. Reset to 0 ms afterwards. | `docs/manual/images/streams-av-menu@2x.png` | window with the menu |
