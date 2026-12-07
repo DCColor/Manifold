@@ -671,7 +671,55 @@ the pins, but reproducing them takes real time.
           clock steps. Tests: `scripts/decklink-loopback/test_rc_soak.py` (this regenerate's numbers among them). The night's `soak.sh`
           (scratch, not in this repo) logs timed's `settimeofday` steps after every block from the rerun on (`timedsteps`).
         - **Follow-up:** a markers-only rerun of this candidate with the fixed harness (`soak.sh markers`: one 23.976 Computer block, one
-          59.94 SDI block, 60 min each), in `~/Code/_scratch/manifold-rc097-markers/`. Result: not yet run.
+          59.94 SDI block, 60 min each), in `~/Code/_scratch/manifold-rc097-markers/`. Result below.
+      - **0.9.7 markers-only rerun (2026-12-06 14:45 – 17:01): MARKERS PASS; both blocks PASS the 0.9.5 gate.** The 0.9.5 GATE line
+        reads FAIL only because the wall time is 2.04 h (under 6 h), as expected for a rerun that is not a night. Same candidate (sha256
+        `484de4a0f8b00878…` checked before every launch), the fixed harness. Paths are relative to `~/Code/_scratch/manifold-rc097-markers/`.
+        - **Markers:** 12 Regenerates (6 per block), all 60 thumbnails remade, 0 made while playing, 0 finished after Play, 0
+          unclassifiable; first thumbnail 0.029–0.038 s after the Pause (`soak.report:13-24, 53-64, 120`). timed stepped the clock 0 times
+          in the setup and in either block (`soak.out:48, 80, 113`; `soak.report:12, 52`). This closes the 0.9.7 soak's markers exception.
+        - **Blocks:** `rc97-2398-cmp-m1` (Computer): 0 freezes, 0 holds, 0 skips, renderer 0 stalls. `rc97-5994-sdi-m1` (SDI): 0 freezes,
+          12 holds, 2 skips, 1 renderer stall, recovered; card late 0, dropped 0; B1 0 (`soak.report:1-9, 25-49, 65`). The basic GATE line
+          reads FAIL on those 12 holds and 2 skips (`soak.report:121`); the 0.9.5 gate allows a renderer recovery and classes all 14
+          "renderer recovery (allowed)" (`soak.report:67-80`).
+        - **The stall: one, in `rc97-5994-sdi-m1`, at about 16:23:57**, 23.8 min into the block and 16.3 s after a Play (seek to 730.34,
+          `rc97-5994-sdi-m1.log:330078`; Play at host 840651.117, `:330334`). The wall time is interpolated from regenerates 2 and 3's host
+          and wall pairs (`rc97-5994-sdi-m1.json`); the block had no clock step. Not near a Regenerate (regenerate 2's Pause was 195 s
+          earlier) or the ZoomUpdater appearance (16:37:16).
+          - **Length.** The last new frame was handed at slot 84724 (host 840667.417). The renderer entered the state at about host
+            840667.432, 0.172 s after the pump's last callback. The watchdog re-armed at 0.169 s in the state, with no callback for 0.341 s
+            (`:334383`). First frame 14 ms after the re-arm, picture moving 0.199 s after the stall began (`:334390`). Back on +1 at slot
+            84739 (host 840667.667).
+          - **Every hold and skip is inside it.** Slots 84725–84735 held pts 746.612533 (11 holds), 84736 skipped +8 frames, 84737 held,
+            84738 skipped +6: host 840667.434–840667.651, 14 slots, 0.217 s (`soak.report:29-42`). There are no other holds or skips in
+            either block. The `[DIAG]` check's "card holds 12 vs 14" is the two skips, which are not holds (`soak.report:65`).
+          - **Elsewhere:** window 12 dropped and 1 late in that second (`[PLAYBACK-STATS]`, `:334530`). SDI sound: the bridge ended its run
+            at slot 84725 and re-latched at 84736 (latch #45) and 84738 (#46), 0 missing, 0 late. The stream positions put the silence at
+            8,808 samples (183.5 ms, from `:334355` and `:334386`); the wire was not captured, so this is not measured.
+        - **It matches the known renderer stall (`PICTURE_FREEZE_AUDIT.md` §2.2), CONFIRMED from the attempt line.** It reads `renderer
+          status 1, error none, ready false, requiresFlushToResumeDecoding false`, timebase rate 0.999989, synchronizer rate 1.000,
+          AVFoundation. It was recovered on attempt 1, with 0 rebuilds, 0 GAVE UP and 0 near-misses. It entered the state 0.172 s after
+          the last callback, within the earlier four's 0.15–0.18 s (`BUGS.md`, the 0.9.5 detection wait). Its 16.3 s since Play lies just
+          before the 16.9–17.8 s observation (§2.4), which is still of UNKNOWN significance.
+          - **First real stall under the 0.9.5 wait (200 ms).** Its hold, state began → picture moving, is 0.199 s; the expected figure
+            was about 0.19 s, never measured until now. The earlier four took 0.15–0.44 s under the 500 ms wait, and #1 was taken at Play.
+        - **Rate, release soaks rc094–rc097** (`soak.report` TOTAL and per-block Plays; every log grepped for `[RENDERER-RECOVER]` and
+          `[RENDERER-NEARMISS]`):
+
+          | Night | Played | Plays | Stalls |
+          |---|---|---|---|
+          | `manifold-rc094-soak` (0.9.4) | 6.54 h | 441 | 0 |
+          | `manifold-rc095-rehearsal` | 3.74 h | 252 | 0 |
+          | `manifold-rc095-final` | 6.53 h | 441 | 0 |
+          | `manifold-095-baseline2` (0.9.5 shipped) | 6.53 h | 441 | 0 |
+          | `manifold-rc096` (0.9.6) | 6.53 h | 441 | 0 |
+          | `manifold-rc097` (0.9.7) | 6.53 h | 441 | 0 |
+          | `manifold-rc097-markers` | 1.87 h | 126 | **1** |
+          | **Total** | **38.27 h** | **2,583** | **1**: one per 38.3 h, 2,583 Plays |
+
+          (`manifold-095-baseline`, the first baseline night, froze behind the update alert and has no block logs.) With the audit's
+          53.91 h and 4 stalls (§2.4; rc094 is already in it), every block with the watchdog now totals 85.64 h, 4,833 Plays and 5 stalls:
+          one per 17.1 h and 967 Plays. That is within the audit's interval of one per 5.3–49 h. Root cause still open; not a regression.
 - [ ] After the release: commit the `CURRENT_PROJECT_VERSION` bump the script wrote (none when `--build` named the
       build already in `project.yml`, as after a soak)
 
