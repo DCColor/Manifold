@@ -41,7 +41,7 @@ Manifold is also where you get the clip: it carries a copy for every frame rate,
 
 **Afterwards:** stop the clip on the sender. Calibrate again whenever anything changes on the sender.
 
-![The whole loop in one picture: the sender (OBS with the sync clip in its scene) beside Manifold's calibration sheet with a result, an annotated composite](images/workflow-at-a-glance.png)
+![The whole loop in one picture: the sender (OBS playing the sync clip) beside Manifold's calibration sheet with a result, an annotated composite](images/workflow-at-a-glance.png)
 
 
 ### The audio offset
@@ -62,7 +62,7 @@ While a stream is playing, the control bar has an **A/V** menu. From the keyboar
 
 You can also type a value into the **Audio offset** field when you edit a saved stream. Whenever an offset is on, a badge in the control bar and the end of the window title show it (for example **A/V +40 ms**). Streams with no saved entry, such as an NDI source or a URL you didn't save, keep an offset only until you disconnect.
 
-![The A/V +40 ms badge in the control bar and the end of the window title, a player window with a stream connected](images/av-offset-badge.png)
+![The A/V +40 ms badge in the control bar, a player window with a stream connected](images/av-offset-badge.png)
 
 
 ### Why sound can only be made a little earlier on some streams
@@ -95,9 +95,9 @@ Calibration measures how far apart sound and picture are in the stream as Manifo
 6. **Let the stream settle.** A stream that has just connected can take up to a minute to settle.
 7. **Open calibration:** **A/V ▸ Calibrate…** and press **Start**. Leave the clip playing on the sender and don't touch the offset; if it changes, calibration starts again.
 8. **Wait for the result,** usually 15 to 60 seconds. The sheet shows how many flash-and-beep pairs it has found (it needs 10), how much they disagree, and what it's waiting for.
-   ![The calibration sheet part-way through: pairs found, the spread and what it is waiting for, A/V ▸ Calibrate… after Start](images/calibration-measuring.png)
-9. **Read the result,** for example "Sound is heard 40 ms late" and "Current offset 0 ms → proposed −40 ms".
-   ![The calibration sheet with a result: "Sound is heard 40 ms late", the proposal line and the Apply and Save, Apply for Session, Cancel and Measure Again buttons, A/V ▸ Calibrate…](images/calibration-result.png)
+   ![The calibration sheet part-way through: Listening…, the pairs found so far, and the flashes and beeps it has seen while it matches them, A/V ▸ Calibrate… after Start](images/calibration-measuring.png)
+9. **Read the result,** for example "Sound is heard 3 ms early" and "Current offset 0 ms → proposed +3 ms".
+   ![The calibration sheet with a result: "Sound is heard 3 ms early", the proposal line and the Apply and Save, Apply for Session, Cancel and Measure Again buttons, A/V ▸ Calibrate…](images/calibration-result.png)
 10. **Apply it:** **Apply and Save** stores it with the saved stream; **Apply for Session** lasts until you disconnect (the only choice on NDI and unsaved streams); **Cancel** changes nothing; **Measure Again** runs another measurement.
 11. **Check it.** Press **Start** again. It should read close to 0 ms.
 
@@ -116,7 +116,7 @@ The sync clips are made to be **played on the sender**, never in Manifold itself
 - **Built into Manifold, for taking to the sender:** one clip for each of 23.976, 24, 25, 29.97, 30, 50 and 59.94 fps, from **A/V ▸ Save Sync Clip…** (or **Get Sync Clip…** in the calibration sheet). They loop exactly, so they can run for hours without drifting.
 - **Download set:** **Help ▸ Download Sync Clips…** gets a zip with the same loop clips, ProRes 422 masters with 24-bit PCM sound for finishing and playout systems, an OBS scene collection template, and a README.
 - **The label** burned into each clip shows its frame rate, the code, and a frame counter you can use to check the sender isn't dropping or repeating frames.
-  ![One frame of a sync clip at its flash, with the burned-in label (rate, code, frame counter), the clip itself (any player)](images/sync-clip-frame.png)
+  ![Two frames of a sync clip playing: a black frame and a white flash frame, each with the burned-in label (rate, code, frame counter), the clip itself (any player)](images/sync-clip-frame.png)
 - **The quiet hiss between beeps is deliberate.** It keeps the encoder sending sound continuously. Don't remove or gate it.
 - **Match the frame rate.** If the stream's rate matches no clip, the panel says so. Set the sender's output to one of the clip rates for the calibration.
 - **Playing a clip in Manifold's own window does nothing for calibration.** Calibration measures the stream, so the clip has to be part of what the sender sends.
@@ -237,7 +237,7 @@ Sometimes a file or stream is tagged wrong, or not tagged at all. Override it fr
 - **Presets:** Rec. 709, Rec. 2020 PQ, Rec. 2020 HLG, P3-D65 PQ or Rec. 2020 SDR. **Color ▸ Next Tag Override** steps through them.
 - **One tag at a time:** set primaries, transfer and matrix separately in the **Override** section. Combinations Manifold can't display as stated are grayed out with the reason.
 - **Reset to File's Tags** (or **Reset to Stream's Tags**) at the top of the Color control undoes it at once.
-  ![The Color control open on a file with an override on: the presets, the Override section with one tag changed and Reset to File's Tags at the top, control bar ▸ Color](images/color-override.png)
+  ![The Color control open on a file with an override on: Reset to File's Tags at the top, the Rec.2020 PQ (HDR10) preset chosen, and the Override section with its Primaries, Transfer and Matrix menus, control bar ▸ Color](images/color-override.png)
 - **On a file,** an override lasts until you open another file. **On SRT, WHEP, HLS and NDI streams,** you can save it with the saved stream so it comes back every time you connect.
 
 An override changes the picture, so the window, scopes, SDI color tag and readout all change together. The readout warns when an H.264 or HEVC file's container tags disagree with its own video stream; the container's tags are used unless you override them.

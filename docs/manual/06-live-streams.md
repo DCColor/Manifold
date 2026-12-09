@@ -39,7 +39,7 @@ Local Network.
 4. For an SRT stream with a passphrase, type it in **Passphrase**.
 5. Click **Save**, then **Connect**.
 
-![The Stream Sources window: the saved streams by name, and Add a stream with its fields empty](images/streams-sources-sheet.png)
+![The Stream Sources window: two saved streams by name, and Add a stream with its fields empty](images/streams-sources-sheet.png)
 
 Saved streams then appear in the Streaming menu, under **Streams**. Click one to connect. While it connects, the
 antenna pulses and its tooltip says "Connecting to …" with the stream's name; it turns green once the connection is
@@ -62,6 +62,8 @@ An orange message at the top of the picture says what went wrong and what to try
 - "The stream server refused the connection (HTTP …)." (web stream): the server turned Manifold away. When the server
   gave a reason, it follows in quotes, shortened, for example “Live broadcast not started yet.”
 - "The stream stopped sending video (the broadcaster may have ended it).": the stream ended at the sender.
+- "The connection to the stream was lost. Check your network, then connect again." (SRT): the network dropped
+  while the stream played.
 - "Couldn't reach …" (web stream): the server didn't answer. Check that the stream server is running and the address
   is right, then connect again.
 - "That stream is not playing yet — it connected, but no video has started after … seconds. Still trying." (HLS).
@@ -71,7 +73,7 @@ An orange message at the top of the picture says what went wrong and what to try
   after it connected. Manifold disconnects after 5 seconds without it, as it does for a stream that stops. Connect to
   it again when it's back.
 
-![An orange message at the top of the picture: "No NDI source found on this network within 5 seconds."](images/streams-error-banner.png)
+![An orange message at the top of the picture: "The connection to the stream was lost. Check your network, then connect again."](images/streams-error-banner.png)
 
 An error stays until you close it or try again. See [*Troubleshooting*](#troubleshooting) for more.
 
@@ -123,7 +125,7 @@ Calibration measures the offset for you, from a sync clip played through the sen
 5. Click **Start** again to check. It should read close to 0 ms.
 6. Stop the clip on the sender.
 
-![The calibration sheet with a result: "Sound is heard … ms late", the proposed offset, and Apply and Save, Apply for Session, Cancel and Measure Again](images/streams-calibration.png)
+![The calibration sheet with a result: "Sound is heard 3 ms early", the proposed offset, and Apply and Save, Apply for Session, Cancel and Measure Again](images/streams-calibration.png)
 
 Manifold never applies a result by itself. On NDI and streams you didn't save, a result lasts for the session only.
 Calibrate again whenever anything changes on the sender. Calibration isn't available on HLS.

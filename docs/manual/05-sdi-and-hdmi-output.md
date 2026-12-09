@@ -41,7 +41,7 @@ Click the arrow beside the TV button:
 Under **Signal**, the menu shows what's going out, for example "1080p23.98 · 10-bit 4:2:2 · Rec. 709 · SDR", and any
 warning about the source, such as a frame rate with no matching output mode.
 
-![The menu beside the DeckLink output button, with output on: Output device, Audio destination, Output mode and the Signal section](images/sdi-menu.png)
+![The menu beside the DeckLink output button, with output on: Output device, Audio destination and Output mode](images/sdi-menu.png)
 
 #### How Match source picks a mode
 

@@ -95,7 +95,7 @@ Hold the pointer over any button to see its name. From left to right in a wide w
 In a narrower window, some of these move into the **More** menu (**…**) so the rest still fit. When something in the
 More menu is on, such as loop or subtitles, its icon turns to the highlight color.
 
-![A narrow window with the More menu (…) open, holding the buttons that didn't fit](images/start-more-menu.png)
+![The controls in a narrower window: the More button (…) at the right holds the buttons that didn't fit](images/start-more-menu.png)
 
 ### Play a file
 
@@ -123,7 +123,7 @@ These are the default keys. To change them, choose **Help ▸ Keyboard Shortcuts
 2. Type the timecode. To move by an amount instead, start with **+** or **−**.
 3. Press Return to go there, or Esc to cancel. Delete removes the last digit.
 
-![Typing a timecode: the left-hand readout part-way through a new timecode](images/start-timecode-entry.png)
+![Typing a timecode: the TIMECODE box over the picture, with go and cancel below it](images/start-timecode-entry.png)
 
 If you type a time outside the file, Manifold goes to the first or last frame and says so.
 

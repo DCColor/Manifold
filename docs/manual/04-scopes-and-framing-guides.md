@@ -5,7 +5,7 @@
 Click **Show or hide scopes** in the controls, or press **⌥⌘S** (**View ▸ Show/Hide Scopes**). Three scopes appear in a strip
 below the picture, and the window grows to make room.
 
-![A window with the scopes showing below the picture: Waveform, Vectorscope and Parade](images/scopes-strip.png)
+![A window with the scopes showing below the picture: Waveform, Parade and Vectorscope](images/scopes-strip.png)
 
 - **To change a scope,** click its name at the top left and choose another.
 - **To make the scopes taller or shorter,** drag the line along the top of the strip. In full screen too: there the
@@ -75,7 +75,7 @@ Levels are in dBFS. When a channel clips, its clip light stays on: click it to r
 reset them all. In the gear, turn on **Marker** to draw a line at a level you choose. The meters read sample peaks,
 not true peaks.
 
-![The Audio Meters scope while a file plays: one meter per channel, the clip lights and CLIP](images/scopes-audio-meters.png)
+![The Audio Meters scope while a 5.1 file plays: one meter per channel, each with its peak line](images/scopes-audio-meters.png)
 
 ### Scope settings for every window
 

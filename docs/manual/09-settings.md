@@ -51,7 +51,7 @@ your streams back.
 | **Remember markers between sessions** | Saves each file's markers on this Mac. Turned off, markers last only while the file is open. | On |
 | **Delete All Stored Markers…** | Deletes every file's saved markers and thumbnails. Can't be undone. Exported files aren't touched. | |
 
-![Settings ▸ Files: Open files in, the Opening Files rows with their Use Manifold buttons, Frame Export and Markers](images/settings-files.png)
+![Settings ▸ Files: Open files in, the Opening Files rows with their Use Manifold buttons, and Frame Export](images/settings-files.png)
 
 ### Playback
 

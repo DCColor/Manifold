@@ -16,7 +16,7 @@ each file in a window of its own, choose **Manifold ▸ Settings…**, click **F
 2. Under **Opening Files**, find the type, for example **MXF files** or **QuickTime movies**.
 3. Click **Use Manifold**.
 
-![Settings ▸ Files: Open files in, the Opening Files rows with their Use Manifold buttons, Frame Export and Markers](images/settings-files.png)
+![Settings ▸ Files: Open files in, the Opening Files rows with their Use Manifold buttons, and Frame Export](images/settings-files.png)
 
 Manifold can take a file type but can't hand it back. To change it later, select a file of that type in the Finder,
 choose **File ▸ Get Info** (⌘I) and change **Open with**.
@@ -52,7 +52,7 @@ with the scrubber, play, loop, volume and the audio track. The video scopes are 
 shows its levels. The time readout can't show frames, and the arrow keys don't step frames. With SDI or HDMI output
 on, the card and the sound go to your monitor too.
 
-![An audio-only file playing: the card with its name, format, channels, sample rate and length, and the scrubber](images/files-audio-card.png)
+![An audio-only file: the card with its name, format, channels (here 7.1), sample rate and length](images/files-audio-card.png)
 
 ### See details about a file
 
@@ -65,7 +65,7 @@ Click **Inspector** in the controls, or press **⌘I** (**View ▸ Show/Hide Ins
 - each audio track, and any captions or chapters in the file;
 - when the file was made and changed.
 
-![The Inspector beside the picture: file name, codec, size, frame rate, timecode, color and audio tracks](images/files-inspector.png)
+![The Inspector over the picture: file name, codec, size, frame rate, timecode, color and audio tracks](images/files-inspector.png)
 
 Values the file doesn't actually state are shown in gray italics. An orange line means the file can't be shown
 perfectly on this Mac, and says why.
@@ -93,6 +93,8 @@ If a track uses an audio format Manifold can't decode, that track reads "Can't m
 
 Manifold remembers the results for each file, even after it is renamed or moved, so opening the file again shows them
 with no new scan. Click **Scan Again** to measure it afresh. Audio stats are for files only, not live streams.
+
+![The Inspector's Audio section after a scan: each track's channels with Present or Silent, Peak and RMS, and the footer with the silence rule](images/files-audio-stats.png)
 
 **Flip's Audio Stats decide silence differently.** Flip calls a channel silent when its average (RMS) is −90 dB or
 lower; Manifold, when its peak is below −90 dBFS. A channel that is empty except for a short click can read Silent in

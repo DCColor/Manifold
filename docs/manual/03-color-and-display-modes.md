@@ -22,7 +22,7 @@ Click **Display transform** in the controls, or use the **Color** menu:
 | **Reference** | Judge the picture as a reference monitor shows it (BT.1886). | ⌥⌘2 |
 | **Bypass** | Send the picture to the screen with no color management at all, for diagnostics. | ⌥⌘3 |
 
-![The Display transform control open: macOS, Reference and Bypass, each with its second line and its key](images/color-display-menu.png)
+![The Display transform control open: macOS, Reference and Bypass, each with its second line](images/color-display-menu.png)
 
 The control and the Color menu use the same three names, with a second line that says what each is. A window in Bypass
 also says so in its title, and while the controls are hidden, windowed or in full screen, **BYPASS** stays in the
@@ -37,10 +37,10 @@ washed out" difference, and it's what your client sees. *Detail: the guide's "Th
 - **Hold ⇧C** to see Bypass.
 - **Hold ⌥C** to see the picture without its LUT.
 
-Let go and the window goes back. While you hold a key, a badge on the picture and the window title say what you're
-comparing with.
+Let go and the window goes back. While you hold a key, a badge in the controls, such as **COMPARING: Reference**, and
+the window title say what you're comparing with.
 
-![A window while C is held: the compare badge on the picture, and the window title naming the mode compared with](images/color-compare-badge.png)
+![The controls while C is held in macOS mode: the yellow COMPARING: Reference badge](images/color-compare-badge.png)
 
 ### See what's happening to the color
 
@@ -48,12 +48,13 @@ Choose **Color ▸ Show/Hide Transform Chain** (⌥⌘4), or **Show Transform Ch
 **Transform chain** panel shows each step from the file to your screen:
 
 - **Source:** the file's color, and whether the file stated it or Manifold assumed it.
+- **Chroma:** the file's chroma format and bit depth, and where it is reduced for an output, if anywhere.
 - **Transform:** the display mode and what it's doing.
 - **Display:** your display, from its macOS color profile.
 - **Headroom:** for HDR, how bright highlights can go on the display, for example "Highlights up to 4.5× SDR
   white".
 
-![The Transform chain panel for an SDR file in macOS mode: the Source, Transform and Display lines](images/color-transform-chain.png)
+![The Transform chain panel for an HDR (PQ) file in macOS mode: the Source, Chroma, Transform, Display and Headroom lines](images/color-transform-chain.png)
 
 A correction or LUT is marked in the panel and in the window title, so a changed picture is never silent.
 *Detail: the guide's "Reading the transform chain".*
