@@ -8,7 +8,8 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import BaseDocTemplate, PageTemplate, Frame, Paragraph, Spacer, ListFlowable, ListItem, KeepTogether, Flowable, Table, TableStyle
 D="/usr/share/fonts/truetype/dejavu/"
 pdfmetrics.registerFont(TTFont("DV",D+"DejaVuSans.ttf")); pdfmetrics.registerFont(TTFont("DVB",D+"DejaVuSans-Bold.ttf")); pdfmetrics.registerFont(TTFont("DVM",D+"DejaVuSansMono.ttf"))
-registerFontFamily("DV",normal="DV",bold="DVB",italic="DV",boldItalic="DVB")
+pdfmetrics.registerFont(TTFont("DVI",D+"DejaVuSans-Oblique.ttf")); pdfmetrics.registerFont(TTFont("DVBI",D+"DejaVuSans-BoldOblique.ttf"))
+registerFontFamily("DV",normal="DV",bold="DVB",italic="DVI",boldItalic="DVBI")
 INK=HexColor("#15171B"); YEL=HexColor("#FFE600"); GOLD=HexColor("#8A7A00"); BUL=HexColor("#C2AE00")
 TXT=HexColor("#222326"); RULE=HexColor("#DDDDE1"); GREY=HexColor("#6E6E73"); CALL=HexColor("#FFF8CC"); CALLBAR=HexColor("#E0C800")
 src,out,version,month=sys.argv[1:5]
@@ -19,6 +20,7 @@ h2=ParagraphStyle("h2",fontName="DVB",fontSize=15.5,leading=19,textColor=INK,spa
 h3=ParagraphStyle("h3",fontName="DVB",fontSize=9.4,leading=13,textColor=GOLD,spaceBefore=10,spaceAfter=3,keepWithNext=1)
 li=ParagraphStyle("li",parent=body,spaceAfter=3)
 cs=ParagraphStyle("c",parent=body)
+small=ParagraphStyle("small",parent=body,fontSize=7.8,leading=11,textColor=GREY,spaceBefore=14)   # a <small>…</small> paragraph: a credit
 class Rule(Flowable):
     def __init__(s): super().__init__(); s.height=8
     def wrap(s,aw,ah): s.width=aw; return aw,8
@@ -26,7 +28,7 @@ class Rule(Flowable):
 def inline(t):
     t=t.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
     t=re.sub(r"\*\*(.+?)\*\*",r"<b>\1</b>",t)
-    t=re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)",r"\1",t)
+    t=re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)",r"<i>\1</i>",t)
     t=re.sub(r"`(.+?)`",r'<font name="DVM" size="8.6">\1</font>',t)
     t=re.sub(r"\[([^\]]+)\]\([^)]+\)",r"\1",t)
     return t
@@ -59,6 +61,8 @@ def callout(t):
 for l in lines:
     s=l.strip()
     if s.startswith("!["): continue                      # screenshots: omitted until 1.0
+    m=re.fullmatch(r"<small>(.*)</small>",s)
+    if m: flushp(); flushl(); story.append(Paragraph(inline(m.group(1)),small)); continue
     if l.startswith("## "): flushp(); flushl(); story.append(Paragraph(inline(l[3:]),h2)); story.append(Rule())
     elif l.startswith("### "): flushp(); flushl(); story.append(Paragraph(inline(l[4:]).upper(),h3))
     elif l.startswith("> "): flushp(); flushl(); callout(l[2:])

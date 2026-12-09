@@ -218,6 +218,8 @@ h2, h3, h4 { scroll-margin-top: 12px; }
 figure { margin: 16px 0; }
 img { display: block; max-width: 100%; height: auto; }
 figcaption { color: var(--muted); font-size: 12px; margin-top: 6px; }
+/* A paragraph wrapped in <small> in the Markdown: a credit or fine print, in the caption style. */
+.small-note { color: var(--muted); font-size: 12px; margin-top: 32px; }
 /* A screenshot not taken yet (docs/manual/SCREENSHOTS.md): a gray box with the shot's id and what it will show. */
 .image-placeholder {
   display: flex;

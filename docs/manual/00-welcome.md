@@ -20,3 +20,5 @@ framing, and a whole lot more.
   depth. This guide tells you where to look in it.
 
 To start using Manifold, go to [*Getting started*](#getting-started).
+
+<small>Footage courtesy of Poor Bear Films, from the film *The Power We Hold*.</small>

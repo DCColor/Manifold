@@ -83,6 +83,15 @@ class Guide(unittest.TestCase):
         body, *_ = self.page("<script>alert(1)</script>\n")
         self.assertEqual(body, "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>")
 
+    def test_a_small_paragraph_is_a_muted_note(self):
+        body, *_ = self.page("<small>Footage courtesy of Example Films, from the film *A Title*.</small>\n")
+        self.assertEqual(body, '<p class="small-note">Footage courtesy of Example Films, from the film '
+                               '<em>A Title</em>.</p>')
+
+    def test_small_inside_a_paragraph_is_still_text(self):
+        body, *_ = self.page("Some <small>words</small> here.\n")
+        self.assertEqual(body, "<p>Some &lt;small&gt;words&lt;/small&gt; here.</p>")
+
     def test_a_version_token_is_an_error(self):
         _, errors, _ = self.pages([("01.md", "## One\n\n**Manifold {{VERSION}} · October 2026**\n")])
         self.assertEqual(errors, ["01.md:3: error: {{VERSION}}: the version comes from the build now (the page header); "

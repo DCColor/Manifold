@@ -15,7 +15,8 @@ images the guide uses. <out>/<slug> is rebuilt every time, so a removed image ne
 THE MARKDOWN IT READS is the guides' own subset: ATX headings, paragraphs, - and 1. lists (an ordered list keeps its first
 number: a "4." after a paragraph renders as 4), nesting by indent, > callouts (any blocks inside), ``` code, pipe
 tables, **bold**, *italic*, `code`, [links](url) and ![images](images/name.png "optional caption"). Raw HTML is shown as
-text, not passed through.
+text, not passed through, with one exception: a whole paragraph wrapped in <small>…</small> (a credit or a fine-print
+note) is a <p class="small-note">, small and muted, its inside rendered as usual.
 
 THE HEADER is the build's, never the Markdown's: --title adds the <h1>, and --version/--build add the bold line under it,
 "Version 0.9.6 (build 31) · November 2026" (the month is the build's, --date YYYY-MM to set it). The build phase passes
@@ -309,6 +310,10 @@ class Blocks:
             body = inline("\n".join(para), self.images)
             if not body.strip():
                 continue        # an image left out of a release build, alone in its paragraph
+            small = re.fullmatch(r'<small>(.*)</small>', "\n".join(para).strip(), re.S)
+            if small:
+                out.append(f'<p class="small-note">{inline(small.group(1).strip(), self.images)}</p>')
+                continue
             if IMAGE_RE.fullmatch("\n".join(para).strip()):
                 m = IMAGE_RE.fullmatch("\n".join(para).strip())
                 cap = f"<figcaption>{inline(m.group(3), self.images)}</figcaption>" if m.group(3) else ""

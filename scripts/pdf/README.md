@@ -10,8 +10,8 @@ The two committed PDFs, in the Graviton.tools design (dark masthead, yellow rule
 ## Where they run
 
 They need ReportLab and the DejaVu fonts (`/usr/share/fonts/truetype/dejavu/`: DejaVuSans, DejaVuSans-Bold,
-DejaVuSansMono). Neither is installed on this Mac, and nothing is installed globally here, so **they are run in a Claude
-chat sandbox**, which has both. Upload the script and the Markdown, run it there, and download the PDF into the path above.
+DejaVuSansMono, and for the guide DejaVuSans-Oblique and DejaVuSans-BoldOblique). Neither is installed on this Mac,
+and nothing is installed globally here, so **they are run in a Claude chat sandbox**, which has both. Upload the script and the Markdown, run it there, and download the PDF into the path above.
 
 ## Usage
 
@@ -29,6 +29,8 @@ python3 render_release_notes_pdf.py 0.9.6.md Manifold-0.9.6-Release-Notes.pdf
 
 - **The guide:** `<version>` and `<Month YYYY>` go into the masthead ("Live stream sync and color management · Manifold
   0.9.6 · December 2026") and the footer. Screenshots (`![…]` lines) are left out until 1.0.
+  *Italic* prints in DejaVu Sans Oblique, and a paragraph wrapped in `<small>…</small>` (the footage credit) prints
+  small and gray, as it shows in the Help guide.
 - **The release notes:** the title comes from the file's first line (`# Manifold 0.9.6`) and the masthead line from its
   third line, the `**Version … (build N) · …**` line, which must be there: the footer reads its version and build.
 

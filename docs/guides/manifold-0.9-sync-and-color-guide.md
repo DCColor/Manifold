@@ -270,3 +270,5 @@ An override changes the picture, so the window, scopes, SDI color tag and readou
 - **"This file is tagged wrong."** Use an override, then **Reset to File's Tags** when you're done.
 - **"This stream is log footage."** Load your conversion LUT and set **LUT Outputs** to the standard it produces.
 - **"The scopes didn't change when I switched modes."** That's correct. Scopes measure the picture, not your display. In macOS mode with HDR, bright highlights on screen can sit below what the scopes show, because macOS tone-maps the window.
+
+<small>Footage courtesy of Poor Bear Films, from the film *The Power We Hold*.</small>
