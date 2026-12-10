@@ -5,6 +5,12 @@ which parses the section matching the version being released and puts the entrie
 manifest as a `notes` array. Keep entries short — they render in an update dialog, not on a
 changelog page. Format notes are at the bottom.
 
+## 0.9.8
+
+- Help ▸ Manifold User Guide and Help ▸ Sync and Color Guide now have screenshots throughout. Footage courtesy of Poor Bear Films, from the film The Power We Hold.
+- Typing a period in the timecode box enters two zeros, as in Resolve and Media Composer: 1.. goes to 00:01:00:00.
+- Fixed: the Tags, Subtitles and DeckLink menus showed some section headers twice. In the DeckLink menu, "Match source — unavailable" now sits below the modes.
+
 ## 0.9.7
 
 - Audio stats in the Inspector: click Scan Audio to measure every channel of every audio track in a file. Each channel reads Present or Silent, with its peak and RMS in dBFS. The scan runs in the background, and the results are remembered for the file.

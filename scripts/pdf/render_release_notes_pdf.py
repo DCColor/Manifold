@@ -11,8 +11,10 @@ D="/usr/share/fonts/truetype/dejavu/"
 pdfmetrics.registerFont(TTFont("DV", D+"DejaVuSans.ttf"))
 pdfmetrics.registerFont(TTFont("DVB", D+"DejaVuSans-Bold.ttf"))
 pdfmetrics.registerFont(TTFont("DVM", D+"DejaVuSansMono.ttf"))
+pdfmetrics.registerFont(TTFont("DVI", D+"DejaVuSans-Oblique.ttf"))
+pdfmetrics.registerFont(TTFont("DVBI", D+"DejaVuSans-BoldOblique.ttf"))
 from reportlab.pdfbase.pdfmetrics import registerFontFamily
-registerFontFamily("DV", normal="DV", bold="DVB", italic="DV", boldItalic="DVB")
+registerFontFamily("DV", normal="DV", bold="DVB", italic="DVI", boldItalic="DVBI")
 
 INK=HexColor("#15171B"); YEL=HexColor("#FFE600"); GOLD=HexColor("#8A7A00"); BUL=HexColor("#C2AE00")
 TXT=HexColor("#222326"); RULE=HexColor("#DDDDE1"); GREY=HexColor("#6E6E73")
@@ -26,8 +28,8 @@ footer_label = re.search(r"Version (\S+ \(build \d+\))", meta).group(1)
 
 W,H=letter; LM=63; RM=63; HEADER=142
 body=ParagraphStyle("b",fontName="DV",fontSize=9.4,leading=13.6,textColor=TXT,alignment=TA_LEFT)
-h2=ParagraphStyle("h2",fontName="DVB",fontSize=15.5,leading=19,textColor=INK,spaceBefore=16,spaceAfter=2)
-h3=ParagraphStyle("h3",fontName="DVB",fontSize=9.4,leading=13,textColor=GOLD,spaceBefore=10,spaceAfter=3)
+h2=ParagraphStyle("h2",fontName="DVB",fontSize=15.5,leading=19,textColor=INK,spaceBefore=16,spaceAfter=2,keepWithNext=1)
+h3=ParagraphStyle("h3",fontName="DVB",fontSize=9.4,leading=13,textColor=GOLD,spaceBefore=10,spaceAfter=3,keepWithNext=1)
 li=ParagraphStyle("li",parent=body,spaceAfter=3)
 
 class Rule(Flowable):
@@ -39,6 +41,7 @@ class Rule(Flowable):
 def inline(t):
     t=t.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
     t=re.sub(r"\*\*(.+?)\*\*",r"<b>\1</b>",t)
+    t=re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)",r"<i>\1</i>",t)
     t=re.sub(r"`(.+?)`",r'<font name="DVM" size="8.6">\1</font>',t)
     return t
 
@@ -57,7 +60,7 @@ cur=None
 while i<len(lines):
     l=lines[i]
     if l.startswith("## "):
-        flushp(); flush(); story.append(KeepTogether([Paragraph(inline(l[3:]),h2),Rule()]))
+        flushp(); flush(); story.append(Paragraph(inline(l[3:]),h2)); _r=Rule(); _r.keepWithNext=1; story.append(_r)
     elif l.startswith("### "):
         flushp(); flush(); story.append(Paragraph(inline(l[4:]).upper(),h3))
     elif l.startswith("- "):
@@ -93,4 +96,13 @@ f1=Frame(LM,60,W-LM-RM,H-HEADER-60-26,id="f1",leftPadding=0,rightPadding=0)
 f2=Frame(LM,60,W-LM-RM,H-60-54,id="f2",leftPadding=0,rightPadding=0)
 doc.addPageTemplates([PageTemplate(id="first",frames=[f1],onPage=first,autoNextPageTemplate="later"),
                       PageTemplate(id="later",frames=[f2],onPage=later)])
-doc.build(story)
+def _hdr(f): return isinstance(f,Rule) or (isinstance(f,Paragraph) and f.style.name in ("h2","h3"))
+_final=[]; _i=0
+while _i<len(story):
+    if _hdr(story[_i]):
+        _g=[]
+        while _i<len(story) and (_hdr(story[_i]) or isinstance(story[_i],Spacer)): _g.append(story[_i]); _i+=1
+        if _i<len(story): _g.append(story[_i]); _i+=1
+        _final.append(KeepTogether(_g))
+    else: _final.append(story[_i]); _i+=1
+doc.build(_final)
