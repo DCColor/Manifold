@@ -2294,45 +2294,51 @@ struct ContentView: View {
                 // starting value. Mutually exclusive — there is no "Both": the same program on two paths is
                 // never wanted. It takes effect while output is ON; with DeckLink off, audio is plain desktop
                 // playback governed by the mute button, and a pick here waits for the next start.
-                Section("Audio") {
-                    Picker("Audio destination", selection: deckLinkAudioDestinationBinding) {
-                        Text("SDI, with the picture").tag(DeckLinkService.AudioDestination.sdi)
-                        Text("Computer").tag(DeckLinkService.AudioDestination.computer)
-                    }
-                    .pickerStyle(.inline)
+                // No enclosing `Section`: the inline Picker's label is the header (see `audioTrackMenuContent`; docs/BUGS.md,
+                // duplicate menu headers). Inside `Section("Audio")` the menu read "Audio" over "Audio destination".
+                Picker("Audio destination", selection: deckLinkAudioDestinationBinding) {
+                    Text("SDI, with the picture").tag(DeckLinkService.AudioDestination.sdi)
+                    Text("Computer").tag(DeckLinkService.AudioDestination.computer)
                 }
+                .pickerStyle(.inline)
                 // THE OUTPUT MODE. Above Signal deliberately: Signal READS the mode, so the control
                 // that sets it belongs before the readout, and a mismatch warning shown in Signal is
                 // then immediately above the picker that fixes it.
-                Section("Output mode") {
-                    // STILL SHOWN WHEN UNAVAILABLE, STILL NOT A PICKER OPTION. Greyed rather than
-                    // hidden for the original reason — "Follow source" vanishing whenever a source
-                    // cannot state a rate would read as a missing feature, and present-and-explained
-                    // is the honest shape, with the reason directly beneath it.
-                    //
-                    // But it is a DISABLED BUTTON and no longer a tagged row inside the Picker,
-                    // because a tagged row is selectable and, worse, gets the checkmark whenever the
-                    // binding has nothing else to name. A Button cannot be checked and cannot be
-                    // chosen, which is half the fix; `deckLinkModeBinding` — which now names the
-                    // mode actually in force instead of this row — is the other half.
-                    if !deckLink.followSourceAvailable {
-                        Button("Match source — unavailable") {}.disabled(true)
+                //
+                // No enclosing `Section("Output mode")`: the inline Picker's label is the header (see
+                // `audioTrackMenuContent`; docs/BUGS.md, duplicate menu headers). The header has to come first, so the
+                // unavailable row and its reason now sit directly below the modes, in their own group, before Signal.
+                Picker("Output mode", selection: deckLinkModeBinding) {
+                    if deckLink.followSourceAvailable {
+                        Text("Match source (\(deckLink.sourceDerivedMode?.label ?? ""))")
+                            .tag(Self.followSourceTag)
                     }
-                    Picker("Output mode", selection: deckLinkModeBinding) {
-                        if deckLink.followSourceAvailable {
-                            Text("Match source (\(deckLink.sourceDerivedMode?.label ?? ""))")
-                                .tag(Self.followSourceTag)
-                        }
-                        // SDI scaling follow-up F3: 2160p, 1080p and 720p at every rate the card offers each, then 2K
-                        // and 4K DCI only while Settings ▸ SDI output modes is Include DCI. Interlaced I2: 1080i50,
-                        // 1080i59.94 and 1080i60 after the 1080p rows.
-                        ForEach(deckLink.pickerModes, id: \.id) { mode in
-                            Text(mode.label).tag(mode.id)
-                        }
+                    // SDI scaling follow-up F3: 2160p, 1080p and 720p at every rate the card offers each, then 2K
+                    // and 4K DCI only while Settings ▸ SDI output modes is Include DCI. Interlaced I2: 1080i50,
+                    // 1080i59.94 and 1080i60 after the 1080p rows.
+                    ForEach(deckLink.pickerModes, id: \.id) { mode in
+                        Text(mode.label).tag(mode.id)
                     }
-                    .pickerStyle(.inline)
-                    if let reason = deckLink.followSourceUnavailableReason {
-                        Button(reason) {}.disabled(true)
+                }
+                .pickerStyle(.inline)
+                if !deckLink.followSourceAvailable || deckLink.followSourceUnavailableReason != nil {   // never an empty group
+                    Section {
+                        // STILL SHOWN WHEN UNAVAILABLE, STILL NOT A PICKER OPTION. Greyed rather than
+                        // hidden for the original reason — "Follow source" vanishing whenever a source
+                        // cannot state a rate would read as a missing feature, and present-and-explained
+                        // is the honest shape, with the reason directly beneath it.
+                        //
+                        // But it is a DISABLED BUTTON and no longer a tagged row inside the Picker,
+                        // because a tagged row is selectable and, worse, gets the checkmark whenever the
+                        // binding has nothing else to name. A Button cannot be checked and cannot be
+                        // chosen, which is half the fix; `deckLinkModeBinding` — which now names the
+                        // mode actually in force instead of this row — is the other half.
+                        if !deckLink.followSourceAvailable {
+                            Button("Match source — unavailable") {}.disabled(true)
+                        }
+                        if let reason = deckLink.followSourceUnavailableReason {
+                            Button(reason) {}.disabled(true)
+                        }
                     }
                 }
                 Section("Signal") {
@@ -2462,13 +2468,12 @@ struct ContentView: View {
                 }
                 if captions.isLoaded {
                     Button("Clear subtitles") { captions.clear() }
-                    Divider()
-                    Section("Position") {
-                        Picker("Position", selection: $captionPosition) {
-                            ForEach(CaptionPosition.allCases) { Text($0.label).tag($0) }
-                        }
-                        .pickerStyle(.inline)
+                    // No enclosing `Section` and no Divider: the inline Picker's label is the header, with its own divider
+                    // (see `audioTrackMenuContent`; docs/BUGS.md, duplicate menu headers).
+                    Picker("Position", selection: $captionPosition) {
+                        ForEach(CaptionPosition.allCases) { Text($0.label).tag($0) }
                     }
+                    .pickerStyle(.inline)
                     if let name = captions.sourceURL?.lastPathComponent {
                         Divider()
                         Button("\(name) — \(captions.cues.count) cues") {}.disabled(true)

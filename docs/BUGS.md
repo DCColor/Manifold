@@ -131,10 +131,18 @@ held back until after release, and the numbered defect entries follow.
        - ✅ Reset's keyboard shortcut: **none by default** (Robbie, 2026-10-23, `SHORTCUTS_AUDIT.md` §4.6 decision 1).
          It is Color ▸ Reset Color Interpretation to Auto, and can be bound in Help ▸ Keyboard Shortcuts….
        - **Open:** SDI on a running output; by eye on the LG.
-       - **Minor, from before S5:** the Color menu shows the heading "Colorimetry" twice: the section
-         title, then the inline preset picker's own label. The code predates S5 and S5 left it as it
-         was. Found by reading the menu through Accessibility (§6.11, *S5 — results*, finding 5). Not
-         fixed.
+       - ✅ **Duplicate menu headers, fixed 2026-12-09 for 1.0:** the Color menu showed the heading "Colorimetry"
+         twice: the section title, then the inline preset picker's own label. Found by reading the menu through
+         Accessibility (§6.11, *S5 — results*, finding 5), and seen again in the screenshot week captures. The same
+         pattern gave the Subtitles menu "Position" twice and the DeckLink menu "Audio" over "Audio destination" and
+         "Output mode" twice. An inline picker in a menu draws its label as the group's header with a divider above
+         it, so each one now stands without an enclosing `Section` and its label is the one header, as
+         `ContentView.audioTrackMenuContent` already did (`App/Live/LiveColorOverride.swift`, `App/ContentView.swift`).
+         `.labelsHidden()` was tried first: it removed the second title but left a divider between the header and the
+         rows. The DeckLink menu's "Match source — unavailable" row and its reason now sit directly below the modes,
+         in their own group shown only when needed, since the header has to come first. Confirmed in a Profile
+         build (0.9.7 build 30) by Accessibility and by window capture: Tags, Subtitles, and DeckLink with output off
+         and on. No unit test: the menus are SwiftUI views in the app target, which has no test target.
      - **S6** — LUT loading: `.cube`, in Interpretation (window, scopes, SDI and export see it; tags follow the
        LUT's output space), one slot per window, kept across sources, cleared at quit, Recent LUTs saved.
        **Audited and decided 2026-10-13** (§6.11, *S6 — LUT: audit, decisions and plan*):

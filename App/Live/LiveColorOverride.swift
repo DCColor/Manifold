@@ -444,14 +444,15 @@ struct ColorInterpretationControl: View {
             // claimant for the chord, as the A/V menu's note says. No key by default, so the title stands alone.
             Button(ShortcutCenter.shared.registry.hint("Next Tag Override", .cycleInterpretation)) { cycleNext() }
         }
-        Section("Colorimetry") {
-            Picker("Colorimetry", selection: presetBinding) {
-                ForEach(presets) { option in
-                    Text(option.label).tag(Optional(option))
-                }
+        // ⚠️ NO ENCLOSING `Section`: an inline Picker in a menu draws its own label as the group's header, with a divider
+        // above it. Inside `Section("Colorimetry")` the title showed twice; with the label hidden instead, a divider was
+        // left between the header and the presets (docs/BUGS.md, duplicate menu headers).
+        Picker("Colorimetry", selection: presetBinding) {
+            ForEach(presets) { option in
+                Text(option.label).tag(Optional(option))
             }
-            .pickerStyle(.inline)
         }
+        .pickerStyle(.inline)
         customSection
         lutSection
         Section(subject == .file ? "File" : "Stream") {
