@@ -1593,6 +1593,35 @@ timestamps" entry; `AUDIO_RESAMPLER_DESIGN.md` §18.11). **2026-12-03:** `script
 
 ---
 
+## ☐ PRE-SHIP (1.0), AFTER THE 0.9.8 RELEASE: drop the configuration from the DMG name; the manifest carries it (decided, Robbie, 2026-12-09)
+
+**Decided:** 1.0 ships the Profile build (one-build model). The DMG becomes `Manifold-<version>-<build>.dmg` for every
+build (for example `Manifold-1.0-32.dmg`), and the tester/public signal the name used to carry moves to a
+`"configuration"` key in the manifest (`"Profile"` or `"Release"`). That replaces the signal, so the rule that the
+configuration must stay in the file name is lifted in both repos. Do it after the 0.9.8 release, not before.
+
+The 2026-12-09 audit found the configuration visible to users only in the DMG file name, which is also the manifest's
+`assets.mac-arm64` and the downloaded file's name. The volume name, About window, update dialog, Help guide version
+line and the Export Diagnostics header already show only version and build.
+
+**Kept as they are (decided):** the Export Diagnostics BUILD section's `configuration` line
+(`App/DiagnosticsExport.swift:840`) and the Release-build note asking for a Profile build (`:852-857`). The run folder
+name, the build products and the `[BUILD]` log line keep the configuration too.
+
+**The Manifold half (this repo):**
+- `scripts/release-mac.sh:975`: the DMG name without `-${CONFIG}`.
+- `scripts/release-mac.sh`: pass the configuration to the upload script, and have the live-manifest check
+  (`:1422-1439`) check the `configuration` key as well as the asset name.
+- `CLAUDE.md:114-117`: rewrite the "Do not remove it" rule to point at the manifest key.
+- The old name in examples: `docs/Manifold-BUILD.md:757`, `docs/AIR-COLOUR-TEST.md:43`,
+  `docs/color-fixtures/sweep.sh:89`.
+
+**The Graviton-Releases half (Robbie runs it in a session there):** `upload-release.sh` takes the configuration (an
+optional variable, so other products are unaffected) and writes the key; `docs/DISTRIBUTION.md` adds it to the manifest
+schema and drops the "Known deviation" note; `docs/stacks/swift.md:289-308` drops the file-name deviation. The new name
+needs no other change there: uploads, `archive/`, the manifest's asset, the size-ratio check and the Worker's redirect
+all follow the file's own name, and the first release under the new name prunes the old `-Profile.dmg` from `current/`.
+
 ## ☐ PRE-SHIP: run `--verify-relocatable` on a Developer ID–signed release build before shipping
 
 **Added 2026-10-09 (HEVC Stage 1, `COLOR_MANAGEMENT_FINDINGS.md` §6.10).**
