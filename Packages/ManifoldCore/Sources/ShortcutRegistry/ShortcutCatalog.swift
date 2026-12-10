@@ -294,10 +294,11 @@ public enum ShortcutCatalog {
         .init(.convertAllChapters, "Convert All File Markers to Markers", .mark, .fileTransport, .menu, nil),
 
         // ── Timecode entry (fixed: typing a timecode is not a shortcut) ────────────────────────
-        .init(.timecodeOpen, "Type a Timecode (+ or − for relative)", .timecode, .window, .fixed, nil,
-              fixedChords: (0...9).map { .char(String($0)) } + [.char("="), .char("-"), .char("+", [.shift]),
+        // "." enters "00" (Resolve and Media Composer), so it opens entry too (SMPTETimecode `TimecodeKeystrokes`).
+        .init(.timecodeOpen, "Type a Timecode (. for 00, + or − for relative)", .timecode, .window, .fixed, nil,
+              fixedChords: (0...9).map { .char(String($0)) } + [.char("."), .char("="), .char("-"), .char("+", [.shift]),
                                                                   .char("_", [.shift])],
-              fixedLabel: "0–9, +, −"),
+              fixedLabel: "0–9, ., +, −"),
         .init(.timecodeCommit, "Go to the Typed Timecode", .timecode, .timecodeEntry, .fixed, nil,
               fixedChords: [.code(KeyCode.returnKey), .code(KeyCode.keypadEnter)], fixedLabel: "Return"),
         .init(.timecodeCancel, "Cancel Timecode Entry", .timecode, .timecodeEntry, .fixed, nil,

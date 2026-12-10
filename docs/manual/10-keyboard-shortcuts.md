@@ -44,7 +44,7 @@ These can't be changed.
 
 | Action | Key |
 |---|---|
-| Type a timecode (start with + or − to move by an amount) | 0–9, +, − |
+| Type a timecode (start with + or − to move by an amount; . types 00) | 0–9, ., +, − |
 | Go to the typed timecode | Return |
 | Cancel | Esc |
 | Delete the last digit | Delete |

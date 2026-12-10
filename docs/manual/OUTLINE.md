@@ -431,7 +431,7 @@ All of these are `.key`, `.hold` or `.fixed` dispatch: handled by the app's key 
 | Go to Start / Go to End | Home / End | Files only | SC:261-262 |
 | Go to Start (no Fn needed) / Go to End (no Fn needed) | ⌥← / ⌥→ | Files only | SC:263-266 |
 | Previous Marker / Next Marker | ⇧↑ / ⇧↓ | Named in Mark-menu titles, but not menu keys | SC:286-287 |
-| Type a Timecode (+ or − for relative) | 0–9, +, − | Fixed | SC:298-301 |
+| Type a Timecode (. for 00, + or − for relative) | 0–9, ., +, − | Fixed | SC:298-301 |
 | Go to the Typed Timecode | Return (also keypad Enter) | Fixed, only during timecode entry | SC:302-303 |
 | Cancel Timecode Entry | Esc | Fixed | SC:304-305 |
 | Delete the Last Digit | Delete (also forward delete) | Fixed | SC:306-307 |

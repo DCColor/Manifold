@@ -24,7 +24,7 @@ final class KeyDispatchTests: XCTestCase {
         func timecodeEntryOpen(_ event: KeyEvent) -> Bool {
             guard event.modifiers.isDisjoint(with: .commandLike) else { return false }
             let c = event.characters
-            guard c.count == 1, "0123456789+-=_".contains(c) else { return false }
+            guard c.count == 1, "0123456789.+-=_".contains(c) else { return false }
             opened.append(c); return true
         }
         func canPerform(_ id: ShortcutID) -> Bool { !unavailable.contains(id) }
@@ -148,10 +148,10 @@ final class KeyDispatchTests: XCTestCase {
     }
 
     func testTimecodeEntryOpensOnDigitsAndSignsAndTakesEveryBareKeyWhileOpen() {
-        for c in ["0", "5", "9", "+", "=", "-", "_"] {
+        for c in ["0", "5", "9", ".", "+", "=", "-", "_"] {
             XCTAssertTrue(down(kL1, c, c == "+" || c == "_" ? [.shift] : []), c)
         }
-        XCTAssertEqual(host.opened, ["0", "5", "9", "+", "=", "-", "_"])
+        XCTAssertEqual(host.opened, ["0", "5", "9", ".", "+", "=", "-", "_"])
         host.isTimecodeEntryOpen = true
         for code in [KeyCode.returnKey, KeyCode.keypadEnter, KeyCode.escape, KeyCode.delete, KeyCode.forwardDelete,
                      KeyCode.space, kJ, kD] {

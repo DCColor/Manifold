@@ -201,3 +201,36 @@ extension SMPTETimecode {
         return (h, m, s, f)
     }
 }
+
+// MARK: - Keystroke entry (the TIMECODE overlay)
+
+/// What a keystroke does to the digits typed into the TIMECODE overlay (App/TimecodeEntry.swift), and how they show.
+/// Here rather than in the app so the sequences are unit-tested. Not the marker editor's text fields: those parse a
+/// whole string with `TypedTimecode(_:)`, where "." separates fields.
+public enum TimecodeKeystrokes {
+    public static let maxDigits = TypedTimecode.maxDigits
+
+    /// The digits after one keystroke, most significant first, or nil when the key is not an entry key.
+    ///
+    /// - A digit appends itself.
+    /// - "." appends two zeros, as in Resolve and Media Composer: the digits fill from the right, so "1.." is
+    ///   00:01:00:00 and "1..." is 01:00:00:00.
+    /// - A full entry ignores both, and a "." with room for only one more digit is ignored too: half of it would turn
+    ///   the entry into a different number rather than the one with two zeros added. Ignored keys still count as entry
+    ///   keys (the overlay keeps them), so the result is the same digits, not nil.
+    public static func type(_ characters: String, onto digits: [Int]) -> [Int]? {
+        guard characters.count == 1, let c = characters.first, c.isASCII else { return nil }
+        if let d = c.wholeNumberValue { return digits.count < maxDigits ? digits + [d] : digits }
+        if c == "." { return digits.count + 2 <= maxDigits ? digits + [0, 0] : digits }
+        return nil
+    }
+
+    /// The masked display, `__:__:12:15` after typing "1215": the digits right-aligned into HH:MM:SS:FF, unfilled
+    /// places as underscores. `dropFrame` only chooses the separator before the frames (SMPTE `;`).
+    public static func masked(digits: [Int], dropFrame: Bool) -> String {
+        var slots = [Character](repeating: "_", count: maxDigits)
+        for (i, d) in digits.suffix(maxDigits).reversed().enumerated() { slots[maxDigits - 1 - i] = Character(String(d)) }
+        let hh = String(slots[0...1]), mm = String(slots[2...3]), ss = String(slots[4...5]), ff = String(slots[6...7])
+        return "\(hh):\(mm):\(ss)\(dropFrame ? ";" : ":")\(ff)"
+    }
+}

@@ -47,7 +47,7 @@ struct TimecodeEntry: Equatable {
     /// The most digits an HH:MM:SS:FF entry can hold. Further keystrokes are IGNORED rather than
     /// shifting the leading digit out: silently discarding the hour someone just typed is a worse
     /// failure than a keystroke that visibly does nothing.
-    static let maxDigits = 8
+    static let maxDigits = TimecodeKeystrokes.maxDigits
 
     var sign: Sign = .absolute
     /// Most-significant first, so `[1, 1, 5]` prints as `115` and means 1 second 15 frames. The
@@ -58,9 +58,13 @@ struct TimecodeEntry: Equatable {
     var isEmpty: Bool { digits.isEmpty }
     var isRelative: Bool { sign != .absolute }
 
-    mutating func append(_ digit: Int) {
-        guard (0...9).contains(digit), digits.count < Self.maxDigits else { return }
-        digits.append(digit)
+    /// One keystroke: a digit appends itself, "." appends "00" (Resolve and Media Composer). False when the key is not
+    /// an entry key. The rule, and its tests, are `TimecodeKeystrokes.type` (SMPTETimecode).
+    @discardableResult
+    mutating func type(_ characters: String) -> Bool {
+        guard let next = TimecodeKeystrokes.type(characters, onto: digits) else { return false }
+        digits = next
+        return true
     }
 
     /// Remove the last digit typed. NOT in the settled design, and added deliberately: an entry
@@ -104,15 +108,7 @@ struct TimecodeEntry: Equatable {
     /// the FILE. There is no way to type a `;` and no way to assert drop-frame from the keyboard:
     /// the file's cadence is not the user's to declare.
     func masked(dropFrame: Bool) -> String {
-        // Right-align the typed digits into 8 slots; unfilled slots are underscores.
-        var slots = [Character](repeating: "_", count: Self.maxDigits)
-        for (i, d) in digits.reversed().enumerated() {
-            slots[Self.maxDigits - 1 - i] = Character(String(d))
-        }
-        let hh = String(slots[0...1]), mm = String(slots[2...3])
-        let ss = String(slots[4...5]), ff = String(slots[6...7])
-        let last = dropFrame ? ";" : ":"
-        let body = "\(hh):\(mm):\(ss)\(last)\(ff)"
+        let body = TimecodeKeystrokes.masked(digits: digits, dropFrame: dropFrame)
         switch sign {
         case .absolute: return body
         case .plus:     return "+" + body
@@ -303,7 +299,7 @@ final class TransportKeyMonitor: ObservableObject {
 
     // MARK: Keys the dispatcher hands over
 
-    /// Entry is open: Return / Enter commit, Esc cancels, Delete removes a digit, digits and signs type.
+    /// Entry is open: Return / Enter commit, Esc cancels, Delete removes a digit, digits, "." (two zeros) and signs type.
     /// ⚠️ EVERYTHING ELSE BARE IS SWALLOWED, and that is deliberate: with the overlay up, Space, J/K/L, D, N and the
     /// arrows would all act on the picture behind it. ⎋ and ⏎ are the two ways out.
     func entryKey(_ event: KeyEvent) -> Bool {
@@ -313,25 +309,22 @@ final class TransportKeyMonitor: ObservableObject {
         case KeyCode.delete, KeyCode.forwardDelete: backspace(); return true
         default: break
         }
-        if let digit = Self.digit(in: event.characters) { append(digit); return true }
+        if entry.type(event.characters) { return true }
         if Self.isPlus(event.characters) { setSign(.plus); return true }
         if Self.isMinus(event.characters) { setSign(.minus); return true }
         return true
     }
 
-    /// Entry is closed: a digit, + or − opens it, when this deck can accept one (`begin` answers false for an empty
+    /// Entry is closed: a digit, ".", + or − opens it, when this deck can accept one (`begin` answers false for an empty
     /// or gated window, and the key then falls through as it always has).
     func openKey(_ event: KeyEvent) -> Bool {
-        if let digit = Self.digit(in: event.characters), begin(sign: .absolute) { append(digit); return true }
+        if TimecodeKeystrokes.type(event.characters, onto: []) != nil, begin(sign: .absolute) {
+            entry.type(event.characters)
+            return true
+        }
         if Self.isPlus(event.characters), begin(sign: .plus) { return true }
         if Self.isMinus(event.characters), begin(sign: .minus) { return true }
         return false
-    }
-
-    private static func digit(in characters: String) -> Int? {
-        guard characters.count == 1, let scalar = characters.unicodeScalars.first,
-              ("0"..."9").contains(Character(scalar)) else { return nil }
-        return Int(String(scalar))
     }
 
     /// `=` is accepted as `+` because the plus on a US layout is shifted and every NLE that has ever
@@ -425,7 +418,6 @@ final class TransportKeyMonitor: ObservableObject {
         return true
     }
 
-    func append(_ digit: Int) { entry.append(digit) }
     func backspace() { entry.backspace() }
     func setSign(_ sign: TimecodeEntry.Sign) { entry.sign = sign }
 

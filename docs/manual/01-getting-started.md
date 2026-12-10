@@ -123,6 +123,11 @@ These are the default keys. To change them, choose **Help ▸ Keyboard Shortcuts
 2. Type the timecode. To move by an amount instead, start with **+** or **−**.
 3. Press Return to go there, or Esc to cancel. Delete removes the last digit.
 
+Digits fill the timecode from the right, so **1215** is 12 seconds 15 frames. A period (**.**) types two zeros, as in
+Resolve and Media Composer: **1..** is 00:01:00:00 and **1...** is 01:00:00:00. A period needs room for both zeros, so
+once the timecode is full, or one digit short of full, it does nothing. A drop-frame file shows **;** before the frames,
+as it always does.
+
 ![Typing a timecode: the TIMECODE box over the picture, with go and cancel below it](images/start-timecode-entry.png)
 
 If you type a time outside the file, Manifold goes to the first or last frame and says so.
