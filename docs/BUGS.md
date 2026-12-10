@@ -1608,13 +1608,30 @@ line and the Export Diagnostics header already show only version and build.
 (`App/DiagnosticsExport.swift:840`) and the Release-build note asking for a Profile build (`:852-857`). The run folder
 name, the build products and the `[BUILD]` log line keep the configuration too.
 
-**The Manifold half (this repo):**
-- `scripts/release-mac.sh:975`: the DMG name without `-${CONFIG}`.
-- `scripts/release-mac.sh`: pass the configuration to the upload script, and have the live-manifest check
-  (`:1422-1439`) check the `configuration` key as well as the asset name.
-- `CLAUDE.md:114-117`: rewrite the "Do not remove it" rule to point at the manifest key.
-- The old name in examples: `docs/Manifold-BUILD.md:757`, `docs/AIR-COLOUR-TEST.md:43`,
-  `docs/color-fixtures/sweep.sh:89`.
+**The Manifold half (this repo): ✅ DONE 2026-12-10** (uncommitted until Robbie commits it; not yet run in a release):
+- `scripts/release-mac.sh`: the DMG is `${APP_NAME}-${VERSION}-${NEW_BUILD}.dmg`, with no `-${CONFIG}`. `RUN_DIR`
+  still carries the configuration.
+- `scripts/release-mac.sh`: the uploader is called with `RELEASE_CONFIGURATION="$CONFIG"`, and so are the rerun command
+  in the upload-failure message and the command printed after `--no-upload`. The live-manifest check reads
+  `configuration` and dies unless it equals `$CONFIG`, alongside the version, build and asset checks.
+- `scripts/release-mac.sh`, preflight (publishing runs only): dies before the build if `upload-release.sh` does not
+  contain the string `RELEASE_CONFIGURATION`. An older uploader would ignore the variable, publish a manifest with no
+  key, and step 14 would fail only after the DMG was live. **So no Manifold release can publish until the
+  Graviton-Releases half lands.** `--no-upload` builds are unaffected.
+- `CLAUDE.md`: the "Do not remove it" rule now names the manifest key and `RELEASE_CONFIGURATION`.
+- The old name in examples: `docs/Manifold-BUILD.md`, `docs/AIR-COLOUR-TEST.md`, `docs/color-fixtures/sweep.sh`.
+  No other use of `-Profile.dmg` or `-${CONFIG}.dmg` remains in the repo apart from this entry and
+  `docs/release-notes/Manifold-0.9.0-Release-Notes.pdf`, a shipped PDF left as it is.
+- Unchanged, as decided: `App/DiagnosticsExport.swift` (configuration line and Release-build note).
+
+**What the Graviton-Releases half must accept, exactly** (the Manifold side is fixed to this):
+- **Variable:** `RELEASE_CONFIGURATION`, in the environment of `upload-release.sh`, beside `RELEASE_MAC_ARM`,
+  `RELEASE_BUILD` and `RELEASE_NOTES_FILE`. Manifold always sets it; other products never do, so it stays optional.
+- **Values:** `Profile` or `Release`, exactly as spelled (case-sensitive), no other value.
+- **Key:** a top-level string `"configuration"` in the product's `manifest.json`, with the variable's value verbatim:
+  `"configuration": "Profile"` or `"configuration": "Release"`. When the variable is unset, omit the key.
+- `release-mac.sh` checks for the variable's name by grepping the uploader for the literal text `RELEASE_CONFIGURATION`,
+  so the script must use that name as written (not built from parts).
 
 **The Graviton-Releases half (Robbie runs it in a session there):** `upload-release.sh` takes the configuration (an
 optional variable, so other products are unaffected) and writes the key; `docs/DISTRIBUTION.md` adds it to the manifest

@@ -342,6 +342,14 @@ $(printf '%s\n' "${UPLOAD_SEARCH_TRAIL[@]}" | sed 's/^/         /')
     for tool in wrangler curl; do
         command -v "$tool" >/dev/null 2>&1 || die "required for publishing but not on PATH: ${tool}"
     done
+    # The DMG name no longer says Profile or Release; the manifest's "configuration" key does, and only an uploader that
+    # reads RELEASE_CONFIGURATION writes it. An older uploader ignores the variable, publishes, and step 14 would then
+    # fail AFTER the DMG is live. Refuse here instead, before anything is built.
+    grep -q 'RELEASE_CONFIGURATION' "$UPLOAD_SCRIPT" \
+        || die "the uploader at ${UPLOAD_SCRIPT} does not read RELEASE_CONFIGURATION.
+       It would publish a manifest with no \"configuration\" key, and the DMG name no longer says
+       Profile or Release. Update Graviton-Releases (docs/BUGS.md, \"drop the configuration from the DMG
+       name\", the Graviton-Releases half), or build without publishing:  $0 ${CONFIG} --no-upload"
     ok "publishing enabled — uploader at ${UPLOAD_SCRIPT} (${UPLOAD_SCRIPT_SOURCE})"
 
     # Notes are optional by design (the uploader warns rather than failing), but saying so HERE
@@ -972,7 +980,10 @@ step "Build DMG"
 rm -rf "$STAGE_DIR"; mkdir -p "$STAGE_DIR"
 cp -R "$APP" "${STAGE_DIR}/"
 
-DMG="${RUN_DIR}/${APP_NAME}-${VERSION}-${NEW_BUILD}-${CONFIG}.dmg"
+# No configuration in the name (decided 2026-12-09, docs/BUGS.md): Manifold-<version>-<build>.dmg for every build. The
+# tester/public signal is the manifest's "configuration" key, passed to the uploader as RELEASE_CONFIGURATION (step 13)
+# and checked in the live manifest (step 14). RUN_DIR, the build products and the [BUILD] log line keep the configuration.
+DMG="${RUN_DIR}/${APP_NAME}-${VERSION}-${NEW_BUILD}.dmg"
 rm -f "$DMG"
 
 # ── THE VOLUME ICON ────────────────────────────────────────────────────────────────────
@@ -1352,6 +1363,7 @@ else
         cd "$REPO_ROOT"
         RELEASE_MAC_ARM="$DMG" \
         RELEASE_BUILD="$NEW_BUILD" \
+        RELEASE_CONFIGURATION="$CONFIG" \
         RELEASE_NOTES_FILE="$NOTES_FILE" \
         bash "$UPLOAD_SCRIPT" "$PRODUCT_SLUG" "$VERSION"
     ) || die "upload failed — nothing was published, or the upload is incomplete.
@@ -1359,7 +1371,8 @@ else
          ${DMG}
        Re-run publishing alone once the cause is fixed:
          cd '${REPO_ROOT}' && RELEASE_MAC_ARM='${DMG}' RELEASE_BUILD='${NEW_BUILD}' \\
-           RELEASE_NOTES_FILE='${NOTES_FILE}' bash '${UPLOAD_SCRIPT}' ${PRODUCT_SLUG} ${VERSION}"
+           RELEASE_CONFIGURATION='${CONFIG}' RELEASE_NOTES_FILE='${NOTES_FILE}' \\
+           bash '${UPLOAD_SCRIPT}' ${PRODUCT_SLUG} ${VERSION}"
     ok "upload reported success"
 
     # ══════════════════════════════════════════════════════════════════════════════════════
@@ -1411,16 +1424,17 @@ else
 $( [[ -s "$LIVE_MANIFEST" ]] && printf '       body: %s\n' "$(head -c 300 "$LIVE_MANIFEST")" )"
     fi
 
-    read -r LIVE_VERSION LIVE_BUILD LIVE_ASSET LIVE_NOTES <<<"$(python3 - "$LIVE_MANIFEST" <<'PY'
+    read -r LIVE_VERSION LIVE_BUILD LIVE_ASSET LIVE_NOTES LIVE_CONFIG <<<"$(python3 - "$LIVE_MANIFEST" <<'PY'
 import json, sys
 try:
     m = json.load(open(sys.argv[1]))
 except Exception:
-    print("<unparseable> <unparseable> <unparseable> 0"); raise SystemExit
+    print("<unparseable> <unparseable> <unparseable> 0 <unparseable>"); raise SystemExit
 print(m.get("version", "<none>"),
       m.get("build", "<none>"),
       (m.get("assets") or {}).get("mac-arm64", "<none>"),
-      len(m.get("notes") or []))
+      len(m.get("notes") or []),
+      str(m.get("configuration") or "<none>").replace(" ", "_"))
 PY
 )"
 
@@ -1434,8 +1448,13 @@ PY
        release of the same version. URL: ${MANIFEST_URL}"
     [[ "$LIVE_ASSET" == "$(basename "$DMG")" ]] \
         || die "the live manifest points at asset '${LIVE_ASSET}', expected '$(basename "$DMG")'."
+    # The DMG name no longer carries Profile/Release, so this key is the only published tester/public signal.
+    [[ "$LIVE_CONFIG" == "$CONFIG" ]] \
+        || die "the live manifest reports configuration '${LIVE_CONFIG}', expected '${CONFIG}'.
+       The DMG name no longer says Profile or Release, so without this key a tester build and a
+       public build cannot be told apart. URL: ${MANIFEST_URL}"
 
-    ok "live manifest reports ${LIVE_VERSION} build ${LIVE_BUILD}"
+    ok "live manifest reports ${LIVE_VERSION} build ${LIVE_BUILD} (${LIVE_CONFIG})"
     ok "live asset: ${LIVE_ASSET}"
     record "published manifest:      ${LIVE_VERSION} build ${LIVE_BUILD} (verified live)"
 
@@ -1499,8 +1518,8 @@ fi
 if [[ $DO_UPLOAD -eq 0 ]]; then
     printf '    - NOT PUBLISHED (--no-upload). To publish this exact DMG later:\n'
     printf '        cd %q && RELEASE_MAC_ARM=%q RELEASE_BUILD=%q \\\n' "$REPO_ROOT" "$DMG" "$NEW_BUILD"
-    printf '          RELEASE_NOTES_FILE=%q bash %q %s %s\n' \
-        "$NOTES_FILE" "$UPLOAD_SCRIPT" "$PRODUCT_SLUG" "$VERSION"
+    printf '          RELEASE_CONFIGURATION=%q RELEASE_NOTES_FILE=%q bash %q %s %s\n' \
+        "$CONFIG" "$NOTES_FILE" "$UPLOAD_SCRIPT" "$PRODUCT_SLUG" "$VERSION"
 fi
 if [[ "$CONFIG" == "Profile" ]]; then
     printf '    - this is the TESTER build: telemetry is compiled in, diagnostics export is complete\n'

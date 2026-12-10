@@ -753,11 +753,13 @@ build, not privacy.
 Core telemetry leak fixed (below), and a decision about whether some telemetry should
 survive into Release so a shipped user can report a stutter at all.
 
-**The DMG filename is the only thing distinguishing the two once published** —
-`Manifold-0.5.1-6-Profile.dmg`. The Graviton convention is `<App>-<version>-<arch>.<ext>`;
-this deviation is deliberate and load-bearing. It stays until the tester and public
-channels are separated — a distinct R2 prefix for testers, with the script refusing
-`Profile` → `current/`. Removing it before then removes the last signal.
+**The manifest's `"configuration"` key distinguishes the two once published** (`"Profile"` or
+`"Release"`; decided 2026-12-09, `docs/BUGS.md`). From 1.0 the DMG is `Manifold-<version>-<build>.dmg`
+for every build, for example `Manifold-1.0-32.dmg`; up to 0.9.8 the name carried the configuration
+(`Manifold-0.5.1-6-Profile.dmg`). `release-mac.sh` passes the configuration to the uploader as
+`RELEASE_CONFIGURATION`, refuses to publish through an uploader that does not read it, and checks the
+key in the live manifest. The run folder, the build products, the `[BUILD]` log line and Export
+Diagnostics keep the configuration.
 
 ---
 

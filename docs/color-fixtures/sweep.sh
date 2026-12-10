@@ -86,7 +86,8 @@ else
     echo "build:  ⚠️  NO [CSDEBUG] STRINGS IN THIS BINARY."
     echo "        This is a Release build: Experiment 3 is compiled out, the destination will"
     echo "        never change, and all three captures would come out identical."
-    echo "        Use a Profile build (Manifold-*-Profile.dmg) and re-run."
+    echo "        Use a Profile build and re-run (its manifest says \"configuration\": \"Profile\";"
+    echo "        up to 0.9.8 the DMG name ends in -Profile.dmg)."
     exit 1
 fi
 

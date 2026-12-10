@@ -40,8 +40,10 @@ Experiment 3 scaffold also bound it to destination cycling. If they collided, on
 them silently won. Check which, and check that `/tmp/manifold_debug_cs` still drives
 the cycle from a shell — that's what lets `sweep.sh` run without keystroke injection.
 
-**Take the DMG**, not a source checkout. `Manifold-0.5.0-3-Profile.dmg` is a Profile
-build, so `DEBUG` is defined and the scaffold is live.
+**Take the DMG**, not a source checkout, and make it a Profile build, so `DEBUG` is defined and the
+scaffold is live. Up to 0.9.8 the name says so (`Manifold-0.5.0-3-Profile.dmg`); from 1.0 every DMG
+is `Manifold-<version>-<build>.dmg` (for example `Manifold-1.0-32.dmg`), and the release manifest's
+`"configuration"` key says `"Profile"`.
 
 ---
 

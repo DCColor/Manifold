@@ -112,9 +112,12 @@ client has none.
   already present may be run, read-only; if a needed tool is missing, stop and ask.
 
 - `Profile` is the default build configuration and it has `DEBUG=1` — dev affordances are
-  reachable by keystroke. Every build cut to date has been Profile. The configuration in
-  the DMG filename is currently the only thing distinguishing a tester build from a public
-  one. Do not remove it.
+  reachable by keystroke. Every build cut to date has been Profile. Since 1.0 the DMG is
+  `Manifold-<version>-<build>.dmg` for every configuration, and the published signal that tells a
+  tester build from a public one is the manifest's `"configuration"` key (`"Profile"` or
+  `"Release"`): `release-mac.sh` passes it to the uploader as `RELEASE_CONFIGURATION` and checks it
+  in the live manifest. Do not remove either. The run folder, the build products, the `[BUILD]` log
+  line and Export Diagnostics keep the configuration (`docs/BUGS.md`, decided 2026-12-09).
 - FFmpeg ships as shared dylibs, not static archives, for LGPL 2.1 §6. Preflight fails if
   a `.a` reappears in `ThirdParty/ffmpeg/lib`. Do not "optimize" this.
 - The five dylib soname majors are stated in three places. Bumping the pin means changing
