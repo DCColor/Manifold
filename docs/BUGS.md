@@ -1622,6 +1622,27 @@ schema and drops the "Known deviation" note; `docs/stacks/swift.md:289-308` drop
 needs no other change there: uploads, `archive/`, the manifest's asset, the size-ratio check and the Worker's redirect
 all follow the file's own name, and the first release under the new name prunes the old `-Profile.dmg` from `current/`.
 
+## ☐ PRE-SHIP (1.0): guide images compressed (2026-12-10); recompress every new screenshot; the size-check baseline drops at the next release
+
+**Done 2026-12-10.** The 62 guide PNGs (`docs/manual/images`, `docs/guides/images`) went from **33.37 MB to 7.36 MB**
+with `scripts/compress-guide-images.py`. Method: width capped at 1288 px (twice the guide's 644 CSS px column, Lanczos),
+then a 256-color palette: ffmpeg `sierra2_4a` dither for opaque pixels (up to 224 colors), up to 31 RGBA entries for the
+semi-transparent rims of rounded menus and popovers, and 1 entry for fully transparent pixels. The color chunks (the
+Generic RGB ICC profile; `sRGB` on `workflow-at-a-glance`) are copied raw. Checks: every ICC chunk is byte-identical to
+its original, the 42 files with partial alpha still have it, and the displayed width of all 65 `<img>` in both guides
+is unchanged (16 `width` attributes drop to 644; those images were already clamped by the column). Trials, metrics
+and a contact sheet: `~/Code/_scratch/manifold-pngs/`.
+
+**Rule:** after adding or retaking any screenshot, run `python3 scripts/compress-guide-images.py` (the python3 with
+Pillow; authoring only, not a build dependency). It skips files already marked `Manifold-Compressed=v1`, so rerunning
+it over everything is safe. A screenshot that misses it adds its full size to the DMG: PNG bytes land in the DMG
+almost one-for-one.
+
+**Size check:** the 0.9.8 DMG was 51.40 MB (49 MiB), and 1.0 should come in at about 25 MB (18.03 MB without guide
+images + 7.36 MB). The Graviton-Releases `upload-release.sh` ratio rule compares each DMG with the previous release and
+passes a shrink, so its baseline drops from 49 MB to about 25 MB at the next release. From then on its 150% limit is
+about 38 MB, which uncompressed screenshots would exceed.
+
 ## ☐ PRE-SHIP: run `--verify-relocatable` on a Developer ID–signed release build before shipping
 
 **Added 2026-10-09 (HEVC Stage 1, `COLOR_MANAGEMENT_FINDINGS.md` §6.10).**
