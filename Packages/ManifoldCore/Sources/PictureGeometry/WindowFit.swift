@@ -45,6 +45,14 @@ public enum WindowFit {
         /// The screen cap's width budget this solve ran under (for `WindowSizer`'s DEBUG invariant check).
         public let widthBudget: CGFloat
         public var isPillarboxed: Bool { pictureWidth + 0.5 < content.width }
+
+        /// Public so `WindowSizer` can record a window that holds a picture it did not solve for ("Same as last
+        /// window": a picture aspect-fitted inside a fixed area, `FixedPictureArea`).
+        public init(content: CGSize, pictureWidth: CGFloat, widthBudget: CGFloat) {
+            self.content = content
+            self.pictureWidth = pictureWidth
+            self.widthBudget = widthBudget
+        }
     }
 
     /// The picture floor's width for a shape: the width at which the shorter side is `pictureMinimumShortSide`.

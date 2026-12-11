@@ -3305,6 +3305,42 @@ items.
 
 ---
 
+## ☐ POST-RELEASE: "Same as last window": an option not to enlarge past 100% (Joey's request, 2026-12-10)
+
+**Logged, not decided.** Out of scope for the "Same as last window" work (Settings ▸ General ▸ Windows ▸ Window size for new
+windows). In that mode the picture aspect-fits inside the window's fixed picture area, so an HD file in a window last
+sized for UHD is drawn at 200% (`FixedPictureArea.fitScale`; the readout says "Fit · 200%" and the title " — Fit 200%").
+- **The ask:** an option that stops at 100% and shows the picture smaller, centered over black, instead of enlarging it.
+- **What it would take:** a cap on the fitted picture in `ContentView`'s `videoRegion` (today `.aspectRatio(.fit)` fills the
+  area), the guides and captions following the smaller rect (they follow the measured rect already), a decision on whether
+  the readout and title marker still appear, and a Settings control or a second menu choice. The window frame logic in
+  `WindowSizer.setGeometryKeepingArea` would not change.
+
+## ☐ POST-RELEASE: settle whether "Fit when opened" should cap at one source pixel per POINT (200% by the app's definition)
+
+**Logged, not decided.** `WindowSizer.openingContentWidth` (`App/WindowSizer.swift`) fits a new window's picture into 80% of
+the visible frame and caps its scale at `1.0` source pixel per **point**. On a 2× display that is two device pixels per source
+pixel: 200% by the app's own 100% definition (one source pixel per device pixel, the division in `rasterContentWidth`). So an
+HD file opens at 1920 pt wide, which the View menu would call 200%, and a 720p file at 1280 pt. Its comment says "never
+magnified past 1:1", which is true in points and not in the app's terms. "Same as last window" inherits this for its first
+window when nothing is remembered.
+- **The question:** keep the cap at one source pixel per point (a comfortable opening size for small files), or cap at 100%
+  (one source pixel per device pixel), which would open HD at 960 pt on a Retina display.
+- **What it would take:** a decision, then one line in `openingContentWidth` (divide by the window's backing scale), the
+  `maxChromeHeight` prediction that shares it, and the opening tests in `WindowFitTests`.
+
+## ☐ POST-RELEASE: the window's display copy aliases below 50% (bilinear, no mipmaps), and "Same as last window" makes that more common
+
+**Logged.** The last stage of the window path, `displayCopyFragment` (`App/PassthroughShader.metal`), samples the offscreen
+with `filter::linear, mip_filter::none`. Bilinear reads only the 2×2 texels nearest each output pixel, so below 50% (more than
+two source pixels per screen pixel) source pixels are skipped and fine detail aliases: moiré in fine patterns, shimmer in
+motion. Scopes, SDI/HDMI output and Export Frame read the offscreen at source resolution and are not affected.
+- **Why it is more common now:** in "Same as last window" a large file loaded into a window sized for a small one is drawn
+  below 50% with no way to see that except the readout (an 8K or 6K file in a window sized for HD, a UHD file in a small
+  window). Before, a new file resized the window to it.
+- **What it would take:** a mipmapped offscreen (generate mips on scale-down only, `mip_filter::linear`) or a box/area
+  filter in the display copy when the scale is below 0.5. Measure the GPU cost on an M1 at 8K before choosing.
+
 ## ☐ POST-RELEASE (1.1): card-clock-driven DeckLink output, independent of the window
 
 **Decided (Robbie, 2026-10-26): after 1.0.** Design, risks and staged plan: `docs/SDI_OUTPUT_TIMING.md` §3.

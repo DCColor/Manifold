@@ -284,7 +284,7 @@ extension RasterSize {
         case .percent50: return .raster50
         case .percent25: return .raster25
         case .fitToScreen: return .rasterFit
-        case .automatic, .custom: return nil
+        case .automatic, .lastWindow, .custom: return nil
         }
     }
     static func forShortcut(_ id: ShortcutID) -> RasterSize? { menuChoices.first { $0.shortcutID == id } }

@@ -756,9 +756,14 @@ struct ContentView: View {
             // on every body pass and would rebuild the closure each time for no reason. The sizer is
             // a plain `let` on the deck, so it exists whether or not the window does yet.
             deck.sizer.onUserResize = { [weak chrome] in
-                guard let chrome, chrome.rasterSize != .custom else { return }
-                chrome.rasterSize = .custom
+                // "Same as last window": a drag or zoom chooses the window's area, which is that mode's own policy, so
+                // the state is the mode and not `.custom` (the sizer adopts the area when the gesture ends).
+                guard let chrome else { return }
+                let after: RasterSize = chrome.sameAsLastWindow ? .lastWindow : .custom
+                if chrome.rasterSize != after { chrome.rasterSize = after }
             }
+            // "Same as last window": the title marker is re-read when a resize ends, never per drag tick.
+            deck.sizer.onKeptAreaResized = { [weak deck] in deck?.updateScaleMarker() }
             RasterMenuState.shared.setNeedsRefresh()
             // Phase 2a (§6.4): the renderer starts in the same mode this window's chrome does, so
             // the two cannot be out of step before the first user action. `displayTransform` is
@@ -802,6 +807,17 @@ struct ContentView: View {
         //    transform OF something, so the Color menu is dead until this window has a picture,
         //    exactly as the View menu is. One trigger, because it is one event.
         .onChange(of: engine.displaySize) { _, _ in
+            // "SAME AS LAST WINDOW": a preset (or a drag's `.custom`) lasts one resize. A new source returns the window
+            // to the mode it opened in, so its frame holds (`WindowSizer.setGeometryKeepingArea`). No new modifier:
+            // this chain is at the type-checker's limit.
+            // A window that has never had a source takes up the setting as it is now (`adoptSettingAtFirstSource`; the
+            // sizer already used it on this pass, through `windowSizing`). Only the first source does anything.
+            if engine.displaySize != nil { chrome.adoptSettingAtFirstSource() }
+            if chrome.sameAsLastWindow, chrome.rasterSize != .lastWindow { chrome.rasterSize = .lastWindow }
+            // The fit scale on every file change in this mode, and the title marker above 100% (written here and when
+            // a resize ends, never per drag tick: `WindowDeck.updateScaleMarker`).
+            if chrome.sameAsLastWindow { showRasterNotice() }
+            deck.updateScaleMarker()
             RasterMenuState.shared.setNeedsRefresh()
             DisplayTransformMenuState.shared.setNeedsRefresh()
         }
@@ -1106,7 +1122,8 @@ struct ContentView: View {
     private func clampedTrayHeight(_ proposed: CGFloat) -> CGFloat {
         let floor = WindowChrome.minTrayHeight
         let ceiling = max(deck.sizer.maxChromeHeight(openingFor: engine.displaySize,
-                                                     raster: rasterRequest)
+                                                     raster: rasterRequest,
+                                                     keepsPictureArea: windowSizing.keepsPictureArea)
                           - nonTrayChromeHeight, floor)
         return min(max(proposed, floor), ceiling)
     }
@@ -1121,9 +1138,17 @@ struct ContentView: View {
     private var rasterRequest: RasterRequest {
         // A percentage of a picture that does not exist is false, so an audio-only file keeps the window's width.
         guard engine.mediaKind != .audioOnly else { return .unconstrained }
-        if chrome.rasterSize == .fitToScreen { return .fitToScreen }
-        guard let fraction = chrome.rasterSize.fraction else { return .unconstrained }
+        let raster = windowSizing.raster
+        if raster == .fitToScreen { return .fitToScreen }
+        guard let fraction = raster.fraction else { return .unconstrained }
         return .sourceFraction(fraction)
+    }
+
+    /// The raster state and mode the sizer works from: the window's own, except while it is getting its FIRST source,
+    /// when "Window size for new windows" as it is now (`WindowChrome.sizing`). The source-change observer then makes
+    /// that the window's own (`adoptSettingAtFirstSource`), so this pass and the next agree whichever runs first.
+    private var windowSizing: (raster: RasterSize, keepsPictureArea: Bool) {
+        chrome.sizing(hasSource: engine.displaySize != nil)
     }
 
     /// The picture's measured size in DEVICE PIXELS — points × this window's backing scale. The
@@ -1230,7 +1255,9 @@ struct ContentView: View {
         guard engine.mediaKind != .audioOnly,
               let text = RasterReadout.text(for: chrome.rasterSize,
                                             displaySize: engine.displaySize,
-                                            drawnPixels: drawnVideoPixels) else { return }
+                                            drawnPixels: drawnVideoPixels,
+                                            fitScale: engine.displaySize.flatMap { deck.sizer.fitScale(source: $0) })
+        else { return }
         rasterNotice = text
     }
 
@@ -1342,7 +1369,8 @@ struct ContentView: View {
                 deck: deck,
                 displaySize: engine.displaySize,
                 chromeHeight: chromeHeight,
-                raster: rasterRequest
+                raster: rasterRequest,
+                keepsPictureArea: windowSizing.keepsPictureArea
             )
             .frame(width: 0, height: 0)
 

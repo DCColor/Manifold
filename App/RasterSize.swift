@@ -45,6 +45,7 @@
 import SwiftUI
 import ShortcutRegistry
 import AppKit
+import PictureGeometry   // FixedPictureArea.valid — the remembered size's validity rule
 
 // MARK: - The state
 
@@ -65,6 +66,16 @@ enum RasterSize: String, CaseIterable, Identifiable, Hashable {
     /// window is already open. It is reachable from Settings, where it belongs, because that is the
     /// control that decides what the NEXT window opens at.
     case automatic = "auto"
+
+    /// "SAME AS LAST WINDOW": the window's PICTURE AREA keeps a fixed size in points, the remembered size
+    /// (`PictureAreaMemory`), and the picture aspect-fits inside it over black. A new window opens at that size; a new
+    /// file in an open window leaves the frame alone. The area is updated by the window's own resizes: ⌘1–⌘4, ⌘0, an
+    /// edge drag, zoom. `PictureGeometry/FixedPictureArea.swift` is the arithmetic; `WindowSizer` applies it.
+    ///
+    /// Settings only, like `automatic`: it says what a NEW window does, so a View menu item would have nothing to do.
+    /// ⚠️ A WINDOW NEVER WRITES IT, and while it is stored no window overwrites it (`WindowChrome.rasterSize`): a
+    /// preset pressed in a window resizes that window and does not take the setting away. Only Settings changes it.
+    case lastWindow = "last"
 
     case percent100 = "100"
     case percent75  = "75"
@@ -91,7 +102,7 @@ enum RasterSize: String, CaseIterable, Identifiable, Hashable {
         case .percent75:  return 0.75
         case .percent50:  return 0.50
         case .percent25:  return 0.25
-        case .automatic, .fitToScreen, .custom: return nil
+        case .automatic, .lastWindow, .fitToScreen, .custom: return nil
         }
     }
 
@@ -99,6 +110,7 @@ enum RasterSize: String, CaseIterable, Identifiable, Hashable {
     var menuTitle: String {
         switch self {
         case .automatic:   return "Fit when opened"
+        case .lastWindow:  return "Same as last window"
         case .percent100:  return "100%"
         case .percent75:   return "75%"
         case .percent50:   return "50%"
@@ -114,8 +126,8 @@ enum RasterSize: String, CaseIterable, Identifiable, Hashable {
                                             .fitToScreen]
 
     /// What Settings offers as the default for new windows — the menu choices plus `automatic`,
-    /// which is the only way back to the original opening rule once something else has been chosen.
-    static let settingsChoices: [RasterSize] = [.automatic] + menuChoices
+    /// which is the only way back to the original opening rule once something else has been chosen, and `lastWindow`.
+    static let settingsChoices: [RasterSize] = [.automatic, .lastWindow] + menuChoices
 
     /// The `UserDefaults` key. ONE key, written by both the per-window control and the Settings
     /// picker, with the app's usual last-writer-wins semantics: the stored value is simply the last
@@ -147,7 +159,12 @@ enum RasterReadout {
     ///   - displaySize: `FrameEngine.displaySize` — the source's DISPLAY geometry, in pixels.
     ///   - drawnPixels: the picture's measured size, in DEVICE PIXELS. Measured, not derived: this
     ///     is what makes the anamorphic and screen-capped cases report what is actually on screen.
-    static func text(for size: RasterSize, displaySize: CGSize?, drawnPixels: CGSize?) -> String? {
+    ///   - fitScale: "Same as last window" only: the picture's scale in the window's picture area, by the app's 100%
+    ///     definition (`FixedPictureArea.fitScale`, through `WindowSizer.fitScale`). Computed from the area rather than
+    ///     measured, so the readout a file change raises is right before the new picture has been laid out. nil falls
+    ///     back to the measurement.
+    static func text(for size: RasterSize, displaySize: CGSize?, drawnPixels: CGSize?,
+                     fitScale: CGFloat? = nil) -> String? {
         guard let source = displaySize, source.width > 0, source.height > 0 else { return nil }
         guard let drawn = drawnPixels, drawn.width > 0, drawn.height > 0 else { return nil }
 
@@ -167,6 +184,14 @@ enum RasterReadout {
 
         case .fitToScreen:
             return "Fit — \(measuredPercent)% — \(measured)"
+
+        case .lastWindow:
+            // The picture aspect-fitted inside the window's fixed area, at the app's own 100% (device pixels per
+            // source pixel): "Fit · 142%". Raised on every file change. No cause in parentheses: the size is the
+            // window's, chosen by the user, so neither the screen nor the window minimum is the reason for it, and
+            // the readout must not say either is. No dimensions either: the window, not the source, sets them.
+            let percent = fitScale.map { Int(($0 * 100).rounded()) } ?? measuredPercent
+            return "Fit · \(percent)%"
 
         case .percent100, .percent75, .percent50, .percent25:
             guard let fraction = size.fraction else { return nil }
@@ -192,6 +217,27 @@ enum RasterReadout {
 
     private static func dimensions(_ size: CGSize) -> String {
         "\(Int(size.width.rounded()))×\(Int(size.height.rounded()))"
+    }
+}
+
+// MARK: - The remembered picture area ("Same as last window")
+
+/// THE REMEMBERED SIZE for `RasterSize.lastWindow`: the width and height of a window's PICTURE AREA, in points, chrome
+/// not included. Read when a new window opens in that mode, written when a window in that mode is resized by something
+/// that chose a size (⌘1–⌘4, ⌘0, an edge drag, zoom), and once, by the first window, when nothing is stored yet.
+///
+/// Stored as a two-element array of doubles, `[width, height]`. Absent or malformed reads as nothing remembered.
+enum PictureAreaMemory {
+    static let defaultsKey = "manifold.raster.lastWindowArea"
+
+    static func load(_ defaults: UserDefaults = .standard) -> CGSize? {
+        guard let pair = defaults.array(forKey: defaultsKey) as? [Double], pair.count == 2 else { return nil }
+        return FixedPictureArea.valid(CGSize(width: pair[0], height: pair[1]))
+    }
+
+    static func save(_ area: CGSize, _ defaults: UserDefaults = .standard) {
+        guard let area = FixedPictureArea.valid(area) else { return }
+        defaults.set([Double(area.width.rounded()), Double(area.height.rounded())], forKey: defaultsKey)
     }
 }
 

@@ -185,6 +185,22 @@ final class WindowSizer: NSObject, NSWindowDelegate {
     /// knows about NSWindows and nothing about views.
     var onUserResize: (() -> Void)?
 
+    /// "SAME AS LAST WINDOW": a resize of a window in that mode has ended (an edge drag let go, or any resize that was
+    /// not a live drag: a preset, zoom, the tray, Fill, leaving full screen). Wired by `WindowDeck` to its title marker,
+    /// which is written here and on file change, never per drag tick. Not called in other modes.
+    var onKeptAreaResized: (() -> Void)?
+
+    /// The picture's scale in this window's picture area as it is on screen now, by the app's 100% definition
+    /// (`FixedPictureArea.fitScale`): what the raster readout and the title marker say in "Same as last window". The
+    /// area is what the frame holds, not the area asked for, so a screen-capped window reports what is drawn.
+    func fitScale(source: CGSize) -> CGFloat? {
+        guard let window else { return nil }
+        let content = window.contentRect(forFrameRect: window.frame).size
+        return FixedPictureArea.fitScale(source: source,
+                                         area: FixedPictureArea.area(content: content, chrome: chromeHeight),
+                                         backingScale: window.backingScaleFactor)
+    }
+
     /// ⚠️ SET AROUND EVERY RESIZE THIS FILE ITSELF PERFORMS, AND IT IS NOT BELT-AND-BRACES.
     /// `windowWillResize(_:to:)` is delivered for programmatic `setFrame`/`setContentSize` calls as
     /// well as for user drags. Without this flag, applying a raster preset would resize the window,
@@ -230,6 +246,32 @@ final class WindowSizer: NSObject, NSWindowDelegate {
     /// picture moves the picture by the drag's delta (the window stays at its minimum until the picture reaches it),
     /// so the size is continuous under the pointer instead of jumping from 320 to 720 wide at the first event.
     private var liveResizeStart: (contentWidth: CGFloat, pictureWidth: CGFloat)?
+
+    // MARK: - "Same as last window"
+
+    /// THIS WINDOW KEEPS ITS PICTURE AREA (`RasterSize.lastWindow`, `WindowChrome.sameAsLastWindow`). Restated on every
+    /// `setGeometry` pass, so the first source cannot arrive before the sizer has heard which mode the window is in.
+    /// Everything this file does differently in that mode is gated on it; with it false every path is unchanged.
+    private var keepsPictureArea = false
+
+    /// The picture area this window holds in that mode, in points, chrome not included: the box the picture
+    /// aspect-fits in. nil until the first source sizes the window. See `PictureGeometry/FixedPictureArea.swift`.
+    private var pictureArea: CGSize?
+
+    /// The source size the last pass carried. A window that keeps its area treats ANY change of it (a new file, the
+    /// nil between a stream and a file, an HLS ladder step) as a source change and leaves the frame alone.
+    private var lastSourceSize: CGSize?
+
+    /// The content size this file last gave a window that keeps its area. While the window is still that size,
+    /// `pictureArea` is what it holds (including an area the screen cap is showing smaller, which closing the tray gives
+    /// back). Once anything else has resized it (Window ▸ Fill, tiling, leaving full screen), the window's own frame is
+    /// the truth instead. See `heldPictureArea`.
+    private var lastAppliedContent: CGSize?
+
+    /// Zoom's resize is animated and lands after `windowWillUseStandardFrame` returns, so the area it leaves is taken
+    /// in `windowDidResize` until this time. Bounded so a later resize nobody chose (leaving full screen) is not
+    /// mistaken for it.
+    private var zoomAdoptDeadline: Date?
 
     // MARK: - Delegate identity
 
@@ -362,6 +404,12 @@ final class WindowSizer: NSObject, NSWindowDelegate {
         // letterboxes inside it, which is the right answer there.
         guard !sender.styleMask.contains(.fullScreen) else { return proposed }
 
+        // "SAME AS LAST WINDOW": THIS FILE'S OWN RESIZES ARE NOT RE-SHAPED. They arrive here too, and the size a window
+        // that keeps its area asks for (the remembered area plus the chrome) is deliberately not the picture's shape;
+        // re-solving it at the picture's aspect would undo it. Every other mode's own sizes are already solved, so
+        // they are left on the path they have always taken.
+        if keepsPictureArea && isApplyingProgrammaticResize { return proposed }
+
         // A HAND ON THE EDGE ENDS THE RASTER POLICY. The drag is honoured as it always was — this
         // does NOT snap to the nearest preset, and the constraint below still keeps the picture on
         // shape — but the window is no longer at a size anything can claim to have chosen, so the
@@ -445,6 +493,7 @@ final class WindowSizer: NSObject, NSWindowDelegate {
     /// the same discipline `windowWillResize` follows above.
     func windowWillStartLiveResize(_ notification: Notification) {
         liveResizeDrivenByHeight = nil
+        zoomAdoptDeadline = nil
         if let window {
             let w = window.contentRect(forFrameRect: window.frame).size.width
             liveResizeStart = (w, WindowFit.currentPictureWidth(contentWidth: w, last: lastSolve))
@@ -455,7 +504,34 @@ final class WindowSizer: NSObject, NSWindowDelegate {
     func windowDidEndLiveResize(_ notification: Notification) {
         liveResizeDrivenByHeight = nil
         liveResizeStart = nil
+        // "SAME AS LAST WINDOW": the drag chose a size. The area it left (on the picture's shape: the drag snapped to it,
+        // as in every mode) is the window's and the remembered size.
+        if let window { adoptAreaIfKept(window) }
+        if keepsPictureArea { onKeptAreaResized?() }
         inner?.windowDidEndLiveResize?(notification)
+    }
+
+    /// Implemented only for "Same as last window": to take zoom's area, and to tell the title marker a resize that was
+    /// not a live drag has happened (a drag tells it once, when it ends). Every mode forwards it untouched, by hand, for
+    /// the reason the live-resize pair above states.
+    func windowDidResize(_ notification: Notification) {
+        if let window, let deadline = zoomAdoptDeadline {
+            if Date() < deadline, !window.inLiveResize, !isApplyingProgrammaticResize {
+                adoptAreaIfKept(window)
+            } else if Date() >= deadline {
+                zoomAdoptDeadline = nil
+            }
+        }
+        if keepsPictureArea, let window, !window.inLiveResize { onKeptAreaResized?() }
+        inner?.windowDidResize?(notification)
+    }
+
+    /// The window's current area becomes its own and the remembered size, in "Same as last window" only, once a
+    /// source has sized it, and never in full screen (the screen's shape is not a size anyone chose).
+    private func adoptAreaIfKept(_ window: NSWindow) {
+        guard keepsPictureArea, hasSizedToSource, !window.styleMask.contains(.fullScreen) else { return }
+        apply(FixedPictureArea.adopt(content: window.contentRect(forFrameRect: window.frame).size, chrome: chromeHeight),
+              to: window, center: false)
     }
 
     /// Zoom (green button, double-click the title bar). Same forward-then-constrain shape, so the
@@ -471,6 +547,7 @@ final class WindowSizer: NSObject, NSWindowDelegate {
         // putting a window into a mode because the green button was pressed would then move the
         // window again later, for a reason the user could not connect to anything they did.
         if !isApplyingProgrammaticResize { onUserResize?() }
+        if keepsPictureArea { zoomAdoptDeadline = Date().addingTimeInterval(1) }
 
         let content = window.contentRect(forFrameRect: proposed).size
         let fitted = constrainedContentSize(for: window, contentWidth: content.width, floor: .window)
@@ -515,7 +592,12 @@ final class WindowSizer: NSObject, NSWindowDelegate {
     ///
     /// Only consulted until `hasSizedToSource`; after that the window's real width is authoritative,
     /// so deliberately narrowing a window still buys tray room.
-    func maxChromeHeight(openingFor sourceSize: CGSize?, raster: RasterRequest) -> CGFloat {
+    ///
+    /// ⚠️ "SAME AS LAST WINDOW" (`keepsPictureArea`) MEASURES AGAINST THE PICTURE AREA, NOT WIDTH ÷ ASPECT. There the
+    /// window is sized to the area and the picture is fitted inside it, so a letterboxed picture is SHORTER than the
+    /// room above the chrome: width ÷ aspect understated the area's height, overstated the tray's room, and the screen
+    /// cap then took the difference out of the area. `FixedPictureArea.maxChrome`.
+    func maxChromeHeight(openingFor sourceSize: CGSize?, raster: RasterRequest, keepsPictureArea: Bool = false) -> CGFloat {
         guard let window else { return .greatestFiniteMagnitude }
         let maxContentHeight = maximumContentSize(for: window).height
         // The source's own aspect when it is known: on the pass that first carries a source,
@@ -558,6 +640,31 @@ final class WindowSizer: NSObject, NSWindowDelegate {
                 width: WindowFit.floorWidth(floor, aspect: aspect, minContent: window.contentMinSize), aspect: aspect)
             let contentHeight = window.contentRect(forFrameRect: window.frame).height
             return max(contentHeight - smallestPicture, 0)
+        }
+
+        // "SAME AS LAST WINDOW", once a source is in sight. Ahead of Fit: there ⌘0 is a one-shot size, and the area it
+        // left is fixed like any other. Before the first source has sized the window, the area it is ABOUT to open at
+        // (the cold-launch case above): the remembered size, or what "Fit when opened" would give this file.
+        if keepsPictureArea, hasSizedToSource || sourceSize != nil {
+            let area: CGSize
+            if hasSizedToSource {
+                area = heldPictureArea(in: window, chrome: chromeHeight)
+            } else if let remembered = PictureAreaMemory.load() {
+                area = remembered
+            } else if let sourceSize, let opening = openingContentWidth(for: sourceSize, in: window) {
+                area = WindowFit.solve(pictureWidth: opening, aspect: aspect, chrome: 0, floor: .window,
+                                       minContent: window.contentMinSize, maxContent: maximumContentSize(for: window)).content
+            } else {
+                area = FixedPictureArea.area(content: window.contentRect(forFrameRect: window.frame).size,
+                                             chrome: chromeHeight)
+            }
+            // The screen cap shrinks an area too tall for this screen before any chrome is added; measure the area
+            // the window can actually show.
+            let shown = FixedPictureArea.area(content: FixedPictureArea.content(area: area, chrome: 0,
+                                                                                minContent: window.contentMinSize,
+                                                                                maxContent: maximumContentSize(for: window)),
+                                              chrome: 0)
+            return FixedPictureArea.maxChrome(area: shown, maxContentHeight: maxContentHeight)
         }
 
         if case .fitToScreen = raster, sourceSize != nil {
@@ -657,7 +764,9 @@ final class WindowSizer: NSObject, NSWindowDelegate {
     ///
     /// `sourceSize` is `FrameEngine.displaySize` verbatim — nil means "no source", which is a
     /// different statement from "16:9". The fallback is applied HERE and nowhere else.
-    func setGeometry(sourceSize: CGSize?, chromeHeight: CGFloat, raster: RasterRequest) {
+    ///
+    /// `keepsPictureArea` is "Same as last window" (`WindowChrome.sameAsLastWindow`): see `setGeometryKeepingArea`.
+    func setGeometry(sourceSize: CGSize?, chromeHeight: CGFloat, raster: RasterRequest, keepsPictureArea: Bool = false) {
         let aspect: CGFloat = {
             guard let s = sourceSize, s.width > 0, s.height > 0 else { return 16.0 / 9.0 }
             return s.width / s.height
@@ -676,9 +785,14 @@ final class WindowSizer: NSObject, NSWindowDelegate {
             }
         }()
 
+        let sourceChanged = sourceSize != lastSourceSize
+        let previousChrome = self.chromeHeight
+
         videoAspect = aspect
         self.chromeHeight = chrome
         lastRasterWidth = rasterWidth
+        lastSourceSize = sourceSize
+        self.keepsPictureArea = keepsPictureArea
 
         guard aspectChanged || chromeChanged || gainedSource || rasterChanged else { return }
         guard let window, isResizable(window) else { return }
@@ -702,6 +816,16 @@ final class WindowSizer: NSObject, NSWindowDelegate {
                     + " video=\(Int(content.width))×\(Int((content.height - chrome).rounded()))"
                     + " chrome=\(Int(chrome))")
             }
+        }
+
+        // "SAME AS LAST WINDOW" once a source is in sight. An empty window takes the ordinary path below, as it does in
+        // every mode (its default size, its chrome).
+        if keepsPictureArea && (gainedSource || hasSizedToSource) {
+            setGeometryKeepingArea(window: window, sourceSize: sourceSize, gainedSource: gainedSource,
+                                   sourceChanged: sourceChanged, chromeChanged: chromeChanged,
+                                   previousChrome: previousChrome, rasterChanged: rasterChanged,
+                                   rasterWidth: rasterWidth)
+            return
         }
 
         if gainedSource, let sourceSize {
@@ -735,6 +859,99 @@ final class WindowSizer: NSObject, NSWindowDelegate {
             applyConstraint(to: window, contentWidth: rasterWidth,
                             floor: (rasterWidth != nil || aspectChanged) ? .window : .picture)
         }
+    }
+
+    /// ── "SAME AS LAST WINDOW": THE WINDOW IS SIZED TO ITS PICTURE AREA, NOT TO THE PICTURE ──────────────────────────
+    ///
+    /// One branch per event, in priority order. `FixedPictureArea` is the arithmetic and its header is the design.
+    ///
+    ///   1. THE FIRST SOURCE: open at the remembered area plus the chrome, and centre, as the opening rule does. With
+    ///      nothing remembered, the area "Fit when opened" would give this file, which is then remembered.
+    ///   2. A PRESET OR FIT, CHOSEN (and not carried by a source change): applied exactly as in every other mode, and
+    ///      the area it leaves becomes the window's and the remembered size. A preset going away (back to
+    ///      `.lastWindow`) is not a size and moves nothing.
+    ///   3. CHROME: the window changes by the chrome only, and the area keeps its size (`FixedPictureArea.chromeChanged`).
+    ///   4. ANY OTHER SOURCE CHANGE: the frame stays. A new file, the 16:9 fallback between a stream and a file (the nil
+    ///      size), and an HLS ladder step are one event here. A preset's width moves with the source, so a window left
+    ///      at 50% by ⌘2 would otherwise resize to 50% of the new file; `ContentView` returns its state to
+    ///      `.lastWindow` on the same change.
+    ///
+    /// An edge drag and zoom are not here: they arrive through the delegate (`windowDidEndLiveResize`,
+    /// `windowDidResize`) and are adopted by `adoptAreaIfKept`.
+    private func setGeometryKeepingArea(window: NSWindow, sourceSize: CGSize?, gainedSource: Bool, sourceChanged: Bool,
+                                        chromeChanged: Bool, previousChrome: CGFloat, rasterChanged: Bool,
+                                        rasterWidth: CGFloat?) {
+        if gainedSource, let sourceSize {
+            hasSizedToSource = true
+            hasInstalledDefault = true
+            let current = window.contentRect(forFrameRect: window.frame).size
+            let opening = openingContentWidth(for: sourceSize, in: window)
+                .map { constrainedContentSize(for: window, contentWidth: $0, floor: .window) } ?? current
+            let step = FixedPictureArea.open(remembered: PictureAreaMemory.load(), openingContent: opening,
+                                             chrome: chromeHeight, minContent: window.contentMinSize,
+                                             maxContent: maximumContentSize(for: window))
+            apply(step, to: window, center: true)
+            return
+        }
+        if rasterChanged, !sourceChanged, let rasterWidth {
+            applyConstraint(to: window, contentWidth: rasterWidth, floor: .window)
+            zoomAdoptDeadline = nil
+            apply(FixedPictureArea.adopt(content: window.contentRect(forFrameRect: window.frame).size,
+                                         chrome: chromeHeight), to: window, center: false)
+            return
+        }
+        // The area the window held under the chrome it was laid out for, BEFORE this pass's chrome.
+        let area = heldPictureArea(in: window, chrome: previousChrome)
+        if chromeChanged {
+            let step = FixedPictureArea.chromeChanged(area: area, chrome: chromeHeight,
+                                                      minContent: window.contentMinSize,
+                                                      maxContent: maximumContentSize(for: window))
+            if let content = step.content { applyContent(content, to: window) }
+            pictureArea = step.area
+            recordFittedPicture(in: window)
+        } else if sourceChanged {
+            apply(FixedPictureArea.sourceChanged(area: area), to: window, center: false)
+        }
+    }
+
+    /// The picture area this window holds, given the chrome it is laid out for: the area this file gave it while the
+    /// window is still the size this file left it (so an area the screen cap is showing smaller is still asked for in
+    /// full), else what its frame holds now.
+    private func heldPictureArea(in window: NSWindow, chrome: CGFloat) -> CGSize {
+        let current = window.contentRect(forFrameRect: window.frame).size
+        if let area = pictureArea, let last = lastAppliedContent,
+           abs(last.width - current.width) < 1, abs(last.height - current.height) < 1 {
+            return area
+        }
+        return FixedPictureArea.area(content: current, chrome: chrome)
+    }
+
+    /// Apply one step: resize if it says to, take the area the window ACTUALLY holds afterwards (AppKit and the window
+    /// minimum have the last word), write the remembered size if it says to, and record the fitted picture as
+    /// `lastSolve` so an edge drag starts from the picture on screen (a pillarboxed 9:16 in a 16:9 area moves from
+    /// its own width, as a picture-floor pillarbox does) and not from the window's width.
+    private func apply(_ step: FixedPictureArea.Step, to window: NSWindow, center: Bool) {
+        if let content = step.content {
+            setContentSize(content, of: window)
+            if center { window.center() }
+            pictureArea = FixedPictureArea.area(content: window.contentRect(forFrameRect: window.frame).size,
+                                                chrome: chromeHeight)
+        } else {
+            pictureArea = step.area
+        }
+        if let remember = step.remember { PictureAreaMemory.save(remember) }
+        recordFittedPicture(in: window)
+    }
+
+    /// Record the window as this file left it: its content size (`heldPictureArea`) and the picture fitted in the area
+    /// it is SHOWING, as `lastSolve`.
+    private func recordFittedPicture(in window: NSWindow) {
+        let content = window.contentRect(forFrameRect: window.frame).size
+        lastAppliedContent = content
+        let picture = FixedPictureArea.fittedPicture(aspect: videoAspect,
+                                                     in: FixedPictureArea.area(content: content, chrome: chromeHeight))
+        lastSolve = WindowFit.Solution(content: content, pictureWidth: picture.width.rounded(),
+                                       widthBudget: maximumContentSize(for: window).width)
     }
 
     /// The opening size of a window with nothing in it: 16:9 at up to 1280 wide (or 60% of the
@@ -796,6 +1013,13 @@ final class WindowSizer: NSObject, NSWindowDelegate {
         let current = window.contentRect(forFrameRect: window.frame).size
         let width = contentWidth ?? WindowFit.currentPictureWidth(contentWidth: current.width, last: lastSolve)
         let fitted = constrainedContentSize(for: window, contentWidth: width, floor: floor)
+        applyContent(fitted, to: window)
+    }
+
+    /// Apply a content size anchored to the top-left, nudged back inside the visible frame. `applyConstraint`'s
+    /// placement, shared with "Same as last window"'s chrome change so the two move a window the same way.
+    private func applyContent(_ fitted: NSSize, to window: NSWindow) {
+        let current = window.contentRect(forFrameRect: window.frame).size
         guard abs(fitted.width - current.width) > 0.5 || abs(fitted.height - current.height) > 0.5
         else { return }
 

@@ -80,6 +80,7 @@ import AudioFileInfo   // AudioCardText — the audio-only card's words for the 
 import AudioStats      // AudioStatsModel, the window's audio stats (docs/AUDIO_STATS_PLAN.md §6)
 import FileScan   // SourceScan, FieldView — the window's field view (interlaced I4)
 import FrameShareFormat   // FrameFileName — Export Frame's and Share Frame's file name (Robbie, 2026-11-15)
+import PictureGeometry   // FixedPictureArea — the "Same as last window" title marker
 
 // MARK: - Exclusive devices
 
@@ -447,7 +448,7 @@ final class WindowDeck: ObservableObject {
     /// One standing marker: what kind it is, and its words. `titleMarkers` is THE ONE SOURCE OF THE MARKER TEXT (Robbie,
     /// 2026-11-28): the window title joins all of them, the file name overlay (N) shows some of them, in the same words.
     struct TitleMarker: Equatable {
-        enum Kind { case color, lut, range, audioOffset, fieldView, comparing, bypass }
+        enum Kind { case color, lut, range, scale, audioOffset, fieldView, comparing, bypass }
         let kind: Kind
         let text: String
     }
@@ -467,6 +468,9 @@ final class WindowDeck: ObservableObject {
         // The Inspector's Range override, while it is not Auto (0.9.6 UI polish item 36): it changes the picture, so it is
         // marked like a color override. A file only; a stream's range has no override here. Words: `RangeOverride.marker`.
         if displayName != nil, let range = engine?.rangeOverride.marker { add(.range, range) }
+        // "Same as last window": the picture is drawn larger than 100% (" — Fit 142%"). Its value is written on file
+        // change and when a resize ends (`updateScaleMarker`), never per drag tick, so it is stored and not derived.
+        if let percent = scalePercent { add(.scale, "Fit \(percent)%") }
         if DeckRegistry.shared.liveLabel(for: self) != nil, audioOffset.isAvailable, audioOffset.sessionMs != 0 {
             add(.audioOffset, LiveAudioOffsetModel.indicator(audioOffset.sessionMs))
         }
@@ -492,6 +496,25 @@ final class WindowDeck: ObservableObject {
         applyWindowTitle()
         NSLog("[RANGE] override → %@ (title marker %@)", range.label,
               titleMarkers.contains { $0.kind == .range } ? "on" : "off")
+    }
+
+    /// "SAME AS LAST WINDOW": the fit scale as a whole percent while it is above 100%, else nil. The title's
+    /// " — Fit 142%" marker (`titleMarkers`).
+    private(set) var scalePercent: Int?
+
+    /// Re-read the fit scale for the title marker. Called on file change (`ContentView`'s source observer) and when a
+    /// resize of a window in that mode ends (`WindowSizer.onKeptAreaResized`): never per drag tick, so the title does
+    /// not churn the Window menu and Mission Control through a drag. Other modes, an audio-only file and no source
+    /// have no marker.
+    @MainActor
+    func updateScaleMarker() {
+        var percent: Int?
+        if chrome?.sameAsLastWindow == true, let engine, engine.mediaKind != .audioOnly, let source = engine.displaySize {
+            percent = FixedPictureArea.titlePercent(fitScale: sizer.fitScale(source: source))
+        }
+        guard percent != scalePercent else { return }
+        scalePercent = percent
+        applyWindowTitle()
     }
 
     /// Push `windowTitle` at the window, if there is one yet.

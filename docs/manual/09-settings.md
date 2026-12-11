@@ -9,7 +9,7 @@ Output, Sources and License. It opens on General.
 |---|---|---|
 | **Highlight color** | The color of the playhead, controls, on-picture labels and correction text. **Use Default Highlight** puts it back. Green is also used for live states, so Manifold warns if you pick a color close to it. | Yellow |
 | **Controls** | **Overlay (floating)** floats the controls over the picture and hides them when the pointer is still. **Below the picture** gives them a bar of their own below the picture. Changes every open window. | Overlay (floating) |
-| **Window size for new windows** | The size a new window opens at: **Fit when opened**, **100%**, **75%**, **50%**, **25%** or **Fit to Screen**. It follows the last size you choose in the View menu. Doesn't change open windows. | Fit when opened |
+| **Window size for new windows** | The size a new window opens at: **Fit when opened**, **Same as last window**, **100%**, **75%**, **50%**, **25%** or **Fit to Screen**. It follows the last size you choose in the View menu. **Same as last window** opens every window at the picture size you last set, and keeps that size when a new file loads; see Opening files ▸ Same as last window. Changes new windows and windows that haven't opened a file yet. | Fit when opened |
 | **Open Keyboard Shortcuts…** | Opens the Keyboard Shortcuts window. | |
 | **Export Shortcuts and Streams…**, **Import Shortcuts and Streams…** | Move your keyboard shortcuts and saved streams to another Mac. See below. | |
 | **Restore from Backup…** | Puts back the shortcuts you had before an import. Appears once a backup exists. | |

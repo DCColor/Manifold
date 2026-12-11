@@ -36,6 +36,9 @@ struct WindowConfigurator: NSViewRepresentable {
     /// can act on. Travels with the chrome height because it is the same kind of input: a per-window
     /// statement about the window's size that only `WindowSizer` may act on. See RasterSize.swift.
     var raster: RasterRequest
+    /// "Same as last window" (`WindowChrome.sameAsLastWindow`): the window keeps its picture area. Fixed per window,
+    /// and passed on every pass with the rest of the geometry so the sizer hears it before the first source.
+    var keepsPictureArea: Bool
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         DispatchQueue.main.async {
@@ -54,7 +57,8 @@ struct WindowConfigurator: NSViewRepresentable {
             // through the same constraint as everything else, and it is a no-op if a source has
             // already sized the window (the `.onOpenURL` re-use path can get there first).
             deck.sizer.bind(to: window)
-            deck.sizer.setGeometry(sourceSize: displaySize, chromeHeight: chromeHeight, raster: raster)
+            deck.sizer.setGeometry(sourceSize: displaySize, chromeHeight: chromeHeight, raster: raster,
+                                   keepsPictureArea: keepsPictureArea)
             deck.sizer.installDefaultSize()
         }
         return view
@@ -87,7 +91,8 @@ struct WindowConfigurator: NSViewRepresentable {
         deck.sizer.reassertConstraintIfInstalled()
         // THE ONLY WRITER OF THE CONSTRAINT'S INPUTS. A no-op when neither the picture's shape nor
         // the chrome height moved, which is the overwhelming majority of update passes.
-        deck.sizer.setGeometry(sourceSize: displaySize, chromeHeight: chromeHeight, raster: raster)
+        deck.sizer.setGeometry(sourceSize: displaySize, chromeHeight: chromeHeight, raster: raster,
+                               keepsPictureArea: keepsPictureArea)
     }
 }
 

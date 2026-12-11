@@ -1,5 +1,6 @@
 import SwiftUI
 import FileScan   // FieldView — the window's field view (interlaced I4)
+import PictureGeometry   // FirstSourceSetting
 
 /// PER-WINDOW chrome state: the arrangement of everything that surrounds the picture.
 ///
@@ -140,11 +141,53 @@ final class WindowChrome: ObservableObject {
     /// window that opens at no particular size and reports `Custom` before anyone has touched it.
     /// Skipping the write leaves the stored value at the last size actually CHOSEN, which is both
     /// the useful seed and the honest answer for the Settings picker that reads the same key.
+    ///
+    /// ⚠️ AND WHILE "SAME AS LAST WINDOW" IS STORED, NOTHING HERE OVERWRITES IT. That setting is chosen in Settings and
+    /// left only from Settings: a preset pressed in any window resizes that window (and, in a window in that mode,
+    /// updates the remembered size), but must not quietly turn the setting into "50%". `.lastWindow` itself is never
+    /// written from here either, so a window opened before Settings changed cannot write it back over the new choice.
     @Published var rasterSize: RasterSize {
         didSet {
-            guard rasterSize != .custom else { return }
+            guard rasterSize != .custom, rasterSize != .lastWindow,
+                  defaults.string(forKey: Key.rasterSize) != RasterSize.lastWindow.rawValue else { return }
             defaults.set(rasterSize.rawValue, forKey: Key.rasterSize)
         }
+    }
+
+    /// THIS WINDOW IS IN "SAME AS LAST WINDOW" (`RasterSize.lastWindow`), and keeps its picture area for the rest of its
+    /// life: a new file leaves the frame alone, and its resizes update the remembered size. Seeded at construction, and
+    /// set once more when the window's FIRST source arrives (`adoptSettingAtFirstSource`): a window that has never shown
+    /// anything takes up the setting as it is then. From that point it is fixed; Settings does not reach a window that
+    /// has shown a file (SettingsView's note). `rasterSize` starts at `.lastWindow` and a preset moves it for one
+    /// resize; `ContentView` returns it on the next source change.
+    @Published private(set) var sameAsLastWindow: Bool
+
+    /// Whether this window has had a source yet, and so whether the setting still reaches it.
+    private var firstSource = FirstSourceSetting<RasterSize>()
+
+    /// "Window size for new windows" as Settings holds it now. A stored `custom` (only a hand-edited file) or no value
+    /// reads as "Fit when opened", the same reading `init` gives the seed.
+    static func storedSetting(_ defaults: UserDefaults) -> RasterSize {
+        let stored = RasterSize(rawValue: defaults.string(forKey: Key.rasterSize) ?? "")
+        return (stored == .custom ? nil : stored) ?? .automatic
+    }
+
+    /// What the window sizer should use on this pass: the window's own raster state and mode, except while the window
+    /// is getting its first source, when it is the setting as it is now. The same answer
+    /// `adoptSettingAtFirstSource` then makes the window's own, so the pass that sizes the window and the state that
+    /// follows it agree whichever SwiftUI runs first.
+    func sizing(hasSource: Bool) -> (raster: RasterSize, keepsPictureArea: Bool) {
+        guard hasSource, !firstSource.hasHadSource else { return (rasterSize, sameAsLastWindow) }
+        let mode = firstSource.mode(current: rasterSize, setting: Self.storedSetting(defaults), hasSource: hasSource)
+        return (mode, mode == .lastWindow)
+    }
+
+    /// The window's first source arrived: it takes up "Window size for new windows" as Settings holds it now. Called on
+    /// every source change; only the first does anything. Setting `rasterSize` to the stored value writes nothing new.
+    func adoptSettingAtFirstSource() {
+        guard let setting = firstSource.sourceArrived(setting: Self.storedSetting(defaults)) else { return }
+        if sameAsLastWindow != (setting == .lastWindow) { sameAsLastWindow = setting == .lastWindow }
+        if rasterSize != setting { rasterSize = setting }
     }
 
     /// Which scope fills each of the three tray slots, for THIS window. Chosen live from each
@@ -232,8 +275,9 @@ final class WindowChrome: ObservableObject {
         // would open a window with no sizing policy and a readout claiming the user had dragged it.
         // `.automatic` is the honest reading of "nothing has been chosen here": the app's original
         // opening rule, which is also what a fresh install gets from the `??`.
-        let storedRaster = RasterSize(rawValue: defaults.string(forKey: Key.rasterSize) ?? "")
-        rasterSize = (storedRaster == .custom ? nil : storedRaster) ?? .automatic
+        let storedRaster = Self.storedSetting(defaults)
+        rasterSize = storedRaster
+        sameAsLastWindow = storedRaster == .lastWindow
         slot0 = ScopeKind(rawValue: defaults.string(forKey: Key.slot0) ?? "") ?? .waveform
         slot1 = ScopeKind(rawValue: defaults.string(forKey: Key.slot1) ?? "") ?? .parade
         slot2 = ScopeKind(rawValue: defaults.string(forKey: Key.slot2) ?? "") ?? .cie

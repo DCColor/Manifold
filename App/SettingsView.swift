@@ -302,6 +302,8 @@ private struct GeneralSettingsPane: View {
     // as dead. Raster size has a per-window control (the View menu), and `WindowChrome`'s own note
     // spells out the consequence: adopting a global write would stomp a window's local choice. Two
     // windows deliberately set to different sizes must survive a visit to Settings.
+    // ONE EXCEPTION: a window that has never had a source reads this key again when its first one arrives
+    // (`WindowChrome.adoptSettingAtFirstSource`). It has no local choice to stomp, and is a new window in all but name.
     @AppStorage(RasterSize.defaultsKey) private var rasterDefault: RasterSize = .automatic
 
     @StateObject private var transfer = SettingsTransferModel()
@@ -338,7 +340,7 @@ private struct GeneralSettingsPane: View {
                         Text(size.menuTitle).tag(size)
                     }
                 }
-                SettingsCaption("How large the picture is drawn, as a percentage of the source raster — 100% is one source pixel per source pixel, so a 3840×2160 file fills 1920×1080 points on a Retina display. Set it per window in the View menu (⌘1–⌘4, ⌘0); this is what a new window starts at, and it follows the last window you set.")
+                SettingsCaption("How large the picture is drawn, as a percentage of the source raster — 100% is one source pixel per source pixel, so a 3840×2160 file fills 1920×1080 points on a Retina display. Set it per window in the View menu (⌘1–⌘4, ⌘0); this is what a new window starts at, and it follows the last window you set. Same as last window opens every window at the size you last set by dragging an edge or pressing ⌘1–⌘4, and a new file keeps the window's size, with black bars for a different shape. Applies to new windows and windows that haven't opened a file yet.")
             }
 
             // Keyboard Shortcuts stays its own window (Robbie, 2026-10-27); this is a way to it.

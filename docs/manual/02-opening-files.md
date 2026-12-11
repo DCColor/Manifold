@@ -140,6 +140,29 @@ subtitles** and the position: **Title-safe** or **Bottom edge**.
 To choose the size new windows open at, choose **Manifold ▸ Settings…**, click **General** and set **Window size for
 new windows**.
 
+#### Same as last window
+
+Choose **Same as last window** in **Window size for new windows** to keep every window the same size, whatever file is
+in it:
+
+- **Every new window opens at the same picture size.** A file loaded into a window that's already open keeps the
+  window's size. A picture of a different shape gets black bars: above and below for a wider picture (letterbox), at
+  the sides for a taller one (pillarbox).
+- **It works however you open a file:** a Finder double-click, **File ▸ Open…** (⌘O) with **Open files in** set to
+  either option, **File ▸ Open Recent**, and dragging a file onto a window. A Finder double-click always opens a new
+  window, or uses an empty one, and it opens at the same size.
+- **The size comes from the last window you sized.** The first window after you choose the setting opens as **Fit when
+  opened** would, and its size becomes the one the others use. To set a different size, drag a window's edge (the
+  window snaps to that picture's shape), or press ⌘1–⌘4 or ⌘0. The next windows open at that size.
+- **The picture can be shown larger than 100%.** The scale appears over the picture each time the file changes, for
+  example "Fit · 142%", and the window's title shows the percentage while it's above 100%, for example
+  "shot_042.mov — Fit 142%". The scopes, SDI and HDMI output and Export Frame always use the file's own size, so
+  they aren't affected.
+- **Opening the scopes or docking the controls changes only the window's height.** The picture keeps its size.
+- **Changing the setting affects new windows and windows that haven't opened a file yet.** A window already showing a
+  file keeps its sizing until you close it.
+- **Pressing ⌘1–⌘4 doesn't change the setting.** It resizes that window, and the next windows open at the new size.
+
 ### When the file changes
 
 If the file changes on disk while it's open, the **Refresh metadata** button turns to the highlight color. Click it to

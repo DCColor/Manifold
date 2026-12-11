@@ -68,7 +68,15 @@ at the 1280-pt default — two opening sizes for a window in the same condition.
 **Settings does not reach open windows,** unlike the Controls picker beside it. That one adopts
 external writes because it is the only surface overlay-vs-docked has; raster size has a per-window
 control, and `WindowChrome`'s own note says adopting a global write would then stomp a window's local
-choice.
+choice. **The exception is a window that has never had a source:** it reads the setting again when its first source
+arrives (`WindowChrome.adoptSettingAtFirstSource`, `FirstSourceSetting`). It has no local choice to stomp.
+
+**"Same as last window" (`RasterSize.lastWindow`, stored as `last`)** is a Settings choice, not a View menu item. A
+window in that mode has a fixed picture area in points, remembered in `manifold.raster.lastWindowArea` (chrome not
+included), and the picture aspect-fits inside it. A new file keeps the frame; the tray and the docked bar change the
+window by the chrome only; an edge drag, zoom and ⌘1–⌘4/⌘0 update the remembered size, and a preset never changes the
+stored setting. The readout says "Fit · N%" on every file change, and the title carries " — Fit N%" above 100%,
+written on file change and resize end only. The arithmetic and its tests: `FixedPictureArea.swift`, `WindowFitTests`.
 
 ## The one place the picture pays for chrome, and why it is not a new exception
 
