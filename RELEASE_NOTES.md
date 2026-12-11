@@ -5,6 +5,13 @@ which parses the section matching the version being released and puts the entrie
 manifest as a `notes` array. Keep entries short — they render in an update dialog, not on a
 changelog page. Format notes are at the bottom.
 
+## 0.9.9
+
+- New window size: Same as last window, in Settings ▸ General ▸ Windows ▸ Window size for new windows. Every new window opens at the picture size you last set, and a new file keeps the window's size, with black bars for a different shape. Added at a tester's request.
+- In Same as last window, the picture's scale shows over it when the file changes, for example "Fit · 142%", and the window's title shows it while it's above 100%.
+- A smaller download: about 25 MB, down from 51 MB. The guide screenshots are compressed and show at the same size.
+- The download is now named Manifold-0.9.9-32.dmg: the version, then the build.
+
 ## 0.9.8
 
 - Help ▸ Manifold User Guide and Help ▸ Sync and Color Guide now have screenshots throughout. Footage courtesy of Poor Bear Films, from the film The Power We Hold.
