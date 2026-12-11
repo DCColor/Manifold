@@ -143,7 +143,10 @@ new windows**.
 #### Same as last window
 
 Choose **Same as last window** in **Window size for new windows** to keep every window the same size, whatever file is
-in it:
+in it.
+
+![Settings ▸ General ▸ Windows with the Window size for new windows menu open: Fit when opened, Same as last window (checked), 100%, 75%, 50%, 25% and Fit to Screen](images/window-size-menu.png)
+
 
 - **Every new window opens at the same picture size.** A file loaded into a window that's already open keeps the
   window's size. A picture of a different shape gets black bars: above and below for a wider picture (letterbox), at
