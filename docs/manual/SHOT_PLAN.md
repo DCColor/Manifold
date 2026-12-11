@@ -1,6 +1,6 @@
 # Shot plan: screenshot week
 
-The order to take the 62 rows of `docs/manual/SCREENSHOTS.md`: the User Guide's 45 placeholders, the Sync and Color
+The order to take the 63 rows of `docs/manual/SCREENSHOTS.md`: the User Guide's 46 placeholders, the Sync and Color
 Guide's 16, the markers-export retake and the new audio stats shot. Not shipped. **SCREENSHOTS.md stays the
 authority** on what each picture shows. This file only puts the rows in setup order and adds how to get there safely.
 Where the two disagree, SCREENSHOTS.md wins. Bring the disagreement back so one of the two can be fixed.
@@ -8,7 +8,7 @@ Where the two disagree, SCREENSHOTS.md wins. Bring the disagreement back so one 
 Planned 2026-12-06 against 0.9.7 (build 30, `project.yml`). Nothing is captured yet: `docs/manual/images/` and
 `docs/guides/images/` don't exist.
 
-**62 files, 55 to 57 captures.** Five rows are a second save of another capture (marked **⧉**). Two more,
+**63 files, 56 to 58 captures.** Five rows are a second save of another capture (marked **⧉**). Two more,
 lut-outputs and transform-chain, are a second save if their first capture already shows what they need.
 
 Flags used below:
@@ -76,29 +76,33 @@ one key, read first, chained with `&&` (CLAUDE.md § Rules). Delete the snapshot
 
 ### 2.1 How to capture
 
-- **Window only (most rows):** ⌘⇧4, Space, Option-click the window. No shadow. Rename the file; don't re-encode it.
+- **Every shot with SnapNDrag Pro, never the system's ⇧⌘4 or ⇧⌘5** (Robbie, 2026-12-11). SnapNDrag Pro tags Apple's
+  **Generic RGB** profile, as every guide shot carries; a system capture tags the display's own profile ("LG TV SSCR2"
+  on the LG), and the guide renders that file's tones slightly differently from its neighbors. Check each file with
+  `sips -g profile <file>`: it must read **Generic RGB Profile**.
+- **Window only (most rows):** SnapNDrag Pro's window capture, shadow off. Rename the file; don't re-encode it.
 - **A row whose Capture names a menu, list, popover, panel or sheet [DECIDED D1]: a rectangle.** In macOS a menu
-  or popover is its own window, so a window capture leaves it out. Use ⇧⌘5 ▸ **Capture Selected Portion**, Options ▸
-  Timer **5 seconds**, and open the menu during the countdown. P3 must hold: the rectangle takes whatever is behind
-  the menu and the window's corners.
-  - **One saved selection per size.** Leave the window where it is for the whole setup. Draw the rectangle once per
-    window size, around the window and the space its menus open into. ⇧⌘5 keeps the last selection, so the setups
-    below already take each size's shots together. Redraw only when the size changes (2f's wide and narrow windows,
-    § 8's 25% window, the Settings window, a sheet's window) or a menu runs past the rectangle. Check each capture's
-    edges before saving.
+  or popover is its own window, so a window capture leaves it out. Use SnapNDrag Pro's selection (rectangle) capture
+  with its timer, and open the menu during the countdown. P3 must hold: the rectangle takes whatever is behind the
+  menu and the window's corners.
+  - **One rectangle per size.** Leave the window where it is for the whole setup. Draw the rectangle around the window
+    and the space its menus open into; the setups below already take each size's shots together. Redraw when the size
+    changes (2f's wide and narrow windows, § 8's 25% window, the Settings window, a sheet's window) or a menu runs past
+    the rectangle. Whether SnapNDrag Pro keeps the last rectangle between captures: UNKNOWN until tried. Check each
+    capture's edges before saving.
 
   The Transform chain panel is a popover too: it closes when focus moves, so open it during the countdown. Check the
   first sheet capture (settings-export-streams): if a window capture includes the attached sheet, sheets use the plain
   window method. UNKNOWN until tried.
-- **Hold-a-key rows (color-compare-badge):** ⇧⌘5 ▸ Capture Selected Window, timer 5 s. Click the window, then hold
-  **C** in Manifold until the shutter. If the countdown takes focus from Manifold and the badge doesn't show, use the
+- **Hold-a-key rows (color-compare-badge):** SnapNDrag Pro's window capture with its timer. Click the window, then
+  hold **C** in Manifold until the shutter. If the countdown takes focus from Manifold and the badge doesn't show, use the
   saved rectangle for that size instead.
 - **Before saving any shot:** read the window title and every field. No URL, key, passphrase, path (except
   obs-media-source's), Mac name, IP address, license name or status.
 
 ---
 
-## 3. Setup 1: no file open (10 shots)
+## 3. Setup 1: no file open (11 shots)
 
 **LG, dark, HDR off. A new empty window (⌘N), Always Show Controls on (⌥⌘T). Settings (⌘,) as it opens.**
 DeckLink device connected (it normally is) for settings-decklink.
@@ -106,7 +110,8 @@ DeckLink device connected (it normally is) for settings-decklink.
 | Order | ID | Flags | Exact UI state | Capture | Save as | Size |
 |---|---|---|---|---|---|---|
 | 1.1 | start-empty-window | | New window, nothing in it: "Open a file — or connect a stream", Open… and Connect Stream…. Window at its new-window size; don't resize. | window | `docs/manual/images/start-empty-window@2x.png` | about 800 × 500 pt |
-| 1.2 | settings-general | | Settings ▸ **General**. Highlight color at its default (yellow). | window | `docs/manual/images/settings-general@2x.png` | as it opens |
+| 1.2 | settings-general | [STATE] | Settings ▸ **General**, **Window size for new windows** set to **Same as last window**. Highlight color at its default (yellow). Retaken 2026-12-11; Generic RGB. **Undo:** the setting back to what it was. | window | `docs/manual/images/settings-general@2x.png` | as it opens |
+| 1.2a | window-size-menu | [STATE] | Same pane, the **Window size for new windows** menu open, **Same as last window** checked. A tight crop of the Windows section and the menu. **Taken 2026-12-11 with system ⇧⌘4 (a rectangle), so it carries the display's ICC profile (LG TV SSCR2), not Generic RGB like the other shots. Retake it with SnapNDrag Pro (§ 2.1) when convenient.** **Undo:** as 1.2. | rectangle (§ 2.1) | `docs/manual/images/window-size-menu@2x.png` | about 620 pt wide |
 | 1.3 | settings-export-streams | [STATE] | General ▸ **Export Shortcuts and Streams…**: Keyboard shortcuts and Saved streams checked, **both password fields empty**. Then **Cancel**: never export. | window with sheet (§ 2.1) | `docs/manual/images/settings-export-streams@2x.png` | as it opens |
 | 1.4 | settings-files | | **Files** pane. Frame Export reads **Desktop** (P5). | window | `docs/manual/images/settings-files@2x.png` | as it opens |
 | 1.5 | settings-scopes | | **Scopes & Guides** pane at the defaults. If it isn't at the defaults, don't reset it: note what differs and ask. | window | `docs/manual/images/settings-scopes@2x.png` | as it opens |
@@ -354,7 +359,7 @@ before, by name only.
 
 | # | Decision | Done in the docs | Where it applies |
 |---|---|---|---|
-| D1 | **Rectangle capture on a plain, hidden desktop**, with one saved ⇧⌘5 selection per window size, for every shot with a menu, list, popover, panel or sheet. | SCREENSHOTS.md § Rules for every shot rewritten to match. | § 2.1; every such row |
+| D1 | **Rectangle capture on a plain, hidden desktop**, with one saved ⇧⌘5 selection per window size, for every shot with a menu, list, popover, panel or sheet. | SCREENSHOTS.md § Rules for every shot rewritten to match. Capture tool changed to SnapNDrag Pro (Robbie, 2026-12-11; Generic RGB). | § 2.1; every such row |
 | D2 | **A synthetic LUT with a visible, gentle look (warm)**, in `fixtures/`, used for both LUT shots. | Made: `fixtures/guide/guide-warm.cube`, recipe in `fixtures/guide/README.txt`. SCREENSHOTS.md color-lut names it. | P7; 2.18, 2.19 |
 | D3 | **No camera-roll PNGs. A synthetic still**, a frame exported from `scope_skin_1080p.mov`, in `fixtures/stills/`. | Made: `fixtures/stills/guide/guide-scope-skin-1080p.png`, recipe in `fixtures/stills/guide/README.txt`. SCREENSHOTS.md files-still names it. | P8; 5.1 |
 | D4 | **Robbie renames this Mac in Sharing for the NDI shot only**, and changes it back straight after. | SCREENSHOTS.md streams-ndi-menu says so. | 7.1, After F |
@@ -365,11 +370,11 @@ before, by name only.
 
 | Setup | Rows | Of which ⧉ (second save) |
 |---|---|---|
-| 1 No file open | 10 (9 from Group A + streams-sources-sheet) | 0 |
+| 1 No file open | 11 (10 from Group A + streams-sources-sheet) | 0 |
 | 2 SDR clip | 26 (21 manual + 5 guide, with files-subtitles-menu from D; files-audio-stats moved to 3) | 3, + lut-outputs if it matches |
 | 3 Audio stats | 1 | 0 |
 | 4 Markers | 5 | 0 |
 | 5 Other files | 5 (4 from D + sync-clip-frame) | 0 |
 | 6 HDR | 3 | transform-chain if it matches |
 | 7 Live streams | 12 | 2 |
-| **Total** | **62** (46 User Guide, 16 Sync and Color Guide) | 5 always, up to 7 |
+| **Total** | **63** (47 User Guide, 16 Sync and Color Guide) | 5 always, up to 7 |

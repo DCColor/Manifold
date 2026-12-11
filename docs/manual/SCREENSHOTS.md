@@ -6,19 +6,22 @@ shot shows, and warns; a release build (`release-mac.sh`) leaves the picture out
 still missing. Once the file is in place, the next build shows it. All of them in place is a 1.0 release gate
 (`docs/Manifold-BUILD.md`).
 
-61 shots: 45 for the User Guide, 16 for the Sync and Color Guide. Four Sync and Color Guide shots are the same capture
+63 shots: 47 for the User Guide, 16 for the Sync and Color Guide. Four Sync and Color Guide shots are the same capture
 as a User Guide shot, saved twice (marked **same capture**).
 
 ## Rules for every shot
 
-- **A window alone:** ⌘⇧4, then Space, then click the window. Hold Option as you click to leave out the shadow, so the
-  picture sits flat on the page.
+- **Take every guide shot with SnapNDrag Pro, not the system's ⇧⌘4 or ⇧⌘5** (Robbie, 2026-12-11). SnapNDrag Pro tags
+  its captures with Apple's **Generic RGB** profile, which is what every shot in the guides carries. A system capture
+  tags the profile of the display it was taken on (on the LG, "LG TV SSCR2"). The guides keep each file's profile and
+  WebKit honors it, so a shot from the system tool renders with slightly different tones from the shots around it.
+  Before saving, check: `sips -g profile <file>` should read **Generic RGB Profile**.
+- **A window alone:** SnapNDrag Pro's window capture, with the shadow off, so the picture sits flat on the page.
 - **A window with a menu, list, popover, panel or sheet** (the row's Size or Capture says so): a menu or popover is a
-  window of its own, so a window capture leaves it out. Use a rectangle instead: ⇧⌘5 ▸ **Capture Selected Portion**,
-  Options ▸ Timer **5 seconds**, and open the menu during the countdown. Keep the window in one place, and draw the
-  rectangle once per window size, around the window and the space its menus open into. ⇧⌘5 keeps the last selection,
-  so take the shots of one size together and redraw only when the size changes or a menu runs past the rectangle
-  (Robbie, 2026-12-06).
+  window of its own, so a window capture leaves it out. Use SnapNDrag Pro's selection (rectangle) capture with its
+  timer instead, and open the menu during the countdown. Keep the window in one place, draw the rectangle around the
+  window and the space its menus open into, and take the shots of one window size together (Robbie, 2026-12-06).
+  Whether SnapNDrag Pro keeps the last rectangle between captures, as ⇧⌘5 did: UNKNOWN until tried.
 - **A plain, hidden desktop for every rectangle:** a rectangle takes whatever is behind the menu and the window's
   corners. Quit or hide every other app first, and use a plain dark desktop picture.
 - **Never the whole screen:** other windows on this Mac hold private conversations and credentials.
@@ -56,7 +59,8 @@ LG, dark. A new window (⌘N) with nothing in it, or the Settings window (⌘,).
 | ID | Chapter ▸ section | Capture | Save as | Size |
 |---|---|---|---|---|
 | start-empty-window | Getting started ▸ The window | A new, empty player window: "Open a file — or connect a stream", the Open… and Connect Stream… buttons. Window at its new-window size. | `docs/manual/images/start-empty-window@2x.png` | about 800 × 500 pt |
-| settings-general | Settings ▸ General | Settings, **General** pane, as it opens. Highlight color at its default (yellow). | `docs/manual/images/settings-general@2x.png` | as it opens |
+| settings-general | Settings ▸ General | Settings, **General** pane, with **Window size for new windows** set to **Same as last window**. Highlight color at its default (yellow). Retaken 2026-12-11 for Same as last window; Generic RGB. | `docs/manual/images/settings-general@2x.png` | as it opens |
+| window-size-menu | Opening files ▸ Window size and full screen ▸ Same as last window | Settings ▸ General ▸ Windows, the **Window size for new windows** menu open, **Same as last window** checked: a tight crop of the Windows section and the menu. **Taken 2026-12-11 with system ⇧⌘4 (a rectangle), so it carries the display's ICC profile (LG TV SSCR2), not Generic RGB like the other shots. Retake it with SnapNDrag Pro (Rules for every shot) when convenient.** | `docs/manual/images/window-size-menu@2x.png` | about 620 pt wide |
 | settings-files | Opening files ▸ Open a file; Settings ▸ Files | Settings, **Files** pane: Open files in, the Opening Files rows, Frame Export, the markers settings. The Frame Export folder must read **Desktop** (no path); if it shows another folder, click Use Desktop first, and put it back afterwards. | `docs/manual/images/settings-files@2x.png` | as it opens |
 | settings-scopes | Scopes ▸ Scope settings for every window; Settings ▸ Scopes & Guides | Settings, **Scopes & Guides** pane, at the defaults. | `docs/manual/images/settings-scopes@2x.png` | as it opens |
 | settings-decklink | SDI and HDMI output ▸ What you need; Settings ▸ DeckLink Output | Settings, **DeckLink Output** pane with the DeckLink device connected: the DeckLink line reading "1 device (Desktop Video …)", Enable output on launch, Audio at launch, SDI scaling, SDI output modes. | `docs/manual/images/settings-decklink@2x.png` | as it opens |
