@@ -2282,6 +2282,63 @@ Mac (Apple7 and later); checked only on this M4 Max. `App/MetalVideoRenderer.swi
     samples, so the float32 value is the exact one; PNG rounding error is now at most 0.500 code (half: up to 0.749).
   - The window picture changes by at most one 8-bit level on 2–7% of samples, including in Reference, through a LUT and
     for PQ and HLG. The one exception: the moving edges of a synthetic PQ gradient reached 17 levels on 44 samples (EDR).
+    - **Checked 2026-12-12 with the LG in HDR mode (headroom 4.48 of 8.97): the sweep's open item, PQ/HLG window
+      differences up to 69 levels at saturated out-of-gamut edges in macOS and Reference.** Result: (c). The display copy
+      in AFTER is worse. The large numbers come from macOS's conversion amplifying a one-half-ULP change.
+      - **Method.**
+        - Builds: the sweep's `.build-sweep-before` (3aad8c1) and `.build-sweep-after` (0db83b9).
+        - Sources: 1920×1080 crops of the sweep's PQ and HLG HEVC at View 100% (the LG is 1×, so a UHD file can't be
+          shown 1:1), plus the UHD PQ file at View 50%.
+        - Both builds showed the same frame: each offscreen export against an FFmpeg decode, 0 samples off by more
+          than one code.
+        - The presented drawable could not be read directly. A debugger attach now needs Developer Tools
+          authorization, and developer mode is off. Instead it was REPLAYED on this GPU with the app's display-stage
+          shader (byte-identical in both SHAs), from each build's own offscreen export.
+        - The composited window was captured in float (ScreenCaptureKit, HDR, extended Display P3) and as the sweep's
+          8-bit screenshot.
+        - Tools and data: `~/Code/_scratch/manifold-scopesweep/hdrcheck/`.
+      - **Drawable against correct.** Correct = the same chain in double precision from the decoded codes.
+        - macOS mode (PQ and HLG), and Reference for PQ (an identity copy):
+          - BEFORE is closer on 3,147,747 differing samples, AFTER on 130.
+          - AFTER's maximum error is 1 half-ULP (0.00098 near 1.0); BEFORE's is ½ ULP.
+          - AFTER is not the nearest half of the correct value on 3.1 M of 6.2 M samples (BEFORE: 360).
+          - At 50% the same: BEFORE closer on 3,113,692 samples, AFTER on 153,133.
+        - Reference for HLG (the HLG → PQ math runs in float before narrowing): AFTER is closer on 740,665 samples,
+          BEFORE on 1,437 (mean error 6.5e-5 against 4.0e-4). An improvement.
+      - **Cause, measured in isolation (compute probe, M4 Max).**
+        - `half4(t.sample(…))` of an rgba32Float texel rounds toward zero on 100% of samples. `half4(t.read(…))`
+          rounds to nearest on 100%. `t.sample()` kept in float is exact.
+        - The compiler folds the narrowing into the sample. So `displayCopyFragment` (`App/PassthroughShader.metal:516-521`,
+          `texture2d<half>`) truncates the float32 offscreen: the E1 dark bias, now in the window copy.
+        - Before 0db83b9 the offscreen already held round-to-nearest halves, and the copy passed them through.
+        - Sampling as float and returning `half4(…)`, with or without `+ 0.0`, compiles to the same truncation (replayed).
+          Only `read()` avoids it.
+      - **Where the amplification happens: macOS's PQ/HLG → display conversion.**
+        - The composite differs ONLY where the drawables differ (0 other pixels, in every case), so the compositor is
+          deterministic.
+        - One half-ULP in the drawable (G 0.98926 → 0.98877, 9,027 → 8,985 nits, 0.5%), on a Rec.2020 green outside
+          P3, moved the float composite's red from −0.144 to +0.385 (PQ, Reference, 100%).
+        - Largest composite change: PQ Reference 0.53 and PQ macOS 0.44 at 100%; 0.19 and 0.14 at 50%; HLG 0.037
+          (Reference) and 0.019 (macOS).
+        - Ruled out:
+          - the drawable format (rgba16Float in both builds);
+          - values of about 1.04 reaching a clip: the worst pixels have every source channel inside [0, 1], and a
+            pixel at 1.036/1.042 moved 1 level;
+          - the scaling: 50% behaves like 100%.
+      - **The 8-bit screenshot, in HDR mode:** at most 1 level (Reference) and 4 levels (macOS), at both 100% and 50%.
+        The sweep's 69 levels were measured in SDR mode and were not re-measured: the LG is now in HDR.
+      - **Proposed fix, not applied; window path only.**
+        - Change: in `displayCopyFragment`, `read()` the four texels and do the bilinear in float, with the weight
+          snapped to 1/256 (the hardware filter's grid, so 1:1 lands exactly on texel centers). Then narrow once with
+          `half4(…)`. Shader: `hdrcheck/shader-fixC.metal`.
+        - Replayed: at 100% byte-identical to BEFORE's drawable. At 50% closer to correct than BEFORE on 164,196
+          samples against 106, and not the nearest half on 287 samples (BEFORE 164,272; current AFTER 3,127,150).
+        - Risk:
+          - four reads instead of one sample on every window frame (not timed);
+          - the 1/256 weights only approximate the hardware's own rounding, so scaled output can differ from today's by
+            about one half-ULP. The footprint stays four texels, so a downscale aliases exactly as it does now;
+          - Reference keeps its own fragment: its HLG mode is already correct; SDR modes 0 and 1 were not checked here;
+          - the scopes, SDI v210 and the export `read()` the offscreen and are unaffected.
   - Stills (a PNG): scopes and window byte-identical.
   - Marker thumbnails: unaffected (they have their own decoder).
 - **Wedge (`docs/color-fixtures/wedge.mov`), window at 1:1:**
