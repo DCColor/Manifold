@@ -4540,9 +4540,9 @@ final class MetalVideoRenderer {
     /// The offscreen (or the field view) → the drawable, in `cb`. Render thread.
     ///
     /// ⚠️ EXPERIMENT 2 SCAFFOLD — 1:1 offscreen -> drawable as a RENDER PASS rather than a blit.
-    /// Still colour-neutral: displayCopyFragment is an identity read() at the fragment's own
-    /// pixel coordinate. Measured bit-identical to the blit at 1920x1080 and 3840x2160 (0 of
-    /// 8,294,400 pixels differ, 0 ULP), for +0.0026 ms/frame of GPU time at 4K.
+    /// Still colour-neutral: displayCopyFragment is a bilinear from read() in float, narrowed to
+    /// half once; at 1:1 it lands on texel centers, so the drawable is the offscreen rounded to
+    /// nearest (docs/BUGS.md, "PQ/HLG window differences", 2026-12-12).
     ///
     /// The point of the shape: this stage reads the offscreen and writes the DRAWABLE, so a
     /// display-only transform placed here cannot be observed by the scopes, the DeckLink v210

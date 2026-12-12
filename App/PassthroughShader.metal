@@ -513,18 +513,30 @@ vertex DisplayCopyVertexOut displayCopyVertex(uint vertexID [[vertex_id]]) {
     return out;
 }
 
+// ⚠️ THE BILINEAR IS DONE BY HAND FROM read(), IN FLOAT, AND NARROWED TO HALF ONCE (docs/BUGS.md, "PQ/HLG window
+// differences", fixed 2026-12-12). `half4(t.sample(…))` of the rgba32Float offscreen rounds TOWARD ZERO on every sample: the
+// compiler folds the narrowing into the sample, with or without a float intermediate. `half4(t.read(…))` rounds to nearest.
+// So: four read()s, the same clamp-to-edge footprint as the sampler, and a weight snapped to 1/256, the hardware filter's
+// own grid, so a 1:1 view lands exactly on texel centers and the drawable is the offscreen rounded to nearest. A scaled view
+// is filtered in float, then rounded once. The rgba16Float fallback offscreen reads as float exactly, so it is unaffected.
 fragment half4 displayCopyFragment(DisplayCopyVertexOut in [[stage_in]],
-                                   texture2d<half, access::sample> src [[texture(0)]]) {
-    constexpr sampler s(coord::normalized, address::clamp_to_edge,
-                        filter::linear, mip_filter::none);
-    return src.sample(s, in.uv);
+                                   texture2d<float, access::read> src [[texture(0)]]) {
+    const float2 size = float2(src.get_width(), src.get_height());
+    const float2 p = in.uv * size - 0.5;
+    const float2 f = rint((p - floor(p)) * 256.0) / 256.0;
+    const int2 i0 = int2(floor(p)), hi = int2(size) - 1;
+    const uint2 a = uint2(clamp(i0, int2(0), hi)), b = uint2(clamp(i0 + 1, int2(0), hi));
+    const float4 top = mix(src.read(uint2(a.x, a.y)), src.read(uint2(b.x, a.y)), f.x);
+    const float4 bot = mix(src.read(uint2(a.x, b.y)), src.read(uint2(b.x, b.y)), f.x);
+    return half4(mix(top, bot, f.y));
 }
 
 // ── THE REFERENCE DISPLAY TRANSFORM — colour S1, docs/COLOR_MANAGEMENT_FINDINGS.md §6.11 ─────────
 //
 // A SEPARATE FRAGMENT, NOT A UNIFORM ON `displayCopyFragment`, so OS and Bypass keep the identity copy
-// above and cannot change: they never run this function. Same vertex stage, same sampler, same
-// resample; only the colour arithmetic after the sample differs. Like the copy, it writes the
+// above and cannot change: they never run this function. Same vertex stage and footprint; this one keeps the hardware
+// sampler, sampled as FLOAT (exact on the float32 offscreen; only a half-typed sample truncates), and narrows once after
+// the colour arithmetic. Like the copy, it writes the
 // DRAWABLE, so the scopes, the DeckLink v210 convert and the export (all of which read the offscreen)
 // never see it.
 //

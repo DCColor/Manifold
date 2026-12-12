@@ -2282,8 +2282,10 @@ Mac (Apple7 and later); checked only on this M4 Max. `App/MetalVideoRenderer.swi
     samples, so the float32 value is the exact one; PNG rounding error is now at most 0.500 code (half: up to 0.749).
   - The window picture changes by at most one 8-bit level on 2–7% of samples, including in Reference, through a LUT and
     for PQ and HLG. The one exception: the moving edges of a synthetic PQ gradient reached 17 levels on 44 samples (EDR).
-    - **Checked 2026-12-12 with the LG in HDR mode (headroom 4.48 of 8.97): the sweep's open item, PQ/HLG window
-      differences up to 69 levels at saturated out-of-gamut edges in macOS and Reference.** Result: (c). The display copy
+    - **✅ FIXED 2026-12-12 (uncommitted at the time of writing; pending a real session); the fix and its verification
+      are at the end of this item.** **Checked 2026-12-12 with the LG in HDR mode (headroom 4.48 of 8.97): the sweep's
+      open item, PQ/HLG window differences up to 69 levels at saturated out-of-gamut edges in macOS and Reference.**
+      Result: (c). The display copy
       in AFTER is worse. The large numbers come from macOS's conversion amplifying a one-half-ULP change.
       - **Method.**
         - Builds: the sweep's `.build-sweep-before` (3aad8c1) and `.build-sweep-after` (0db83b9).
@@ -2327,18 +2329,86 @@ Mac (Apple7 and later); checked only on this M4 Max. `App/MetalVideoRenderer.swi
           - the scaling: 50% behaves like 100%.
       - **The 8-bit screenshot, in HDR mode:** at most 1 level (Reference) and 4 levels (macOS), at both 100% and 50%.
         The sweep's 69 levels were measured in SDR mode and were not re-measured: the LG is now in HDR.
-      - **Proposed fix, not applied; window path only.**
-        - Change: in `displayCopyFragment`, `read()` the four texels and do the bilinear in float, with the weight
-          snapped to 1/256 (the hardware filter's grid, so 1:1 lands exactly on texel centers). Then narrow once with
-          `half4(…)`. Shader: `hdrcheck/shader-fixC.metal`.
-        - Replayed: at 100% byte-identical to BEFORE's drawable. At 50% closer to correct than BEFORE on 164,196
-          samples against 106, and not the nearest half on 287 samples (BEFORE 164,272; current AFTER 3,127,150).
-        - Risk:
-          - four reads instead of one sample on every window frame (not timed);
-          - the 1/256 weights only approximate the hardware's own rounding, so scaled output can differ from today's by
-            about one half-ULP. The footprint stays four texels, so a downscale aliases exactly as it does now;
-          - Reference keeps its own fragment: its HLG mode is already correct; SDR modes 0 and 1 were not checked here;
-          - the scopes, SDI v210 and the export `read()` the offscreen and are unaffected.
+      - **Fix (2026-12-12; window path only).**
+        - `displayCopyFragment` (`App/PassthroughShader.metal`) now takes `texture2d<float, access::read>`. It
+          `read()`s the four texels, does the bilinear in float with the weight snapped to 1/256 (the hardware filter's
+          grid, so 1:1 lands exactly on texel centers), and narrows once with `half4(…)` (round to nearest). It is
+          `hdrcheck/shader-fixC.metal`; only comments differ.
+        - Same clamp-to-edge four-texel footprint as the sampler, so a downscale aliases exactly as before.
+        - `displayReferenceFragment` is unchanged. It already samples as float, which is exact; only a half-typed
+          sample truncates.
+        - The scopes, SDI v210, the export and the field view kernel read the offscreen and are not touched.
+      - **Verified 2026-12-12.**
+        - Builds: 3aad8c1 (build 32, `.build-sweep-before`), 0db83b9 (`.build-sweep-after`) and the fix
+          (`.build-sweep-fix`, 0db83b9 plus this change). All guarded Profile builds.
+        - **Method: the drawable was replayed, not read.** Developer mode is still off, so there was no debugger
+          attach. Each build's display stage was run from that build's own compiled `default.metallib`, at the
+          drawable's size, on that build's own Export Frame for Support display source (`.display.rgba*`).
+        - Sources and states: the sweep matrix rerun on the fix build. 11 video sources (9 SDR including 8K, UHD 119.88
+          and 1080i; PQ; HLG), each in macOS, Reference, Bypass, LUT, LUT bypassed, override and reset, plus 1080i's
+          field views.
+        - The PQ and HLG test files carry the same coded picture (`make_media.sh`; only the tags differ), so for the
+          copy they are one data point.
+        - Correct = the exact bilinear, in double, of the float32 display source, then the mode's transform in double.
+        - Gate: in every state, BEFORE's half source is the nearest half of the fix's float32 source on 100% of
+          samples, and AFTER's is byte-identical to the fix's. The one exception is 1080i Deinterlace, BEFORE's own
+          truncated field view (fixed in 0db83b9).
+        - Tools and data: `~/Code/_scratch/manifold-scopesweep/winfix/` (`wf.swift`, `draw.py`, `draw.jsonl`,
+          `bench-private.jsonl`).
+        - **View 100%: byte-identical to build 32** in macOS, Reference and Bypass, for SDR, PQ and HLG (11 of 11
+          sources in each mode, 0 samples differ). The same holds in the LUT, override and reset states (44 of 44), and
+          in Weave, Field 1 and Field 2. The fix is the nearest half of the correct value on every sample. 0db83b9 was
+          not on 114.6 M of 186.6 M samples (SDR, macOS) and 12.5 M of 24.9 M (PQ, HLG).
+          - Two exceptions, both outside this change:
+            - Reference for HLG runs the unchanged transcode fragment, so it equals 0db83b9 and not build 32. It is
+              closer to correct than build 32 on 3,246,724 samples against 25,320.
+            - 1080i Deinterlace equals 0db83b9's corrected field view. It is closer to correct than build 32 on 99,384
+              samples against 0.
+        - **View 50%: closer to correct than build 32.**
+          - SDR (9 sources, per mode): the fix is closer on 902,034 samples, build 32 on 68. The fix is not the
+            nearest half on 141 of 46.7 M samples; build 32 on 902,130 and 0db83b9 on 28.7 M.
+          - PQ and HLG (macOS, Bypass, Reference PQ): the fix is closer on 164,285 samples, build 32 on 15. The fix is
+            not the nearest half on 29 samples; build 32 on 164,300 and 0db83b9 on 3.1 M.
+          - Largest error: the fix 0.000488 (½ ULP near 1.0); build 32 0.000966; 0db83b9 0.000976.
+          - No source or state had build 32 closer at 50%.
+        - **Reference SDR modes 0 and 1** were replayed with plan parameters on every SDR source, at 100% and 50%. The
+          LG is set calibrated, so the app picks neither for a Rec.709 source; in-app, Reference SDR here is the
+          identity copy, covered above. Modes replayed: mode 0 with Lw 100 and Lb 0 or 0.05, declared γ 1.9609375;
+          mode 1 with P3 and Rec.2020 to Rec.709.
+          - The fragment is unchanged, so the fix equals 0db83b9 on every sample.
+          - Both are closer to correct than build 32 on 99.99% of differing samples (for example mode 1 Rec.2020:
+            17,164,524 against 257 at 100%).
+          - Largest error: 0.000488 against build 32's 0.0017 (mode 0) and 0.051 (mode 1, where build 32's half input
+            is amplified by 2.4-linear cancellation and the 1/2.4 power).
+          - No change needed there.
+        - **Scopes, SDI v210 and exports: byte-identical to 0db83b9.** All 1,192 non-JSON files are identical across
+          the 13 sources' states: PNG, v210, the raw offscreen, the display readback, and the waveform, parade, YRGB,
+          vectorscope and CIE dumps with their histograms. The two stills have no Color menu states and no Export
+          Frame, the same in all three builds; their scope dumps are among the identical files.
+        - **Window-copy GPU time per frame.** The copy pass alone: the build's own compiled pipeline, GPU-private
+          textures, median of three rounds of 300 command buffers, M4 Max.
+
+          | Source → drawable | build 32 | 0db83b9 | fix |
+          |---|---|---|---|
+          | UHD → 3840×2160 (UHD 59.94 and 119.88 at 100%) | 0.130 ms | 0.257 ms | 0.260 ms |
+          | UHD → 1920×1080 | 0.073 ms | 0.193 ms | 0.193 ms |
+          | 8K → 3840×2160 | 0.377 ms | 0.815 ms | 0.817 ms |
+          | 8K → 1920×1080 | 0.319 ms | 0.755 ms | 0.758 ms |
+
+          - The fix costs the same as 0db83b9 within noise (−0.3 to +1.4%). The rise from build 32 is 0db83b9's float32
+            offscreen, not this change: on the rgba16Float fallback offscreen the fix matches build 32 (UHD 0.132 against
+            0.131 ms, 8K 0.376 against 0.377 ms).
+          - Per second at 100% UHD: 15.6 ms at 59.94 and 31.1 ms at 119.88. 8K at 23.976: 19.6 ms.
+          - In the app this pass is not in `[RENDER-PERF]`: file playback presents through the pacer's own command
+            buffer, which is not GPU-timed.
+          - In-app playback (`perf.py`, 40 s played and the last 30 s summarized, scopes open, a 1920×1683 window), build 32 → 0db83b9 → fix:
+            - UHD 59.94: dropped 3 → 3 → 4, late 0.
+            - UHD 119.88: dropped 17 → 17 → 18, late 0.
+            - 8K 23.976: dropped 0, late 9 → 9 → 9.
+            - Render GPU mean 0.29 → 0.41 → 0.40, 0.67 → 0.79 → 0.78 and 2.53 → 4.12 → 4.10 ms.
+        - `swift test`: 43 bundles, 1,606 tests, 0 failures (3 skipped).
+        - Not verified: the drawable read from a running app (replayed instead, above); a composited-window or
+          screenshot re-check on the LG; a lower-memory or non-M4 Mac.
   - Stills (a PNG): scopes and window byte-identical.
   - Marker thumbnails: unaffected (they have their own decoder).
 - **Wedge (`docs/color-fixtures/wedge.mov`), window at 1:1:**
