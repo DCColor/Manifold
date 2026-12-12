@@ -10,7 +10,11 @@ changelog page. Format notes are at the bottom.
 - New window size: Same as last window, in Settings ▸ General ▸ Windows ▸ Window size for new windows. Every new window opens at the picture size you last set, and a new file keeps the window's size, with black bars for a different shape. Added at a tester's request.
 - In Same as last window, the picture's scale shows over it when the file changes, for example "Fit · 142%", and the window's title shows it while it's above 100%.
 - A smaller download: about 25 MB, down from 51 MB. The guide screenshots are compressed and show at the same size.
-- The download is now named Manifold-0.9.9-32.dmg: the version, then the build.
+- The download is now named Manifold-0.9.9-33.dmg: the version, then the build.
+- Fixed: the Waveform, Parade and YRGB Parade showed regular dim rows (combing) or isolated dim lines on 10-bit video-range footage.
+- Fixed: scope brightness pumped during playback and scrubbing. Each part of the trace's brightness now depends only on its own data, so sparse pictures look brighter and flat ones dimmer than before.
+- Fixed: Field 1, Field 2 and Deinterlace were slightly dark. They now match the source exactly.
+- Exported frames, LUT output and SDI from 4:2:0 and 4:4:4 sources are now rounded exactly (SDI from 4:2:2 without a LUT is unchanged), and so is the window picture when it's scaled.
 
 ## 0.9.8
 

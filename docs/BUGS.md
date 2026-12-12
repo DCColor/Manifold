@@ -2274,8 +2274,20 @@ Mac (Apple7 and later); checked only on this M4 Max. `App/MetalVideoRenderer.swi
   time was unchanged within noise. SDI: 0 late and 0 dropped at 23.976 and 59.94, and for 8K scaled to 2160p23.98. UHD
   119.88 was late on every frame both ways (the open "2160p above 60 completes every frame late" bug).
 - **Other readers:**
-  - SDI v210 is byte-identical with no LUT on six fixtures (ramp, two grain files, Mandelbrot, the tester file, the
-    wedge), plus PQ, HLG, Reference and the interlaced file.
+  - SDI v210 with no LUT is byte-identical for **4:2:2** sources only: the six fixtures here (ramp, two grain files,
+    Mandelbrot, the tester file, the wedge; all 4:2:2), the interlaced file, and in the 2026-12-11 sweep ProRes 422 HQ,
+    DNxHR HQX, the 8K and UHD 119.88 ProRes and 1080i.
+    - **Corrected 2026-12-12.** This line first said "plus PQ, HLG, Reference", and commit 0db83b9's message says "SDI is
+      byte-identical without a LUT". Both overstate it: the PQ and HLG checked here were 4:2:2.
+    - For **4:2:0 and 4:4:4** sources, v210 changes by ±1 code, never more, and always toward the exact value. The
+      sweep counted fields off the ideal v210, computed in double from the float readback (`tools/v210sim`), with no LUT
+      (build 32 → 0db83b9):
+      - H.264 8-bit video range: chroma 11,963 → 110.
+      - H.264 8-bit full range, where luma moves too: Y 49,244 → 3, C 128,466 → 1.
+      - HEVC 10-bit Rec.709: chroma 30,209 → 493. PQ (HLG is the same picture): chroma 26,239 → 15.
+      - ProRes 4444: chroma 9,347 → 0.
+      - With a LUT, every source: for example Y 131,386 → 22 and C 96,402 → 14 (HEVC Rec.709). ProRes 422 HQ without a
+        LUT: 0 → 0.
   - Through an Interpretation LUT, v210 changes by ±1 code on 8.2% of samples. The float32 build's luma is the exact
     rounding of the LUT's output on 99.99% of samples, against 94.07% for half.
   - The export PNG changes by ±1 code on 6–15% of samples. In every case half equals Float16(float32) on 100% of
@@ -2436,6 +2448,29 @@ Mac (Apple7 and later); checked only on this M4 Max. `App/MetalVideoRenderer.swi
   - `MANIFOLD_DISPLAY_READBACK`'s JSON gains `format`.
   - `scripts/chroma/{bands.py,ndibars.py,measure.swift,v210ref.swift}` and `scripts/interlaced/{i3cmp,i4cmp}.cpp`
     read either format.
+
+**Sweep 2026-12-11, build 32 (3aad8c1) against 0db83b9** (guarded Profile builds `.build-sweep-before` and
+`.build-sweep-after`; 13 sources, each in macOS, Reference, Bypass, LUT, LUT bypassed, override and reset; tools and data in
+`~/Code/_scratch/manifold-scopesweep/`):
+- **SDI v210:** see "Other readers" above. 4:2:2 is byte-identical without a LUT; 4:2:0 and 4:4:4 move by ±1 code toward
+  exact.
+- **Vectorscope and CIE: the kernels are unchanged** (`vectorscopeKernel` and `cieKernel` are byte-identical between the two
+  commits). The traces move only because their input is more exact.
+  - The sweep's simulator (`tools/vssim`) bins the float readback with the kernels' own rule. Every changed vectorscope
+    pixel is within 4 px of a bin whose count changed, in all 82 states, LUT included. The same holds for the CIE in 71
+    states; the other 11 are its LUT states (next point) and two override states with 2–16 such pixels.
+  - Vectorscope peak counts moved by at most 0.16%, the CIE's without a LUT by at most 0.01%.
+- **CIE with a LUT is dimmer.** The CIE is normalized to its densest bin. With exact input, more of a LUT'd picture lands in
+  that bin: its count rose 34–44% on 9 of the 10 SDR video sources (for example 353,213 → 484,655 for ProRes 422 HQ; 1080i
+  unchanged). That lowers the whole trace.
+  - Measured on the dumped trace image: the mean lit-pixel level fell 0.1–1.3% (median about 0.9%).
+  - The same normalization leaves 1,241–4,089 trace pixels per state that the 4-px locality test cannot explain.
+  - Without a LUT the CIE mean moved within ±0.2%. PQ and HLG with a LUT: peak unchanged.
+- **8K 23.976 playback** (`perf.py`: 40 s played, the last 30 s summarized, Waveform, Parade and Vectorscope open):
+  - Render GPU mean 2.43 → 4.64 and 2.42 → 4.19 ms in the sweep, 2.53 → 4.12 ms in the 2026-12-12 rerun: about +1.9 ms.
+  - Peak footprint 1,214 → 1,714 and 1,204 → 1,711 MB, then 1,259 → 1,775 MB: about +500 MB.
+  - Drops and lates unchanged in the rerun (0 dropped, 9 late both ways).
+- Window picture: the PQ/HLG item and its 2026-12-12 fix, above.
 
 **To watch: memory on lower-memory Macs.**
 - At 8K the ring is 1.06 GB per window (was 531 MB), and each window has its own.
