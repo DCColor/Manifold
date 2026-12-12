@@ -10,9 +10,9 @@ decisions, stages and predictions are in `docs/COLOR_MANAGEMENT_FINDINGS.md` §6
 | `vt.swift` | Raw `VTDecompressionSession` probe: hardware-only and software-only decode, native and requested pixel formats. **Run this on any Mac whose 4:2:2 / 4:4:4 decode is in question.** The M4 MacBook Air check itself is now a release-build check that needs no tooling (`docs/BUGS.md`, release gate). |
 | `avf-formats.swift` | `AVAssetReader` probe: which of `x420 x422 x444 sv22 sv44` each file delivers, its cost, and whether the chroma pattern survives. |
 | `measure.swift` | S2's numbers from one ⌃⌥E dump: the readback as 10-bit Y′CbCr (the dump's own kr/kb, limited range) and the v210 words, against `lines` (P3: rows within ±2 of their own line) or `checker` (P4 on the export, P5 512 ± tol on the wire). |
-| `bands.py` | The 8-bit ×4 check (§6.10, *8-bit sources mapped exactly ×4*): `bands8` / `bands10` band means from one ⌃⌥E dump (export) and the v210 wire's min..max; with a second (control) stem, the fraction of `.rgba16f` pixels identical to it. `python3 -I bands.py <stem> [control-stem]` |
+| `bands.py` | The 8-bit ×4 check (§6.10, *8-bit sources mapped exactly ×4*): `bands8` / `bands10` band means from one ⌃⌥E dump (export) and the v210 wire's min..max; with a second (control) stem, the fraction of raw-readback pixels identical to it (`.rgba32f`, or `.rgba16f` in sets from before 2026-12-11; both stems must be the same format). `python3 -I bands.py <stem> [control-stem]` |
 | `ndibars.py` | The same check on NDI's `p2-bars`: every flat bar's export and wire codes should be whole multiples of 4 (an 8-bit source mapped exactly ×4). `python3 -I ndibars.py <stem>` |
-| `v210ref.swift` | Re-runs a revision's `rgbToV210` on the GPU against a DEBUG v210 dump's readback (⌃⌥E in a Profile build writes `.v210`, `.rgba16f`, `.v210.json` beside the PNG) and compares. How P1 checks that the 4:2:0 wire did not change. |
+| `v210ref.swift` | Re-runs a revision's `rgbToV210` on the GPU against a DEBUG v210 dump's readback (Export Frame for Support writes `.v210`, `.rgba32f` — `.rgba16f` before 2026-12-11 — and `.v210.json` beside the PNG; both are read) and compares. How P1 checks that the 4:2:0 wire did not change. |
 
 ## The patterns
 
@@ -40,7 +40,7 @@ decisions, stages and predictions are in `docs/COLOR_MANAGEMENT_FINDINGS.md` §6
 
 - **Debug ▸ Chroma Scrub Bench** (⌃⌥⇧B; launch with `MANIFOLD_DEBUG_MENU=1 MANIFOLD_SCRUB_STATS=1`): on a
   paused file, exports the playback frame, scrubs 60 positions at 20 Hz, scrubs back and exports the
-  scrub frame, then prints `[SCRUB]`. P6 compares the two exports' `.rgba16f`; P7 reads `[SCRUB]`.
+  scrub frame, then prints `[SCRUB]`. P6 compares the two exports' raw readbacks (`.rgba32f`; `.rgba16f` before 2026-12-11); P7 reads `[SCRUB]`.
 - **`MANIFOLD_PLAYBACK_STATS=1`**: `[PLAYBACK-STATS] presented= dropped= late=` once a second of play.
 
 ## The S3 instruments (DEBUG launch environment, never `defaults`; pre-ship list in `docs/BUGS.md`)

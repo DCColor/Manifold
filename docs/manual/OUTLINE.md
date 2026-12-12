@@ -390,7 +390,7 @@ Separators: MC:28, 31, 35, 38.
 | Keyboard Shortcuts… | none | Duplicate of the app-menu item. | MA:293 |
 | Download Sync Clips… | none | Not gated. Opens the sync-clip download link. | MA:294 |
 | Export Diagnostics… | none | Not gated. The audit keeps it, in this order, directly above Export Frame for Support… under one separator. | MA:299-300, MKA:99 |
-| Export Frame for Support… | none | Needs a renderer. Saves the diagnostic frame set (PNG, .rgba16f, .v210, .v210.json). | MA:302, SC:377-379, CV:1798-1800 |
+| Export Frame for Support… | none | Needs a renderer. Saves the diagnostic frame set (PNG, .rgba32f, .v210, .v210.json; .rgba16f before 2026-12-11). | MA:302, SC:377-379, CV:1798-1800 |
 
 Separators: MA:292, MA:299.
 

@@ -343,7 +343,7 @@ struct ManifoldApp: App {
                 Divider()
                 ShortcutMenuItem(id: .importMarkers, registry: shortcuts)
                 ShortcutMenuItem(id: .exportMarkers, registry: shortcuts)
-                // The measurement set (.rgba16f, .v210, .v210.json beside the PNG) is Help ▸ Export Frame for Support…
+                // The measurement set (.rgba32f, .v210, .v210.json beside the PNG) is Help ▸ Export Frame for Support…
                 // since 2026-10-24, a public item; it was a debug item here that morning.
                 Divider()
                 // Device claims (§8: ⌥⌘⌫ and ⇧⌘D since 2026-10-24). One Disconnect replaces three retire keys (audit
@@ -520,7 +520,7 @@ enum DebugMenuGate {
 /// scrub positions at 20 Hz across the file (the scrub seam, exactly as a drag feeds it), then a
 /// scrub back to the paused position and a second export, which is the SCRUB producer's frame. Then
 /// the release, which prints the `[SCRUB]` latency line (with `MANIFOLD_SCRUB_STATS=1`). The two
-/// exports' `.rgba16f` are what P6 compares.
+/// exports' raw readbacks (`.rgba32f`; `.rgba16f` before 2026-12-11) are what P6 compares.
 private struct ChromaScrubBenchCommand: View {
     let registry: ShortcutRegistry
     var body: some View {

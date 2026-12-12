@@ -2,7 +2,8 @@ import XCTest
 import ScopeCompute
 
 /// The YRGB parade's trace build (docs/SCOPES_095_PLAN.md §1.3, §1.6). At equal column counts its Y column is byte-equal to
-/// the Y waveform's image and its R, G, B columns to the RGB parade's. Y is normalized on its own; R, G and B share a max.
+/// the Y waveform's image and its R, G, B columns to the RGB parade's. Every column is taken against its own column's fair
+/// share (since 2026-12-11; until then Y had its own max and R, G and B shared one).
 ///
 /// The histograms themselves are the waveform and parade kernels' own (YRGB dispatches `waveformKernel` and
 /// `paradeKernel` at `colW`, `MetalVideoRenderer.computeYRGBGPU`), which `swift test` cannot reach; these tests cover
@@ -98,8 +99,9 @@ final class YRGBTraceTests: XCTestCase {
         }
     }
 
-    /// Y is normalized on its own: R, G, B ten times denser leave the Y column unchanged, and Y ten times denser leaves
-    /// R, G, B unchanged.
+    /// Y and R, G, B are independent: R, G, B ten times denser leave the Y column unchanged, and Y ten times denser leaves
+    /// R, G, B unchanged. (Still true after 2026-12-11; a histogram ten times denser in every bin is now also the same
+    /// image as itself, `ScopeTraceNormalizationTests`.)
     func testYAndRGBNormalizeIndependently() {
         let c = Case(colW: 128, displayRows: 512, gain: 2)
         let n = c.colW * bins
@@ -117,16 +119,22 @@ final class YRGBTraceTests: XCTestCase {
 
     /// The Y column from the brightness curve directly (not through `waveformPixels`): Y's own max, the Y color, alpha the
     /// brightest channel. A change to how YRGB normalizes Y fails here even if both builds changed together.
+    ///
+    /// CHANGED 2026-12-11: the curve is applied to `ScopeTrace.displayRows` of Y (mean of the non-empty bins in a window
+    /// of at least two), not to Y's raw bins, because rows == bins is no longer an identity (docs/BUGS.md, "scope
+    /// combing"); and against Y's column fair share (`curveFactors`), not Y's densest row ("scope flicker"). The denser
+    /// R/G/B leaving Y alone is checked exactly as before.
     func testYColumnFromTheCurve() {
         let colW = 8, rows = 16
         let y = histogram(colW * rows, seed: 80)
         let r = histogram(colW * rows, seed: 81, scale: 50)   // far denser than Y: must not dim it
         let px = ScopeTrace.yrgbPixels(y: y, r: r, g: r, b: r, colW: colW, bins: rows, displayRows: rows, gain: 2,
                                        yColorR: yColor.0, yColorG: yColor.1, yColorB: yColor.2)
-        let maxY = max(1, y.max() ?? 1)
+        let dy = ScopeTrace.displayRows(y, width: colW, bins: rows, displayRows: rows)
+        let fy = ScopeTrace.curveFactors(totals: ScopeTrace.columnTotals(y, width: colW, bins: rows), bins: rows, gain: 2)
         for row in 0..<rows {
             for x in 0..<colW {
-                let fv = Float(ScopeTrace.brightness(count: y[row * colW + x], maxCount: maxY, gain: 2))
+                let fv = Float(ScopeTrace.curveByte(dy[row * colW + x], fy[x]))
                 let v = UInt8(min(255, fv * yColor.0))
                 let o = (row * colW * 4 + x) * 4
                 XCTAssertEqual(Array(px[o..<(o + 4)]), [v, v, v, v], "row \(row) x \(x)")

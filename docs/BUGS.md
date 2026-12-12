@@ -2199,6 +2199,260 @@ the content is disabled and files are refused (`WindowDeck.swift:2107`), and the
 
 ---
 
+## ✅ DECIDED (Robbie, 2026-12-11): the waveform axis for video-range sources stays legal black at 0, legal white at 1023
+
+For a video-range source, the waveform, parade and YRGB put legal black (10-bit code 64) at 0 and legal white (code 940) at
+1023, as they always have. The range scaling is internal and invisible to the user: the axis labels do not change with the
+source's range, and nothing on screen says the picture was range-expanded. The cost is known and accepted: a 10-bit
+video-range source reaches 877 of the 1024 bins, so 147 bins are empty by arithmetic. That was the root of the combing below,
+which is fixed in how the trace is drawn, not by changing the axis. Do not "fix" the combing again by moving the axis to
+64–940.
+
+---
+
+## ✅ FIXED 2026-12-11 (uncommitted at the time of writing; pending a real session) — PRE-EXISTING, ALL BUILDS — waveform, parade and YRGB show horizontal combing (dim rows every 3–4 rows) on 10-bit video-range footage ("scope combing")
+
+**Cause.** Two things combined.
+
+1. **Row building.** The kernels bin into 1024 bins (unchanged). The trace image had 512 rows, each the SUM of a pair of bins
+   (`waveformDisplayRows = 512`, `paradeDisplayRows = 512`). With a video-range 10-bit source, 147 of the 1024 bins are
+   unreachable (see the decision above), and every row whose pair held one of them got half the count of its neighbors: a dim
+   row every 3–4 rows.
+2. **Scaling.** The 512-row image was drawn `.resizable().interpolation(.none)` into a plot of a different height (tray height
+   − 42 pt), so rows were dropped or doubled and the dim rows aliased into a coarser, moving pattern.
+
+**Fix.** Only how the trace image is built and drawn changed; the kernels and histograms did not.
+
+- Each display row is the MEAN of the non-empty bins in its window, the window at least 2 bins (`ScopeTrace.rowWindow`,
+  `ScopeTrace.displayRows`, `Packages/ManifoldCore/Sources/ScopeCompute/ScopeCompute.swift:99-140`). An empty bin no longer halves
+  its row, and a row whose whole window is empty stays black, so an 8-bit source's real gaps still show.
+- The trace is built at the plot's device-pixel height and drawn 1:1, as columns already followed the width
+  (`scopePlotRows` and `scopeTraceFrameHeight`, `App/WaveformScope.swift:51-66`; `setPlotHeight` in the Waveform, Parade and
+  YRGB models). A height or backing-scale change re-samples. Nearest-neighbor stays; it is now 1:1.
+
+**Verified 2026-12-11** (guarded Profile builds, scratchpad fixtures only, HEAD `3aad8c1` as the baseline):
+- Histograms byte-identical to HEAD on all six fixtures: offscreen `.rgba16f`, `MANIFOLD_SCOPE_PROBE` and v210 identical.
+- 10-bit video-range ramp and grain: 0 dim and 0 empty rows at tray heights 554, 603, 400, 300 and 204 (plot 512, 561, 358,
+  258, 162 px); image height equals plot height in every case. On screen, 0 dim rows (HEAD: 15).
+  ⚠️ The ramp result held only with the half offscreen: that ramp has unequal pixels per code (2:3), which half spill blurred.
+  See the rounding-tie entry for the valid equal-count ramp check (0 dim rows on the float32 offscreen).
+- 8-bit file: the same 292 empty image rows as HEAD; 286 dark screen rows at the same positions as HEAD.
+- Full-range 10-bit HEVC control: unchanged band.
+- Unit tests: `ScopeTraceRowTests` (new) and the changed expectations in `ScopeTraceAlphaTests` and `YRGBTraceTests`, each
+  marked CHANGED 2026-12-11 with its reason.
+
+### Part 2, same day: real footage still combed; the cause was the offscreen's precision, and it is now rgba32Float
+
+**What Robbie saw.** With the row fix in, the Waveform still combed on a real 10-bit video-range ProRes 422 file (the tester
+file): regular dim rows, clearest between 128 and 300.
+
+**Cause: half-float spill.** The offscreen was `rgba16Float`. Each pixel's R′G′B′ is rounded to half, and around a bin
+boundary that rounding moves some pixels of one code into a neighboring bin, including the bins that are empty by arithmetic
+(see the decision above). Those bins are no longer empty but nearly so, and the mean-of-non-empty-bins rule averages them in
+as dim rows. Offline on three frames of the tester file: half put 225k–406k pixels off their code's bin, with 14–19 empty bins
+and 42–57 low-count spill bins. Float32 put about 16–18k off (only the tie and near-tie codes; see the rounding-tie entry, fixed the same day), with 108–140 empty bins and 4–12
+spill bins. The source itself is missing only 1–5 codes.
+
+**Decision (Robbie, 2026-12-11): the offscreen ring is `rgba32Float`, permanently.** E1 had rejected float32 for doubling the
+ring's bandwidth and memory to remove noise the earlier container was itself creating. That reason is reversed: the half
+container now creates a visible defect. The drawable, layer and field-view formats are unchanged, except that the field view
+texture now takes the offscreen's format (below). `passthroughFragmentF32` (float4) writes the float32 ring;
+`passthroughFragment` (half4) remains only for the fallback: a GPU without 32-bit float filtering
+(`supports32BitFloatFiltering` false) keeps `rgba16Float` and logs `[OFFSCREEN] ⚠️`. Expected true on every Apple-silicon
+Mac (Apple7 and later); checked only on this M4 Max. `App/MetalVideoRenderer.swift` (the E1 block and `offscreenPixelFormat`), `App/PassthroughShader.metal`
+(`passthroughDecode`, the two fragments).
+
+**Measured 2026-12-11** (guarded `.build-cc-scope` Profile builds; half = the same code with the offscreen at rgba16Float):
+- **Tester file, in the app, 561-row plot (tray 603.13):** on-screen dim rows 108 → 4, 124 → 0, 83 → 3, 127 → 3 (frames 1,
+  120, 288, 480); trace-image dim rows 115 → 6, 134 → 2, 87 → 3, 134 → 6. The trace mean rose about 12%.
+- **Offline, the same three frames:** Waveform dim rows at 358 / 561 / 1,100 plot rows went from 61–257 to 1–11. Parade had
+  0–2 dim rows either way; its worst dip went from 6–12% to 1–2%.
+- **GPU and memory** (ProRes 422 HQ, 20 s playing with Waveform, Parade and Markers open; render GPU mean/max ms, peak
+  footprint): UHD 23.976 0.32/0.67 → 0.55/1.07 ms, 858 → 991 MB; UHD 59.94 0.34/2.22 → 0.56/2.87 ms, 1014 → 1146 MB;
+  UHD 119.88 0.33/1.86 → 0.53/3.07 ms, 1301 → 1471 MB; 8K 23.976 1.11/4.76 → 1.91/6.55 ms, 1679 → 2219 MB. The ring is 2
+  textures per window: 133 → 265 MB at UHD, 531 → 1,062 MB at 8K. Window drops and lates were unchanged (0–2), and scope GPU
+  time was unchanged within noise. SDI: 0 late and 0 dropped at 23.976 and 59.94, and for 8K scaled to 2160p23.98. UHD
+  119.88 was late on every frame both ways (the open "2160p above 60 completes every frame late" bug).
+- **Other readers:**
+  - SDI v210 is byte-identical with no LUT on six fixtures (ramp, two grain files, Mandelbrot, the tester file, the
+    wedge), plus PQ, HLG, Reference and the interlaced file.
+  - Through an Interpretation LUT, v210 changes by ±1 code on 8.2% of samples. The float32 build's luma is the exact
+    rounding of the LUT's output on 99.99% of samples, against 94.07% for half.
+  - The export PNG changes by ±1 code on 6–15% of samples. In every case half equals Float16(float32) on 100% of
+    samples, so the float32 value is the exact one; PNG rounding error is now at most 0.500 code (half: up to 0.749).
+  - The window picture changes by at most one 8-bit level on 2–7% of samples, including in Reference, through a LUT and
+    for PQ and HLG. The one exception: the moving edges of a synthetic PQ gradient reached 17 levels on 44 samples (EDR).
+  - Stills (a PNG): scopes and window byte-identical.
+  - Marker thumbnails: unaffected (they have their own decoder).
+- **Wedge (`docs/color-fixtures/wedge.mov`), window at 1:1:**
+  - 22 of 48 flat patches change on 0.25–13% of their samples by one 8-bit level.
+  - The largest patch-mean shift is 0.13 level (codes 546, 590, 765 and 809).
+  - The change is deterministic: the same build twice gives 0 changed patches.
+  - No golden values are stored for it, so nothing was re-baselined.
+- **Field view, a regression caught and fixed in the same change:**
+  - Problem: with a float32 offscreen, the field view's half target made the compute kernel's `write` truncate toward
+    zero. Field 1 matched a round-to-nearest reference on 54.8% of values and a round-toward-zero one on 100%: a dark bias
+    in every field view.
+  - Fix: the field view texture now takes the offscreen's format (`encodeFieldView`). Weave, Field 1, Field 2 and
+    Deinterlace now all match `scripts/interlaced/i4cmp.cpp`'s reference exactly, 0 ULP.
+  - Deinterlace with half was 98.86%: its float mean was truncated too, and that is now fixed as well.
+  - Cost: interlaced sources are at most 1080 lines, so the texture is about 33 MB per window instead of 17, and only
+    while a field view is shown.
+- **Not measured:**
+  - The scaled SDI path, `sdiResampleVertical` into its rgba32Float intermediate. Expect ±1 code where a LUT or the
+    resample lands between codes, as on the native path.
+  - A live stream: this Mac's FFmpeg has no SRT; both local stream bookmarks keep their address in the Keychain; and
+    making a new bookmark would write `streamBookmarks`. A live frame takes the same fragment and the same ring as a
+    file.
+- **Tools that read the raw files:**
+  - `.rgba16f` became `.rgba32f`; `.display.rgba32f` is written in every view.
+  - `MANIFOLD_DISPLAY_READBACK`'s JSON gains `format`.
+  - `scripts/chroma/{bands.py,ndibars.py,measure.swift,v210ref.swift}` and `scripts/interlaced/{i3cmp,i4cmp}.cpp`
+    read either format.
+
+**To watch: memory on lower-memory Macs.**
+- At 8K the ring is 1.06 GB per window (was 531 MB), and each window has its own.
+- Measured only on a 64 GB M4 Max. No 8 GB or 16 GB Mac, and no M1, was measured.
+- If a lower-memory Mac shows memory pressure with 8K or several UHD windows, a per-resolution fallback to half is
+  possible, but it brings the combing back for that source.
+
+---
+
+## ✅ FIXED 2026-12-11 (uncommitted at the time of writing; pending a real session) — PRE-EXISTING, ALL BUILDS — waveform, parade and YRGB brightness pumps while playing or scrubbing ("scope flicker")
+
+**Cause.** Every trace was normalized per frame to that frame's densest display bin (`brightness(count:maxCount:)`). When one
+part of the picture changed, the maximum moved and every other row, unchanged, got brighter or dimmer with it. Measured on an
+alternating-strip fixture: unchanged rows swung 2.53× (gradient-row mean 33 ↔ 84).
+
+**Fix.** A fixed, content-independent reference: each bin's count ÷ its column's fair share (column total ÷ bins) × a gain,
+then the existing gamma 1.25 and floor (`ScopeTrace.columnTotals`, `curveFactors`, `curveByte`, `brightness(relative:gain:)`,
+`ScopeCompute.swift:38-80`). A row's brightness depends only on its own column, so a change elsewhere cannot move it. The gain
+is `valueScopeBaseGain` = 0.14 (`App/WaveformScope.swift:107`), a different unit from `baseGain`, which stays 2.0 for the
+vectorscope; the vectorscope and CIE are unchanged.
+
+**Calibration** (offline, default intensity, old → new; all-pixel mean / lit-pixel mean / lit fraction). 0.14 puts the waveform's
+geometric-mean lit-brightness ratio near 1 across three typical images:
+- Mandelbrot: waveform 1.25 → 19.87 / 16.2 → 75.5 / 0.077 → 0.263; parade 0.60 → 18.66 / 11.2 → 42.7 / 0.053 → 0.437
+- testsrc2 (flat bars): waveform 0.50 → 1.85 / 208.7 → 30.8 / 0.002 → 0.060; parade 0.50 → 1.18 / 243.7 → 11.3 / 0.002 → 0.104
+- gradient + noise: waveform 4.05 → 13.18 / 30.8 → 47.6 / 0.132 → 0.277; parade 5.84 → 13.00 / 33.7 → 48.1 / 0.173 → 0.270
+- 10-bit grain (dense, flat): waveform 49.00 → 26.34; parade 53.76 → 26.32
+
+So sparse and textured pictures are brighter and show more of their trace; a dense flat-field picture is dimmer. A raised
+per-scope or global intensity raises all of it in proportion: at 2.96 × 2.0 the new trace is much brighter than the old one.
+
+**Verified 2026-12-11:** alternating-strip fixture, 167 publishes: only the strip's image row ever changes; the gradient-row mean
+stays 208.8. On screen while playing: 0 changed pixels outside the strip in 39 frame pairs; paused: 0. Static grain playing: 0
+changed pixels in all 29 pairs. Unit tests: `ScopeTraceNormalizationTests` (new).
+
+**The two-texture offscreen ring was checked, and is safe; it stays at 2.** `MANIFOLD_SCOPE_RING_CHECK=1`
+(`App/ScopePerf.swift:124-186`, DEBUG) compares each scope pass's GPU interval with every render's GPU interval to the same
+texture. 0 overlaps in every run: strip fixture playing (290 reads, 146 writes, closest next write 41.05 ms); 119.88p UHD
+(2743 reads, 1612 writes, closest 5.63 ms); shuttle 4× and 8× (closest 5.81 ms). Scrubbing by pointer drag could not be driven
+and was not measured.
+
+---
+
+## ☐ OPEN — NEW 2026-12-11, UNVERIFIED — a full-range 10-bit HEVC file lands at about codes 64–943 on the waveform, not 0–1023
+
+Seen during the scope-combing work on an ffmpeg/x265 fixture tagged full range (pc). Its trace spanned about 64–943 rather than
+the full scale, as if it were video range. **Cause UNKNOWN.** It may be the encode (x265 range-limiting or ignoring the pc flag),
+or Manifold reading the file's range wrongly for HEVC. It needs its own check: confirm the file's actual code values with an
+independent decoder first, then compare Manifold's offscreen export for the same frame. Not changed by the combing or flicker
+fixes (histograms byte-identical to HEAD).
+
+---
+
+## ✅ FIXED 2026-12-11 (uncommitted at the time of writing; pending a real session) — moved from 1.1 into this reissue (Robbie) — 10-bit video-range codes on or next to a scope bin's rounding tie split between two bins: an isolated dim row on every clip ("rounding-tie")
+
+**What Robbie saw.** With the float32 offscreen, an isolated dim row at code 210 (bin 170.5) on every clip, plus one or two
+more than the three tie codes predicted.
+
+**Cause.** The kernels binned round(v × 1023). For a video-range code c the exact bin is (c − 64) × 1023 / 876, whose
+fraction steps by 1/292:
+- three codes sit exactly on a tie: 210 → 170.5, 502 → 511.5, 794 → 852.5;
+- the codes one step away (67, 353, 359, 645, 651, 937, at ½ ± 0.0034 bin) and two steps away (204, 216, 496, 508, 788,
+  800, at ½ ± 0.0068) sit within the arithmetic's noise of a tie.
+
+The noise is not float rounding alone. The waveform rebuilds luma from R′G′B′, which the decode made with 4-decimal
+coefficients (`YCbCrMatrix.decodeCoefficients`), so luma carries a chroma-dependent residual. Its worst case at full chroma
+is 0.017 code (709), 0.021 (601) and 0.032 (2020). Measured on the two clips below: up to 0.0047 code, which is 0.0055 bin.
+So each tie code's pixels split between two bins pixel by pixel, and so did the first-step near-ties wherever the picture
+had enough chroma. The extra rows Robbie saw were near-ties: codes 359 (bins 344/345) and 651 (bins 685/686) on the tester
+file's frame 288, and code 353 on frame 1. A fixed bias cannot fix both: at this noise a tie and its near-tie overlap.
+
+**Fix: one binning rule in both kernels; nothing else in them changed.** `scopeBin`
+(`App/PassthroughShader.metal:656-664`) keeps round(v × (bins − 1)) for every value off the 10-bit video-range code grid.
+A value on the grid goes to its code's exact bin by integer arithmetic: c = round(v × 876 + 64), then
+bin = floor(((c − 64) × (bins − 1)) / 876 + ½), round half up. "On the grid" means within a tolerance:
+- `waveformKernel` (`:705`): 1/16 code. It covers the luma residual above with margin.
+- `paradeKernel` (`:742-744`): 1/512 code. A channel sits on the grid only for a gray pixel, which has float noise only,
+  and a wider tolerance would snap ordinary chroma pixels.
+
+YRGB uses these two kernels (`computeYRGBGPU`), so it has the rule too. The vectorscope and CIE kernels don't bin on this
+axis and are unchanged; there is no CPU binning path. A full-range code's value sits within about 0.04 bin of an integer,
+and its snapped code within another 0.073, so its bin can't change. A 12-bit source's quarter codes are off the grid, so
+they keep the old rounding; that is inherent at four codes per bin, and it leaves no empty bins.
+
+**Measured 2026-12-11** (guarded `.build-cc-scope` Profile builds; the tester file and `TEST FLIP/2020_709_NoAudio.mov`,
+ProRes HQ 10-bit 4:2:2 video range with a 2020 matrix, real footage; frames 1, 120, 288 and 480 of each; tray 603.13,
+561-row plot, 1:1). Before and after are the same tree, with the rule off and on:
+- **Inputs:** the offscreen frames were byte-identical before and after.
+- **Codes:**
+  - The app's own decoded code per pixel comes from its v210 dump. Before, 99.74–99.95% of pixels were in their code's
+    exact bin; after, 100.000% on all eight frames, with no code split over two bins.
+  - A CPU model of the new rule matches the GPU's per-bin totals with 0 bins different on every frame.
+- **Waveform histograms:** totals equal on every frame. Only these bins changed, each pair collapsing into one bin:
+  - tester: 170/171, 511/512 and 852/853 (the ties), 337/338 (code 353), 344/345 (359) and 685/686 (651);
+  - second clip: the three tie pairs only.
+  - Codes moved per frame: 4, 5, 4 and 4 on the tester; 3, 2, 3 and 3 on the second clip. That is the three ties plus
+    whichever near-ties the frame's chroma had split; a frame without code 794 moves fewer.
+  - Every other cell in the 640 × 1024 histogram is identical.
+- **Parade histograms:** totals equal. Changes only at the tie bins 170/171, 511/512 and 852/853:
+  - G: 2–65 pixels moved per tie (chroma pixels whose G′ lands within 1/512 code of a tie code);
+  - R: 1 pixel on one frame;
+  - B: none.
+- **Isolated dim rows on screen:**
+
+  | | Tester, before | Tester, after | Second clip, before | Second clip, after |
+  |---|---|---|---|---|
+  | Frame 1 | 5 | 2 | 2 | 1 |
+  | Frame 120 | 1 | 0 | 1 | 0 |
+  | Frame 288 | 3 | 1 | 1 | 0 |
+  | Frame 480 | 3 | 1 | 1 | 0 |
+
+  Every tester row that remains is in the source's own histogram, checked with an independent decode (FFmpeg's Y counts):
+  - the tester file's shadows alternate code by code (frame 480: 104: 7,445, 105: 3,057, 106: 14,565, 107: 4,149;
+    frame 1: 108: 3,556 between 4,821 and 4,930);
+  - frame 288's row is the black floor's edge (codes 92–93: 3 and 11 pixels).
+  - the second clip's one remaining row (frame 1, code 829, bins 893/894) is a different effect, and NOT fixable by this
+    rule. Code 829 is already in one bin (1,103 pixels; FFmpeg counts 1,105). Its neighbor bin 894 is one of the 147 bins
+    that are empty by arithmetic, so the row averages one code where its neighbors average two. In sparse highlights,
+    about 1.7 pixels per code per column, a one-code row lights fewer columns than a two-code row. It is a coverage effect
+    of the decided axis and the row rule in sparse areas, not a split, and stays open if Robbie sees it as a defect (a
+    change to the row rule, not to the kernels).
+
+  The tester rows are the picture; no binning rule should change them.
+- **Combing and flicker checks:**
+  - Grain: 0 dim rows.
+  - Flicker: the strip fixture playing, 119 publishes; only the strip's rows (280–281, code 500) ever changed.
+  - A ramp with equal pixels per code (3840 × 1754, each code 64–940 on exactly 2 rows): 0 dim rows, and all 877
+    non-empty bins hold exactly 7,680, including the three tie codes.
+  - ⚠️ The old `ramp_legal_10b_tv` fixture is NOT a valid combing check. It has 2,160 rows for 877 codes, so 469 codes
+    have 7,680 pixels and 407 have 11,520. Since the float32 offscreen the waveform shows that 2:3 pattern (115 dim rows).
+    Stage 1's "0 dim rows" on it came from half spill blurring neighboring codes together. The rule changes nothing on
+    it: 0 histogram cells differ with the rule on or off.
+- **Tests:** all package tests passed. The DEBUG dump that measured this is `MANIFOLD_SCOPE_DUMP_DIR`, which now also
+  writes the raw GPU histograms (`App/ScopePerf.swift`, `dumpHistogram`).
+
+**Folded in: the old 502/503 entry (2026-12-11, before the float32 offscreen).** With the `rgba16Float` offscreen, half
+rounding around 0.5 moved a value by up to about ±0.25 bin, and codes 502 and 503 both landed in bin 512. So a 10-bit
+video-range source measured 148 empty bins in the app where exact arithmetic gives 147 (`ScopeTraceRowTests`). The float32
+offscreen removed that merge, and the rule above places 502 deterministically. Closed with this entry. The half fallback (a
+GPU without 32-bit float filtering) still rounds with half precision: there the rule applies to values within tolerance of
+the grid, but half's ±0.25-bin error is larger than the tolerance, so splits and the merge can remain.
+
+---
+
 ## ☐ 0.9.7: a camera-raw MXF says "an unrecognized codec" — name Sony X-OCN (and ARRIRAW in MXF) in the failed-open message (Robbie, 2026-12-04)
 
 **Status, 2026-12-05: Sony X-OCN built and checked in the app (uncommitted at the time of writing). ARRIRAW in MXF is not done

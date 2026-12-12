@@ -20,54 +20,136 @@ public enum ScopeTrace {
     static let gamma: Float = 1.25
     static let floor: Float = 0.008
 
-    /// Map an accumulated bin count to 0–255 trace brightness with a gain + gamma curve.
-    /// `gain` is the effective gain (baseGain × perScopeIntensity × globalScopeIntensity).
+    // MARK: - Value-scope brightness: a fixed reference, not the frame's densest bin
+
+    /// ⚠️ A PIXEL'S BRIGHTNESS DEPENDS ON ITS OWN BIN AND NOTHING ELSE IN THE FRAME (docs/BUGS.md, "scope flicker",
+    /// 2026-12-11). Until then the waveform, parade and YRGB divided every bin by the frame's single densest bin. A flat
+    /// area's count moving with grain, or a flat level straddling two bins, rescaled the whole trace: measured, rows
+    /// whose data never changed swung 2.53× in brightness when only a 200-row strip changed. Now each bin is divided by
+    /// its COLUMN'S FAIR SHARE: the column's sample count (every pixel of the column's source pixels lands in exactly one
+    /// bin, so this is geometry, not content) over the bin count. `relative` 1.0 means "this bin holds 1/bins of its
+    /// column"; a flat field is `bins`. The same data then gives the same pixels in every frame.
+
+    /// `relative` (a bin's count over its column's fair share) × `gain` → 0–255, through the 1.25 gamma and the haze
+    /// floor. `gain` is the effective gain (the scope's base gain × its intensity × the global master). The curve is
+    /// tabulated at `curveSteps` + 1 points and this function reads the same table the builds do, so tests can rebuild
+    /// a build's bytes exactly; the step is 1/4096 of full white, far below one output level.
     @inline(__always)
-    public static func brightness(count: UInt32, maxCount: UInt32, gain: Float) -> UInt8 {
-        guard count > 0, maxCount > 0 else { return 0 }
-        let normalized = Float(count) / Float(maxCount)
-        var b = powf(min(normalized * gain, 1.0), gamma)
+    public static func brightness(relative: Float, gain: Float) -> UInt8 {
+        let v = relative * gain
+        guard v > 0 else { return 0 }
+        return curveLUT[v >= 1 ? curveSteps : Int(v * Float(curveSteps) + 0.5)]
+    }
+
+    public static let curveSteps = 4096
+    static let curveLUT: [UInt8] = (0...curveSteps).map { i in
+        var b = powf(Float(i) / Float(curveSteps), gamma)
         if b < floor { b = 0 }
         return UInt8(min(255.0, b * 255.0))
     }
 
-    /// count → brightness (0–255) lookup table: one `powf` per DISTINCT count instead of per
-    /// pixel. Sized to maxCount+1 (always far smaller than the pixel count), direct-indexed by
-    /// the bin count — exact, no quantization.
-    private static func brightnessLUT(maxCount: UInt32, gain: Float) -> [UInt8] {
-        let n = Int(maxCount) + 1
-        var lut = [UInt8](repeating: 0, count: n)
-        for c in 0..<n { lut[c] = brightness(count: UInt32(c), maxCount: maxCount, gain: gain) }
-        return lut
+    /// Each column's sample count: the sum of its `bins` histogram rows (layout `[row*width + x]`). The kernel counts
+    /// every source pixel of a column bucket once, clamped into the end bins, so this is the bucket's pixel count; a
+    /// bucket of eight source columns and one of seven are each measured against their own total.
+    public static func columnTotals(_ acc: [UInt32], width: Int, bins: Int) -> [UInt64] {
+        var t = [UInt64](repeating: 0, count: max(0, width))
+        guard width > 0, bins > 0, acc.count >= width * bins else { return t }
+        for row in 0..<bins {
+            let base = row * width
+            for x in 0..<width { t[x] &+= UInt64(acc[base + x]) }
+        }
+        return t
     }
 
-    /// Luma waveform. `accum` layout `[row*scopeW + bucket]` (luma-max at row 0). Downsamples
-    /// `bins` rows → `displayRows` (summed, no dropped rows), scans the per-frame max, then
-    /// fills an RGBA buffer of `scopeW × displayRows` tinted by the trace color.
+    /// Per column, the factor that turns a display-row count into a curve index: (bins / total) × gain × curveSteps.
+    /// 0 for a column with no samples. Brightness is then `curveLUT[min(steps, Int(count × factor + 0.5))]`, which is
+    /// `brightness(relative: count × bins / total, gain:)` up to float rounding of the product order (tests use this).
+    public static func curveFactors(totals: [UInt64], bins: Int, gain: Float) -> [Float] {
+        totals.map { $0 > 0 ? Float(bins) / Float($0) * gain * Float(curveSteps) : 0 }
+    }
+
+    /// One display-row count → 0–255, with its column's `curveFactors` entry. The builds' per-pixel step; public so the
+    /// tests rebuild a build's bytes exactly.
+    @inline(__always)
+    public static func curveByte(_ count: UInt32, _ factor: Float) -> UInt8 {
+        guard count > 0, factor > 0 else { return 0 }
+        let idx = Float(count) * factor + 0.5
+        return curveLUT[idx >= Float(curveSteps) ? curveSteps : Int(idx)]
+    }
+
+    // MARK: - Display rows (presentation only; the histogram is never changed)
+
+    /// The histogram rows (bins, top = row 0) that display row `d` of `displayRows` is built from: `lo..<hi`, always at
+    /// least `minimumRowWindow` bins wide.
+    ///
+    /// ⚠️ WHY AT LEAST TWO BINS, AND WHY THE ROW IS A MEAN AND NOT A SUM (docs/BUGS.md, "scope combing", 2026-12-11).
+    /// The kernels bin the renderer's range-expanded picture on a 1024-bin grid. A 10-bit video-range source has 877
+    /// codes (64–940), which land 1.168 bins apart, so 148 bins (about every 7th) can never be hit: they are not lost
+    /// data, there is simply no code there. Summed in pairs to 512 rows, every pair holding one of them got half the
+    /// count and read as a dark line every 3–4 rows, and nearest-neighbor scaling to the plot aliased that into bands
+    /// whose spacing followed the tray height. A window of at least two bins always holds a populated bin at that step,
+    /// and the mean of the NON-EMPTY bins in it does not care how many unreachable bins sit beside them. A real gap
+    /// wider than the window (an 8-bit source's 220 codes, 4.67 bins apart) still leaves rows empty, as it should.
+    ///
+    /// Windows partition the bins when `displayRows ≤ bins / 2`. Taller images (a tall tray, a 2× display) give rows
+    /// narrower than two bins; those are widened toward the bin nearest the row's center, so neighboring rows share
+    /// bins rather than any row falling between codes.
+    public static let minimumRowWindow = 2
+
+    public static func rowWindow(_ d: Int, displayRows: Int, bins: Int) -> Range<Int> {
+        guard displayRows > 0, bins > 0 else { return 0..<0 }
+        let lo = (d * bins) / displayRows
+        let hi = max(lo + 1, ((d + 1) * bins) / displayRows)
+        let want = min(minimumRowWindow, bins)
+        if hi - lo >= want { return lo..<min(hi, bins) }
+        // Too narrow: `want` bins around the row's center, kept inside the histogram.
+        let center = (Double(d) + 0.5) * Double(bins) / Double(displayRows)
+        var start = Int((center - Double(want) / 2).rounded())
+        start = min(max(0, start), bins - want)
+        return start..<(start + want)
+    }
+
+    /// `bins` histogram rows of `width` columns (layout `[row*width + x]`) → `displayRows` rows: each display row is the
+    /// MEAN OF THE NON-EMPTY BINS in its window (`rowWindow`), rounded to the nearest count; 0 only where every bin in
+    /// the window is empty. A non-empty window never rounds to 0 (the mean of counts ≥ 1 is ≥ 1). Presentation only:
+    /// which bin a pixel was counted in is the kernel's, and is not touched here.
+    public static func displayRows(_ acc: [UInt32], width: Int, bins: Int, displayRows rows: Int) -> [UInt32] {
+        var d = [UInt32](repeating: 0, count: width * rows)
+        guard width > 0, bins > 0, rows > 0, acc.count >= width * bins else { return d }
+        var sum = [UInt64](repeating: 0, count: width)
+        var n = [UInt32](repeating: 0, count: width)
+        for row in 0..<rows {
+            for x in 0..<width { sum[x] = 0; n[x] = 0 }
+            for srow in rowWindow(row, displayRows: rows, bins: bins) {
+                let sBase = srow * width
+                for x in 0..<width {
+                    let c = acc[sBase + x]
+                    if c != 0 { sum[x] &+= UInt64(c); n[x] &+= 1 }
+                }
+            }
+            let dBase = row * width
+            for x in 0..<width where n[x] != 0 {
+                d[dBase + x] = UInt32((sum[x] + UInt64(n[x] / 2)) / UInt64(n[x]))
+            }
+        }
+        return d
+    }
+
+    /// Luma waveform. `accum` layout `[row*scopeW + bucket]` (luma-max at row 0). Builds `displayRows` rows from the
+    /// `bins` histogram rows (`displayRows(_:)`: mean of the non-empty bins in each row's window), takes each against
+    /// its column's fair share (`brightness(relative:gain:)`, no per-frame max), then fills an RGBA buffer of
+    /// `scopeW × displayRows` tinted by the trace color. `displayRows` is the plot's height in device pixels (the image
+    /// is drawn 1:1), and may be more or fewer than `bins`.
     public static func waveformPixels(histogram accum: [UInt32], scopeW: Int, bins: Int,
                                       displayRows: Int, gain: Float,
                                       colorR: Float, colorG: Float, colorB: Float) -> [UInt8] {
         let dispCount = scopeW * displayRows
-        let display: [UInt32]
-        if displayRows == bins {
-            display = accum
-        } else {
-            var d = [UInt32](repeating: 0, count: dispCount)
-            for srow in 0..<bins {
-                let dBase = ((srow * displayRows) / bins) * scopeW
-                let sBase = srow * scopeW
-                for x in 0..<scopeW { d[dBase + x] &+= accum[sBase + x] }
-            }
-            display = d
-        }
-
-        var maxCount: UInt32 = 1
-        for c in display where c > maxCount { maxCount = c }
-        let lut = brightnessLUT(maxCount: maxCount, gain: gain)
+        let display = Self.displayRows(accum, width: scopeW, bins: bins, displayRows: displayRows)
+        let factor = curveFactors(totals: columnTotals(accum, width: scopeW, bins: bins), bins: bins, gain: gain)
 
         var pixels = [UInt8](repeating: 0, count: dispCount * 4)
         for i in 0..<dispCount {
-            let fv = Float(lut[Int(display[i])])
+            let fv = Float(curveByte(display[i], factor[i % scopeW]))
             let o = i * 4
             let r = UInt8(min(255, fv * colorR))
             let g = UInt8(min(255, fv * colorG))
@@ -102,30 +184,20 @@ public enum ScopeTrace {
 
     /// RGB parade. Three per-channel histograms (each `colW*bins`, layout `[row*colW+bucket]`)
     /// composited into one RGBA buffer of `3*colW × displayRows`: column 0 = R, 1 = G, 2 = B.
-    /// A SHARED max across channels keeps inter-channel density comparable. `mono` paints all
-    /// three columns in one hue (brightness still per-channel); otherwise red/green/blue.
+    /// Each bin is taken against its column's fair share, as in the waveform; every channel's column holds the same
+    /// pixels, so the three channels stay directly comparable (this replaced the shared per-frame max, 2026-12-11).
+    /// `mono` paints all three columns in one hue (brightness still per-channel); otherwise red/green/blue.
     public static func paradePixels(r accR: [UInt32], g accG: [UInt32], b accB: [UInt32],
                                     colW: Int, bins: Int, displayRows: Int, gain: Float,
                                     mono: Bool, monoR: Float, monoG: Float, monoB: Float) -> [UInt8] {
-        let dispN = colW * displayRows
-
+        // Same row building as the waveform (`displayRows(_:)`), per channel.
         func mapDown(_ acc: [UInt32]) -> [UInt32] {
-            if displayRows == bins { return acc }
-            var d = [UInt32](repeating: 0, count: dispN)
-            for srow in 0..<bins {
-                let dBase = ((srow * displayRows) / bins) * colW
-                let sBase = srow * colW
-                for x in 0..<colW { d[dBase + x] &+= acc[sBase + x] }
-            }
-            return d
+            Self.displayRows(acc, width: colW, bins: bins, displayRows: displayRows)
         }
         let dR = mapDown(accR), dG = mapDown(accG), dB = mapDown(accB)
-
-        var maxCount: UInt32 = 1
-        for c in dR where c > maxCount { maxCount = c }
-        for c in dG where c > maxCount { maxCount = c }
-        for c in dB where c > maxCount { maxCount = c }
-        let lut = brightnessLUT(maxCount: maxCount, gain: gain)
+        let fR = curveFactors(totals: columnTotals(accR, width: colW, bins: bins), bins: bins, gain: gain)
+        let fG = curveFactors(totals: columnTotals(accG, width: colW, bins: bins), bins: bins, gain: gain)
+        let fB = curveFactors(totals: columnTotals(accB, width: colW, bins: bins), bins: bins, gain: gain)
 
         let totalW = colW * 3
         var pixels = [UInt8](repeating: 0, count: totalW * displayRows * 4)
@@ -134,9 +206,9 @@ public enum ScopeTrace {
             let rowBase = row * colW
             for bx in 0..<colW {
                 let idx = rowBase + bx
-                let vR = Float(lut[Int(dR[idx])])
-                let vG = Float(lut[Int(dG[idx])])
-                let vB = Float(lut[Int(dB[idx])])
+                let vR = Float(curveByte(dR[idx], fR[bx]))
+                let vG = Float(curveByte(dG[idx], fG[bx]))
+                let vB = Float(curveByte(dB[idx], fB[bx]))
                 let oR = (rowOut + (0 * colW + bx)) * 4   // R column (left)
                 let oG = (rowOut + (1 * colW + bx)) * 4   // G column (mid)
                 let oB = (rowOut + (2 * colW + bx)) * 4   // B column (right)
@@ -160,8 +232,8 @@ public enum ScopeTrace {
     ///
     /// ⚠️ BUILT BY CALLING `waveformPixels` AND `paradePixels`, NOT BY COPYING THEM, AND THAT IS THE IDENTITY. Column 0 is
     /// byte-for-byte the Y waveform's image at `scopeW = colW`, and columns 1–3 the RGB parade's at the same `colW`
-    /// (ScopeComputeTests). So Y keeps ITS OWN max, as the waveform does, and R, G and B keep their SHARED max, as the
-    /// parade does: a bright Y never dims the channels, and a dense channel never dims Y. `y` is the waveform kernel's
+    /// (ScopeComputeTests). Since 2026-12-11 no column's brightness depends on any other bin (each is taken against its
+    /// own column's fair share), so a bright Y never dims the channels, and a dense channel never dims Y. `y` is the waveform kernel's
     /// histogram (`[row*colW + bucket]`); `r`, `g`, `b` the parade kernel's three regions.
     ///
     /// Color: by default R, G and B are pure red, green and blue and the Y trace takes `yColor` (each 0…1). With `mono`

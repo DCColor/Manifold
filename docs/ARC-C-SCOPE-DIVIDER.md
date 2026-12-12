@@ -107,5 +107,8 @@ Every point added to the tray is a point of vectorscope diameter until the tray 
 around 670 pt at that window size. That is the range the divider needs to cover, and it is the
 reason a single app-wide constant was never going to be right.
 
-The waveform has a separate, lower threshold: its trace image is `waveformDisplayRows = 512` rows, so
-below ~256 pt of plot height (≈298 pt of tray) it is being decimated rather than upscaled.
+The waveform had a separate, lower threshold: its trace image was `waveformDisplayRows = 512` rows, so
+below ~256 pt of plot height (≈298 pt of tray) it was decimated rather than upscaled. **Superseded
+2026-12-11:** the waveform, parade and YRGB traces are now built at the plot's device-pixel height and
+drawn 1:1 (`scopePlotRows`, `App/WaveformScope.swift:51`), so there is no fixed row count and no
+threshold. See `docs/BUGS.md`, "scope combing".

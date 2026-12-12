@@ -49,12 +49,21 @@ final class YRGBScopeModel: ObservableObject {
     private let minColumnWidth = 128
     private let maxColumnWidth = 512
 
-    /// TRUE 10-bit (1024 bins) per column, like the waveform and the parade; mapped down to `paradeDisplayRows`.
+    /// TRUE 10-bit (1024 bins) per column, like the waveform and the parade; mapped to `plotRows` (the plot's
+    /// device-pixel height).
     private let gpuBins = 1024
 
     func setDisplayWidth(_ width: CGFloat) {
         let w = scopeBucketWidth(width / 4.0, min: minColumnWidth, max: maxColumnWidth)
-        if w != columnWidth { columnWidth = w }
+        if w != columnWidth { columnWidth = w; requestSample() }
+    }
+
+    /// The trace image's height in device pixels — see `WaveformScopeModel.setPlotHeight`.
+    private var plotRows = scopeInitialPlotRows
+
+    func setPlotHeight(panelHeight: CGFloat, scale: CGFloat) {
+        let rows = scopePlotRows(panelHeight: panelHeight, scale: scale)
+        if rows != plotRows { plotRows = rows; requestSample() }
     }
 
     // Render-coupled sampling state (main-only) — see WaveformScopeModel for the rationale.
@@ -68,7 +77,7 @@ final class YRGBScopeModel: ObservableObject {
     /// (`WaveformScopeModel.sampleInputs`): Y is weighted by it. The parade's leaves it out because its kernel takes
     /// none, so it is the wrong template here (docs/SCOPES_095_PLAN.md §1.2).
     private var sampleInputs: [AnyHashable] {
-        [Preferences.shared.yrgbIntensity, Preferences.shared.globalScopeIntensity, columnWidth,
+        [Preferences.shared.yrgbIntensity, Preferences.shared.globalScopeIntensity, columnWidth, plotRows,
          renderer?.pictureMatrixCode, Preferences.shared.paradeMonochrome, Preferences.shared.paradeMonoColorHex]
     }
     private var sampledWith: [AnyHashable]?
@@ -128,9 +137,9 @@ final class YRGBScopeModel: ObservableObject {
         sampling = true
         pendingSample = false
         cleared = false
-        // Effective gain (Preferences read on main): baseGain × this scope's intensity × the global master. One gain for
-        // all four columns; Y's brightness is still its own because it is normalized on its own (`yrgbPixels`).
-        let gain = baseGain
+        // Effective gain (Preferences read on main): valueScopeBaseGain × this scope's intensity × the global master. One gain for
+        // all four columns; each column is taken against its own column's fair share (`yrgbPixels`).
+        let gain = valueScopeBaseGain
             * Float(Preferences.shared.yrgbIntensity)
             * Float(Preferences.shared.globalScopeIntensity)
         let yColor = ScopeColorCodec.rgb(fromHex: yrgbLumaTraceHex)
@@ -140,6 +149,7 @@ final class YRGBScopeModel: ObservableObject {
         let monoColor = ScopeColorCodec.rgb(fromHex: Preferences.shared.paradeMonoColorHex)
 
         let colW = columnWidth
+        let rows = plotRows   // snapshot on main, like the gain
         let bins = gpuBins
         let issued = renderer.computeYRGBGPU(colW: colW, bins: bins, rowStride: gpuRowStride) { [weak self] y, rgb, cw, b in
             guard let self else { return }
@@ -149,7 +159,7 @@ final class YRGBScopeModel: ObservableObject {
                 return
             }
             let img = Self.buildTraceImage(y: y, r: Array(rgb[0..<n]), g: Array(rgb[n..<(2 * n)]),
-                                           b: Array(rgb[(2 * n)..<(3 * n)]), colW: cw, bins: b, gain: gain,
+                                           b: Array(rgb[(2 * n)..<(3 * n)]), colW: cw, bins: b, displayRows: rows, gain: gain,
                                            yColor: yColor, mono: mono, monoColor: monoColor)
             DispatchQueue.main.async {
                 if self.active, !self.cleared, let img { self.image = img }
@@ -165,12 +175,12 @@ final class YRGBScopeModel: ObservableObject {
         #endif
     }
 
-    /// The Y|R|G|B CGImage, `4·colW × paradeDisplayRows`, premultiplied like every scope trace.
+    /// The Y|R|G|B CGImage, `4·colW × displayRows` (the plot's device-pixel height, drawn 1:1), premultiplied like
+    /// every scope trace.
     private static func buildTraceImage(y: [UInt32], r: [UInt32], g: [UInt32], b: [UInt32], colW: Int, bins: Int,
-                                        gain: Float, yColor: (r: Float, g: Float, b: Float),
+                                        displayRows: Int, gain: Float, yColor: (r: Float, g: Float, b: Float),
                                         mono: Bool, monoColor: (r: Float, g: Float, b: Float)) -> CGImage? {
-        guard colW > 0, bins > 0 else { return nil }
-        let displayRows = min(bins, max(1, paradeDisplayRows))
+        guard colW > 0, bins > 0, displayRows > 0 else { return nil }
         let totalW = colW * 4
         let pixels = ScopeTrace.yrgbPixels(y: y, r: r, g: g, b: b, colW: colW, bins: bins, displayRows: displayRows,
                                            gain: gain, yColorR: yColor.r, yColorG: yColor.g, yColorB: yColor.b,
@@ -268,9 +278,11 @@ struct YRGBScopeView: View {
                     graticule(.underTrace)
                         .padding(.vertical, scopePlotInset)
                     ScopeTraceLayer(trace: model.trace) { img in
+                        // Built at the plot's device-pixel height and drawn 1:1 (`scopeTraceFrameHeight`).
                         Image(decorative: img, scale: 1.0)
                             .resizable()
                             .interpolation(.none)
+                            .frame(height: scopeTraceFrameHeight(img, panelHeight: geo.size.height, scale: displayScale))
                             .padding(.vertical, scopePlotInset)
                             .padding(.leading, gutters.leading)
                             .padding(.trailing, gutters.trailing)
@@ -283,8 +295,13 @@ struct YRGBScopeView: View {
             .background(Color.black)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.15)))
-            .onAppear { model.setDisplayWidth(geo.size.width) }
+            .onAppear {
+                model.setDisplayWidth(geo.size.width)
+                model.setPlotHeight(panelHeight: geo.size.height, scale: displayScale)
+            }
             .onChange(of: geo.size.width) { _, w in model.setDisplayWidth(w) }
+            .onChange(of: geo.size.height) { _, h in model.setPlotHeight(panelHeight: h, scale: displayScale) }
+            .onChange(of: displayScale) { _, s in model.setPlotHeight(panelHeight: geo.size.height, scale: s) }
         }
     }
 

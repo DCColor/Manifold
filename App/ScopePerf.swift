@@ -101,6 +101,23 @@ enum ScopePerf {
             .write(to: URL(fileURLWithPath: "\(dir)/\(scope).json"))
     }
 
+    /// With `MANIFOLD_SCOPE_DUMP_DIR` set, also the raw histogram each GPU pass read back, overwriting, as `<name>.hist`
+    /// (UInt32 little-endian, the kernel's layout: `[row*columns + column]`, row 0 the top bin; a parade's three regions
+    /// R, G, B one after another) and `<name>.hist.json` (columns, bins, regions, a sequence number). For checking which
+    /// bin a code lands in (docs/BUGS.md, "rounding-tie", 2026-12-11) without reading it back from the picture. Any thread.
+    static func dumpHistogram(_ name: String, _ hist: [UInt32], columns: Int, bins: Int, regions: Int = 1) {
+        guard let dir = dumpDir else { return }
+        lock.lock()
+        let seq = (histSeq[name] ?? 0) + 1
+        histSeq[name] = seq
+        lock.unlock()
+        let data = hist.withUnsafeBufferPointer { Data(buffer: $0) }
+        try? data.write(to: URL(fileURLWithPath: "\(dir)/\(name).hist"))
+        try? Data("{\"columns\":\(columns),\"bins\":\(bins),\"regions\":\(regions),\"seq\":\(seq)}".utf8)
+            .write(to: URL(fileURLWithPath: "\(dir)/\(name).hist.json"))
+    }
+    private static var histSeq: [String: Int] = [:]
+
     private static func flush() {
         lock.lock()
         let snapshot = counts
@@ -121,4 +138,68 @@ enum ScopePerf {
         print("[SCOPE-PERF] \(line)")
     }
 }
+/// `MANIFOLD_SCOPE_RING_CHECK=1` (launch environment): does a scope pass ever read an offscreen ring texture while a render
+/// is rewriting it? (docs/BUGS.md, "scope flicker", 2026-12-11.) The ring has two textures (`offscreenRingCount`); a scope
+/// pass is encoded against the readable one on its own queue, and the render after next writes that same texture. The
+/// ring's comment assumes the pass is long finished by then. This records the GPU interval (`gpuStartTime` …
+/// `gpuEndTime`) of every render command buffer that writes a ring texture and of every scope command buffer that reads
+/// one, and reports:
+///
+/// - `overlaps`: a read and a write of the SAME texture whose GPU intervals intersect. Conservative: a render's interval
+///   also covers its display stage, after the offscreen is written, so an overlap is a candidate to look at, and zero is
+///   a clean result.
+/// - `closest`: over reads followed by a write of the same texture, the smallest (write start − read end), in ms. The
+///   margin the ring actually had.
+///
+/// One `[SCOPE-RING]` line every two seconds while scopes run, and one immediately for each overlap. Unset, each call is
+/// one Bool test.
+enum ScopeRingCheck {
+    static let enabled = ProcessInfo.processInfo.environment["MANIFOLD_SCOPE_RING_CHECK"] == "1"
+
+    private struct Span { let texture: ObjectIdentifier; let start: Double; let end: Double; let name: String }
+    private static let lock = NSLock()
+    private static var writes: [Span] = []
+    private static var reads: [Span] = []
+    private static var readCount = 0, writeCount = 0, overlaps = 0
+    private static var closest = Double.infinity
+    private static var lastLine = 0.0
+    private static let keep = 128
+
+    static func renderWrote(_ texture: AnyObject, start: Double, end: Double) {
+        guard enabled, start > 0, end >= start else { return }
+        record(Span(texture: ObjectIdentifier(texture), start: start, end: end, name: "render"), isWrite: true)
+    }
+
+    static func scopeRead(_ texture: AnyObject, start: Double, end: Double, scope: String) {
+        guard enabled, start > 0, end >= start else { return }
+        record(Span(texture: ObjectIdentifier(texture), start: start, end: end, name: scope), isWrite: false)
+    }
+
+    private static func record(_ s: Span, isWrite: Bool) {
+        var line: String?
+        lock.lock()
+        for o in (isWrite ? reads : writes) where o.texture == s.texture {
+            let (r, w) = isWrite ? (o, s) : (s, o)
+            if r.start < w.end && w.start < r.end {
+                overlaps += 1
+                line = String(format: "[SCOPE-RING] OVERLAP %@ read %.3f–%.3f ms, render write %.3f–%.3f ms (same texture)",
+                              r.name, r.start * 1000, r.end * 1000, w.start * 1000, w.end * 1000)
+            } else if w.start >= r.end {
+                closest = min(closest, w.start - r.end)
+            }
+        }
+        if isWrite { writes.append(s); writeCount += 1; if writes.count > keep { writes.removeFirst() } }
+        else { reads.append(s); readCount += 1; if reads.count > keep { reads.removeFirst() } }
+        var summary: String?
+        if s.end - lastLine >= 2 {
+            lastLine = s.end
+            summary = String(format: "[SCOPE-RING] reads %d writes %d overlaps %d closest next-write gap %.2f ms",
+                             readCount, writeCount, overlaps, closest.isFinite ? closest * 1000 : -1)
+        }
+        lock.unlock()
+        if let line { print(line) }
+        if let summary { print(summary) }
+    }
+}
+
 #endif

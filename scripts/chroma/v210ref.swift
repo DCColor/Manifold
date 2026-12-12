@@ -3,7 +3,7 @@
 //
 //   swiftc -O -o /tmp/v210ref scripts/chroma/v210ref.swift
 //   git show 1bd07de:App/PassthroughShader.metal > /tmp/head.metal
-//   /tmp/v210ref /tmp/head.metal <stem>      # <stem>.rgba16f, <stem>.v210.json, <stem>.v210 from ⌃⌥E
+//   /tmp/v210ref /tmp/head.metal <stem>      # <stem>.rgba32f (or .rgba16f in older sets), .v210.json, .v210 from ⌃⌥E
 //
 // Why the GPU and not a CPU copy of the kernel: a CPU copy cannot be byte-exact (fused multiply-adds
 // round differently at .5 boundaries). The same kernel source, compiled by the same Metal compiler and
@@ -27,7 +27,9 @@ guard args.count == 3 else { print("usage: v210ref <PassthroughShader.metal> <du
 let kernelSource = try String(contentsOfFile: args[1], encoding: .utf8)
 let stem = args[2]
 let meta = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: stem + ".v210.json"))) as! [String: Any]
-let raw = try Data(contentsOf: URL(fileURLWithPath: stem + ".rgba16f"))
+// The raw readback: float32 (.rgba32f) since the offscreen became rgba32Float (2026-12-11), half (.rgba16f) before.
+let isF32 = FileManager.default.fileExists(atPath: stem + ".rgba32f")
+let raw = try Data(contentsOf: URL(fileURLWithPath: stem + (isF32 ? ".rgba32f" : ".rgba16f")))
 let dump = try Data(contentsOf: URL(fileURLWithPath: stem + ".v210"))
 let w = meta["width"] as! Int, h = meta["height"] as! Int
 let rowBytes = meta["rowBytes"] as! Int, rbpr = meta["readbackBytesPerRow"] as! Int
@@ -38,7 +40,7 @@ guard raw.count == rbpr * h, dump.count == rowBytes * h else { print("size misma
 let device = MTLCreateSystemDefaultDevice()!
 let lib = try device.makeLibrary(source: kernelSource, options: nil)
 let pipeline = try device.makeComputePipelineState(function: lib.makeFunction(name: "rgbToV210")!)
-let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: w, height: h, mipmapped: false)
+let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: isF32 ? .rgba32Float : .rgba16Float, width: w, height: h, mipmapped: false)
 desc.usage = [.shaderRead]; desc.storageMode = .shared
 let tex = device.makeTexture(descriptor: desc)!
 raw.withUnsafeBytes { tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0,

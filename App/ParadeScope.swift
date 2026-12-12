@@ -4,11 +4,6 @@ import Metal
 import Combine
 import ManifoldCore   // ScopeTrace — the -O-compiled trace-build (fast in Debug too)
 
-/// Trace-image pixel height (rows) for the parade — matches the waveform's sharpness fix.
-/// The GPU 1024-bin per-channel histograms map down to this many rows in
-/// buildParadeTraceImage; a power-of-2 divisor of 1024 (256/512/1024) maps cleanest.
-let paradeDisplayRows = 512
-
 /// Native RGB parade scope: three side-by-side waveform columns (R | G | B), each plotting
 /// one channel's per-column value distribution. Samples the GPU-resident PRE-DISPLAY offscreen
 /// texture: paradeKernel bins the three 10-bit per-channel histograms on the GPU, only the tiny
@@ -40,14 +35,22 @@ final class ParadeScopeModel: ObservableObject {
     private let maxColumnWidth = 512
 
     /// Per-channel histogram precision: TRUE 10-bit (1024 bins), like the waveform. Mapped
-    /// down to paradeDisplayRows in buildParadeTraceImage.
+    /// to `plotRows` (the plot's device-pixel height) in buildParadeTraceImage.
     private let gpuBins = 1024
 
     /// Track the scope's rendered slot width; each of the three channel sub-columns
     /// gets a third of it, so the parade resolution scales with display width.
     func setDisplayWidth(_ width: CGFloat) {
         let w = scopeBucketWidth(width / 3.0, min: minColumnWidth, max: maxColumnWidth)
-        if w != columnWidth { columnWidth = w }
+        if w != columnWidth { columnWidth = w; requestSample() }
+    }
+
+    /// The trace image's height in device pixels — see `WaveformScopeModel.setPlotHeight`.
+    private var plotRows = scopeInitialPlotRows
+
+    func setPlotHeight(panelHeight: CGFloat, scale: CGFloat) {
+        let rows = scopePlotRows(panelHeight: panelHeight, scale: scale)
+        if rows != plotRows { plotRows = rows; requestSample() }
     }
 
     // Render-coupled sampling state (main-only) — see WaveformScopeModel for the rationale.
@@ -64,7 +67,7 @@ final class ParadeScopeModel: ObservableObject {
     /// What a sample is built from apart from the frame (the parade kernel takes no matrix) — see WaveformScopeModel.
     private var sampleInputs: [AnyHashable] {
         [Preferences.shared.paradeIntensity, Preferences.shared.globalScopeIntensity,
-         Preferences.shared.paradeMonochrome, Preferences.shared.paradeMonoColorHex, columnWidth]
+         Preferences.shared.paradeMonochrome, Preferences.shared.paradeMonoColorHex, columnWidth, plotRows]
     }
     private var sampledWith: [AnyHashable]?
 
@@ -131,8 +134,8 @@ final class ParadeScopeModel: ObservableObject {
         sampling = true
         pendingSample = false
         cleared = false   // a real new cycle — allow its publish (supersedes any prior blank request)
-        // Effective gain (Preferences read on main): baseGain × parade × global master.
-        let gain = baseGain
+        // Effective gain (Preferences read on main): valueScopeBaseGain × parade × global master.
+        let gain = valueScopeBaseGain
             * Float(Preferences.shared.paradeIntensity)
             * Float(Preferences.shared.globalScopeIntensity)
         // Snapshot the two-state mode on main: default RGB, or monochrome in one hue.
@@ -143,6 +146,7 @@ final class ParadeScopeModel: ObservableObject {
         // the small histogram (≤12MB) is read back — no full-frame copy. The trace-build runs
         // right here on the GPU completion thread (a fast -O ScopeTrace call), then publishes.
         let colW = columnWidth
+        let rows = plotRows  // snapshot on main, like the gain
         let bins = gpuBins   // true 10-bit per-channel, full source resolution
         let issued = renderer.computeParadeGPU(colW: colW, bins: bins, rowStride: gpuRowStride) { [weak self] hist, cw, b in
             guard let self else { return }
@@ -150,7 +154,7 @@ final class ParadeScopeModel: ObservableObject {
             let r = Array(hist[0..<n])
             let g = Array(hist[n..<(2 * n)])
             let bl = Array(hist[(2 * n)..<(3 * n)])
-            let img = self.buildParadeTraceImage(r: r, g: g, b: bl, colW: cw, bins: b,
+            let img = self.buildParadeTraceImage(r: r, g: g, b: bl, colW: cw, bins: b, displayRows: rows,
                                                  gain: gain, mono: mono, monoColor: monoColor)
             DispatchQueue.main.async {
                 if self.active, !self.cleared, let img { self.image = img }
@@ -169,17 +173,16 @@ final class ParadeScopeModel: ObservableObject {
     /// Composite three per-channel value histograms (each colW*bins, layout
     /// [row*colW + bucket], row = value-max at top) into the R|G|B parade CGImage.
     private func buildParadeTraceImage(r accR: [UInt32], g accG: [UInt32], b accB: [UInt32],
-                                       colW: Int, bins: Int, gain: Float,
+                                       colW: Int, bins: Int, displayRows: Int, gain: Float,
                                        mono: Bool, monoColor: (r: Float, g: Float, b: Float)) -> CGImage? {
         let n = colW * bins
-        guard colW > 0, bins > 0, accR.count >= n, accG.count >= n, accB.count >= n else { return nil }
-        // Trace-image height; never more than the source bins (CPU 256 caps at 256, GPU
-        // 1024 maps to paradeDisplayRows). Same mapping as the waveform's trace-build.
-        let displayRows = min(bins, max(1, paradeDisplayRows))
+        guard colW > 0, bins > 0, displayRows > 0, accR.count >= n, accG.count >= n, accB.count >= n else { return nil }
+        // Trace-image height = the plot's device-pixel height, drawn 1:1. Same row building as the waveform's.
         let totalW = colW * 3
 
-        // Numeric build (downsample × 3, shared max, LUT, R|G|B composite) is in ScopeTrace,
-        // compiled -O even in Debug so it's fast during development.
+        // Numeric build (rows per channel: the mean of each window's non-empty bins → brightness against that
+        // channel's column fair share → curve LUT → R|G|B composite) is in ScopeTrace, compiled -O even in Debug so
+        // it's fast during development. docs/BUGS.md, "scope combing" and "scope flicker" (2026-12-11).
         let pixels = ScopeTrace.paradePixels(r: accR, g: accG, b: accB, colW: colW, bins: bins,
                                              displayRows: displayRows, gain: gain, mono: mono,
                                              monoR: monoColor.r, monoG: monoColor.g, monoB: monoColor.b)
@@ -290,9 +293,11 @@ struct ParadeScopeView: View {
                     graticule(.underTrace)
                         .padding(.vertical, scopePlotInset)
                     ScopeTraceLayer(trace: model.trace) { img in
+                        // Built at the plot's device-pixel height and drawn 1:1 (`scopeTraceFrameHeight`).
                         Image(decorative: img, scale: 1.0)
                             .resizable()
                             .interpolation(.none)
+                            .frame(height: scopeTraceFrameHeight(img, panelHeight: geo.size.height, scale: displayScale))
                             .padding(.vertical, scopePlotInset)
                             // Start the R|G|B trace to the RIGHT of the label column (and left of
                             // the right-hand one, when a ruler uses it) — see ScopePlotGutters.
@@ -307,8 +312,13 @@ struct ParadeScopeView: View {
             .background(Color.black)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.15)))
-            .onAppear { model.setDisplayWidth(geo.size.width) }
+            .onAppear {
+                model.setDisplayWidth(geo.size.width)
+                model.setPlotHeight(panelHeight: geo.size.height, scale: displayScale)
+            }
             .onChange(of: geo.size.width) { _, w in model.setDisplayWidth(w) }
+            .onChange(of: geo.size.height) { _, h in model.setPlotHeight(panelHeight: h, scale: displayScale) }
+            .onChange(of: displayScale) { _, s in model.setPlotHeight(panelHeight: geo.size.height, scale: s) }
         }
     }
 

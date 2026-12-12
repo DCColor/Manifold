@@ -1,8 +1,9 @@
 // Stage 3b S2 measurement (COLOR_MANAGEMENT_FINDINGS.md §6.10, *S2 — results*): one ⌃⌥E dump stem
-// (<stem>.rgba16f, .v210, .v210.json, written by a Profile build) against a fixture pattern.
+// (<stem>.rgba32f — or .rgba16f in sets written before 2026-12-11 — .v210, .v210.json, written by a Profile build)
+// against a fixture pattern.
 //   swiftc -O -o /tmp/measure scripts/chroma/measure.swift
 //   /tmp/measure <lines|checker|none> <stem> [tol=2]
-// Export: the rgba16Float readback converted to 10-bit Y'CbCr codes with the dump's own kr/kb, limited
+// Export: the raw offscreen readback (float32, or half in older sets) converted to 10-bit Y'CbCr codes with the dump's own kr/kb, limited
 // range (64 + 876·Y, 512 + 896·C), chroma rounded to the nearest code. Wire: the v210 words as written.
 import Foundation
 let a = CommandLine.arguments
@@ -11,7 +12,8 @@ let meta = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLW
 let w = meta["width"] as! Int, h = meta["height"] as! Int
 let rbpr = meta["readbackBytesPerRow"] as! Int, rowBytes = meta["rowBytes"] as! Int
 let kr = meta["kr"] as! Double, kb = meta["kb"] as! Double, kg = 1 - kr - kb
-let raw = try! Data(contentsOf: URL(fileURLWithPath: stem + ".rgba16f"))
+let isF32 = FileManager.default.fileExists(atPath: stem + ".rgba32f")
+let raw = try! Data(contentsOf: URL(fileURLWithPath: stem + (isF32 ? ".rgba32f" : ".rgba16f")))
 let wire = try! Data(contentsOf: URL(fileURLWithPath: stem + ".v210"))
 
 func expected(_ x: Int, _ y: Int) -> (Double, Double) {
@@ -21,10 +23,13 @@ func expected(_ x: Int, _ y: Int) -> (Double, Double) {
 var ys = [Double](), cbE = [[Double]](repeating: [], count: h), crE = cbE
 raw.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
     for y in 0..<h {
-        let row = p.baseAddress!.advanced(by: y * rbpr).assumingMemoryBound(to: Float16.self)
+        let base = p.baseAddress!.advanced(by: y * rbpr)
+        func ch(_ i: Int) -> Double {
+            isF32 ? Double(base.assumingMemoryBound(to: Float.self)[i]) : Double(base.assumingMemoryBound(to: Float16.self)[i])
+        }
         var cbs = [Double](repeating: 0, count: w), crs = cbs
         for x in 0..<w {
-            let r = Double(row[x*4]), g = Double(row[x*4+1]), b = Double(row[x*4+2])
+            let r = ch(x*4), g = ch(x*4+1), b = ch(x*4+2)
             let yy = kr*r + kg*g + kb*b
             // Rounded to the nearest code: a 10-bit code is an integer, and comparing an unrounded
             // 726.1 with "±2 of 724" would fail a sample the wire (which rounds) carries as 726.

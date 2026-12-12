@@ -169,10 +169,10 @@ them (§8 has the full map).
 | Variable | Where | Gate | Writes | Harness | Recommendation |
 |---|---|---|---|---|---|
 | `MANIFOLD_FRAME_EXPORT_DIR` | `App/MetalVideoRenderer.swift:6512-6520` | DEBUG | Support frame set into a folder instead of the save panel | DEBUG_STEPS runs | Keep hidden (conflicts with BUGS.md) |
-| `MANIFOLD_DISPLAY_READBACK` | `MetalVideoRenderer.swift:6558-6561` | DEBUG | Adds `.display.rgba16f` and `.json` to a frame export | scripts/interlaced/i4cmp.cpp | Keep hidden |
+| `MANIFOLD_DISPLAY_READBACK` | `MetalVideoRenderer.swift:6592-6596` | DEBUG | Adds `.display.rgba32f` (`.display.rgba16f` before 2026-12-11 and on the half fallback) and `.json` to a frame export | scripts/interlaced/i4cmp.cpp | Keep hidden |
 | `MANIFOLD_DIAG_EXPORT_PATH` | `App/DiagnosticsExport.swift:1023-1038` | DEBUG | Export Diagnostics to a path instead of the save panel | none found | Keep hidden (privacy verification needs it) |
 | `MANIFOLD_DECKLINK_DUMP_DIR`, `_DUMP_ON_PLACEMENT` | `App/DeckLink/DeckLinkService.swift:1947-1962` | DEBUG | First v210 frame of each output start (and after each placement change) | none found | Keep hidden |
-| `MANIFOLD_SCOPE_DUMP_DIR` | `App/ScopePerf.swift:80` | DEBUG | Scope image dumps (with `MANIFOLD_SCOPE_PERF`) | none found | Remove with ScopePerf, or keep hidden |
+| `MANIFOLD_SCOPE_DUMP_DIR` | `App/ScopePerf.swift:80` | DEBUG | Scope image dumps (with `MANIFOLD_SCOPE_PERF`); since 2026-12-11 also the raw GPU histograms (`wf.hist`, `parade.hist`, `yrgbY.hist`, `yrgbRGB.hist`, each with a `.hist.json`) | none in the repo (the rounding-tie measurements, docs/BUGS.md) | Remove with ScopePerf, or keep hidden |
 
 ### 5.3 Fault injectors and behavior changers
 
@@ -222,6 +222,7 @@ All are `DEBUG` unless noted. They add log lines and change nothing else.
 | `MANIFOLD_SCRUB_STATS` | `Packages/ManifoldCore/Sources/ManifoldCore/ScrubFrameProducer.swift:76-82` | `[SCRUB]` latency | chroma | Keep hidden |
 | `MANIFOLD_SCOPE_PERF` | `App/ScopePerf.swift:9-124` (counters in 20+ view bodies, each one `guard enabled` at `:26`) | `[SCOPE-PERF]` | none found | Remove (costs one Bool check per view update while it stays) |
 | `MANIFOLD_SCOPE_PROBE` | `MetalVideoRenderer.swift:5327-5332` | Mean scope bins per fifth of the width | none found | Remove |
+| `MANIFOLD_SCOPE_RING_CHECK` | `App/ScopePerf.swift:124-186` (`ScopeRingCheck`), called from `MetalVideoRenderer.swift:4407` and `:5274` | `[SCOPE-RING]` every 2 s: scope reads, renders, overlaps of a scope read with a render to the same offscreen texture, closest next-write gap; `[SCOPE-RING] OVERLAP` per overlap (added 2026-12-11, `docs/BUGS.md` "scope flicker") | none found | Remove with ScopePerf |
 | `MANIFOLD_MENU_AUDIT` | `App/Shortcuts/ShortcutCenter.swift:107-125` | `[MENU-AUDIT]` every 3 s | none found | Remove |
 | `MANIFOLD_DEBUG_NDI_MENU_PROBE` | `NDIMenuOpenWatcher.swift:145-230` | NDI menu probe lines, `_printChanges` (`ContentView.swift:576-578`) | none found | Remove |
 | `MANIFOLD_DEBUG_APPEARANCE` | `App/AppearanceProbe.swift:9-47` | Appearance change log | none found | Remove |

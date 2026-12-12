@@ -323,47 +323,30 @@ static inline float3 lutCubeTetrahedral(float3 v, texture3d<float, access::read>
     #undef N
 }
 
-// E1: returns half4, matching the rgba16Float render target.
-//
-// This is NOT cosmetic and NOT a precision downgrade — it is REQUIRED for correctness.
-// Returning float4 into a half target makes the ROP do the float32→half conversion, and this
-// GPU's ROP TRUNCATES toward zero rather than rounding to nearest (measured: 2048/2048 samples
-// truncate, 951 disagree with round-to-nearest). Truncation is a SYSTEMATIC DARK BIAS of up to
-// one half-ULP — about 0.5 of a 10-bit code near white, always downward, never up.
-//
-// That bias is not academic: it reached the SDI output. With a float4 return, the v210 encoder
-// produced 1,176,120 components on the full-range ramp that were EVERY ONE of them one code
-// DARKER than the rgb10a2 path had produced. Converting to half here instead makes the shader
-// do the narrowing with correct round-to-nearest (measured: 4096/4096), leaving the ROP nothing
-// to truncate. The result is unbiased (mean ≈ 0) with max error ~0.25 of a 10-bit code — i.e.
-// strictly BETTER than the ±0.5-code rounding of the rgb10a2Unorm grid this replaced.
-//
-// The arithmetic below is unchanged and still runs in float32; only the final write narrows.
-// Keep the return type in step with renderPixelFormat: a float4 return into a half target
-// silently reintroduces the dark bias.
-fragment half4 passthroughFragment(VertexOut in [[stage_in]],
-                                     texture2d<float> lumaTex   [[texture(0)]],
-                                     texture2d<float> chromaTex [[texture(1)]],
-                                     constant ColorParams &params [[buffer(0)]],
-                                     // Colour S6: present only in the LUT pipelines (function constants).
-                                     texture3d<float, access::read> lutCube [[texture(2), function_constant(kLUTCube)]],
-                                     device const float4 *lutShaperRows   [[buffer(1), function_constant(kLUTShaper)]],
-                                     constant LUTParams &lutParams         [[buffer(2), function_constant(kLUTOn)]]) {
+// THE OFFSCREEN IS rgba32Float (Robbie, 2026-12-11; docs/BUGS.md "scope combing"; the decision is recorded above
+// `MetalVideoRenderer.renderPixelFormat`). `passthroughFragmentF32` writes it. With half storage each pixel's R′G′B′
+// rounded differently, so the waveform's rebuilt luma spilled pixels of one 10-bit code into the neighboring bin and
+// combed on video-range footage; float32 holds the fragment's value exactly. `passthroughFragment` (half4) remains for
+// the fallback only. Both share `passthroughDecode`, so the two cannot drift apart.
+// The YCbCr → R′G′B′ decode both passthrough fragments share (the body passthroughFragment had before 2026-12-11, moved
+// here unchanged so the rgba32Float twin below cannot drift from it). Returns float32, unrounded; each fragment narrows.
+static inline float3 passthroughDecode(float2 texCoord, texture2d<float> lumaTex, texture2d<float> chromaTex,
+                                       constant ColorParams &params) {
     constexpr sampler s(address::clamp_to_edge, filter::linear);
 
-    float y  = lumaTex.sample(s, in.texCoord).r;
+    float y  = lumaTex.sample(s, texCoord).r;
     float2 cbcr;
     if (params.fieldChroma != 0) {
         // Interlaced I3: a woven interlaced x420 picture, chroma from each line's own field (above).
         if (params.eightBitSource != 0) y = exactTimes4(y);
-        cbcr = sampleChromaOwnField(lumaTex, chromaTex, in.texCoord + float2(params.chromaShiftU, 0.0),
+        cbcr = sampleChromaOwnField(lumaTex, chromaTex, texCoord + float2(params.chromaShiftU, 0.0),
                                     params.eightBitSource != 0);
     } else if (params.eightBitSource != 0) {
         // An 8-bit source: every sample exactly ×4 (the block above).
         y = exactTimes4(y);
-        cbcr = sampleChromaExactTimes4(chromaTex, in.texCoord + float2(params.chromaShiftU, 0.0));
+        cbcr = sampleChromaExactTimes4(chromaTex, texCoord + float2(params.chromaShiftU, 0.0));
     } else {
-        cbcr = chromaTex.sample(s, in.texCoord + float2(params.chromaShiftU, 0.0)).rg;
+        cbcr = chromaTex.sample(s, texCoord + float2(params.chromaShiftU, 0.0)).rg;
     }
 
     // Range handling. Chroma is ALWAYS centered (subtract the neutral, code 512) —
@@ -402,12 +385,43 @@ fragment half4 passthroughFragment(VertexOut in [[stage_in]],
     float r = y + params.a * cr;
     float g = y - params.b * cb - params.c * cr;
     float b = y + params.d * cb;
+    return float3(r, g, b);
+}
+
+// THE HALF FALLBACK (E1): returns half4, for an rgba16Float offscreen. Used only on a GPU without 32-bit float
+// filtering (`MetalVideoRenderer.offscreenIsFloat32`); the offscreen is rgba32Float everywhere else (2026-12-11).
+//
+// This is NOT cosmetic and NOT a precision downgrade — it is REQUIRED for correctness.
+// Returning float4 into a half target makes the ROP do the float32→half conversion, and this
+// GPU's ROP TRUNCATES toward zero rather than rounding to nearest (measured: 2048/2048 samples
+// truncate, 951 disagree with round-to-nearest). Truncation is a SYSTEMATIC DARK BIAS of up to
+// one half-ULP — about 0.5 of a 10-bit code near white, always downward, never up.
+//
+// That bias is not academic: it reached the SDI output. With a float4 return, the v210 encoder
+// produced 1,176,120 components on the full-range ramp that were EVERY ONE of them one code
+// DARKER than the rgb10a2 path had produced. Converting to half here instead makes the shader
+// do the narrowing with correct round-to-nearest (measured: 4096/4096), leaving the ROP nothing
+// to truncate. The result is unbiased (mean ≈ 0) with max error ~0.25 of a 10-bit code — i.e.
+// strictly BETTER than the ±0.5-code rounding of the rgb10a2Unorm grid this replaced.
+//
+// The arithmetic is unchanged and still runs in float32; only the final write narrows.
+// Keep each fragment's return type in step with the target it writes: half4 for a half target (a float4 return
+// into a half target silently reintroduces the dark bias), float4 for the rgba32Float offscreen
+// (`passthroughFragmentF32`, stored exactly). `MetalVideoRenderer.passthroughFragmentName` pairs them.
+fragment half4 passthroughFragment(VertexOut in [[stage_in]],
+                                     texture2d<float> lumaTex   [[texture(0)]],
+                                     texture2d<float> chromaTex [[texture(1)]],
+                                     constant ColorParams &params [[buffer(0)]],
+                                     // Colour S6: present only in the LUT pipelines (function constants).
+                                     texture3d<float, access::read> lutCube [[texture(2), function_constant(kLUTCube)]],
+                                     device const float4 *lutShaperRows   [[buffer(1), function_constant(kLUTShaper)]],
+                                     constant LUTParams &lutParams         [[buffer(2), function_constant(kLUTOn)]]) {
+    float3 v = passthroughDecode(in.texCoord, lumaTex, chromaTex, params);
 
     // Colour S6, L1: the Interpretation LUT, on the R′G′B′ just computed. Compiled in ONLY in the LUT
     // pipelines (the function constants below); the pipeline built without constant values is this
     // function as it was before S6, so a window with no LUT runs exactly today's code.
     if (kLUTOn) {
-        float3 v = float3(r, g, b);
         if (kLUTShaper) { v = lutShaper(v, lutShaperRows, lutParams); }
         if (kLUTCube) {
             v = kLUTTetrahedral ? lutCubeTetrahedral(v, lutCube, lutParams)
@@ -419,7 +433,28 @@ fragment half4 passthroughFragment(VertexOut in [[stage_in]],
     // Narrow to half HERE (round-to-nearest) rather than letting the ROP truncate — see the
     // header comment. NOT clamped: the rgba16Float target carries >1.0 and negatives, which is
     // the whole point of E1. (Superwhite already exists in SDR: the legal ramp peaks at 1.00098.)
-    return half4(half3(r, g, b), 1.0h);
+    return half4(half3(v), 1.0h);
+}
+
+// The passthrough fragment for the rgba32Float offscreen (the one in use; see the note above `passthroughDecode`).
+// float4 into a float32 target is stored exactly, so there is no narrowing and no ROP truncation (the half4 note above
+// is about a HALF target). Same decode, same LUT, same function constants as the half fallback.
+fragment float4 passthroughFragmentF32(VertexOut in [[stage_in]],
+                                       texture2d<float> lumaTex   [[texture(0)]],
+                                       texture2d<float> chromaTex [[texture(1)]],
+                                       constant ColorParams &params [[buffer(0)]],
+                                       texture3d<float, access::read> lutCube [[texture(2), function_constant(kLUTCube)]],
+                                       device const float4 *lutShaperRows   [[buffer(1), function_constant(kLUTShaper)]],
+                                       constant LUTParams &lutParams         [[buffer(2), function_constant(kLUTOn)]]) {
+    float3 v = passthroughDecode(in.texCoord, lumaTex, chromaTex, params);
+    if (kLUTOn) {
+        if (kLUTShaper) { v = lutShaper(v, lutShaperRows, lutParams); }
+        if (kLUTCube) {
+            v = kLUTTetrahedral ? lutCubeTetrahedral(v, lutCube, lutParams)
+                                : lutCubeTrilinear(v, lutCube, lutParams);
+        }
+    }
+    return float4(v, 1.0);
 }
 
 // MARK: - Display copy stage (EXPERIMENT — structural prototype, IDENTITY transform)
@@ -597,6 +632,38 @@ kernel void fieldViewKernel(texture2d<float, access::read>  woven [[texture(0)]]
 
 // MARK: - GPU scopes (Phase 1 prototype: luma waveform)
 
+// ── THE SCOPES' BINNING RULE (Robbie, 2026-12-11; docs/BUGS.md, "rounding-tie") ─────────────────────────────────────
+//
+// A value is binned to round(v × (bins − 1)), as it always was, EXCEPT a value on the 10-bit VIDEO-RANGE CODE GRID, which
+// goes to its code's exact bin by integer arithmetic: code c = round(v × 876 + 64), bin = floor((c − 64)(bins − 1)/876 + ½),
+// round half up. Why: three codes (210, 502, 794) sit exactly on a bin's rounding tie (170.5, 511.5, 852.5), and the codes
+// one or two steps from a tie (fraction ½ ± k/292) sit within the arithmetic's noise of it, so float rounding split each such
+// code's pixels between two bins, pixel by pixel: an isolated dim row on every video-range clip. The rule puts every pixel
+// of a code in one bin. Off the grid (a LUT's output, chroma pixels' R′G′B′, full-range codes, a still) nothing changes.
+//
+// "On the grid" is within `gridTol` codes of it, which differs by kernel because their noise does:
+//   - waveform luma (kVideoGridTolLuma, 1/16 code): luma is rebuilt from R′G′B′ that the decode made with 4-decimal
+//     coefficients (YCbCrMatrix.decodeCoefficients), so it carries a chroma-dependent residual of up to 0.017 code (709),
+//     0.021 (601) and 0.032 (2020) at full chroma; measured 0.0047 on real footage;
+//   - parade channels (kVideoGridTolChannel, 1/512 code): a channel sits on the grid only for a gray pixel (Cb = Cr = 0),
+//     whose R′ = G′ = B′ = Y′ carries float noise only; a wider tolerance would snap ordinary chroma pixels.
+// Both stay well under half a code, so no value is snapped to the wrong code. A full-range code's value sits within about
+// 0.04 bin of an integer and its snapped code within another 0.073, far from a tie, so its bin never changes. Measured
+// 2026-12-11 on two real 10-bit clips: only the tie and near-tie codes' pixels moved (docs/BUGS.md).
+constant constexpr float kVideoGridTolLuma = 1.0 / 16.0;
+constant constexpr float kVideoGridTolChannel = 1.0 / 512.0;
+
+static inline int scopeBin(float v, uint bins, float gridTol) {
+    int bin = int(v * float(bins - 1u) + 0.5);
+    const float q = v * 876.0 + 64.0;
+    const float c = rint(q);
+    if (fabs(q - c) < gridTol) {
+        const int n = 2 * (int(c) - 64) * int(bins - 1u) + 876;   // 2·876·(exact bin + ½), floored by the division
+        bin = n >= 0 ? n / 1752 : 0;                               // a negative value clamped to bin 0 before, too
+    }
+    return clamp(bin, 0, int(bins) - 1);
+}
+
 // Uniforms for waveformKernel. Mirrors WaveformParams in MetalVideoRenderer.swift
 // (field order + type must match exactly).
 struct WaveformParams {
@@ -634,9 +701,8 @@ kernel void waveformKernel(texture2d<float, access::read> offscreen [[texture(0)
     // derives from Kr/Kb, so 709 / 2020 / 601 all fall out of these two coefficients.
     float kg = 1.0 - p.kr - p.kb;
     float luma = p.kr * c.r + kg * c.g + p.kb * c.b;
-    // Round-to-nearest into [0, bins-1] — mirrors the CPU's Int(luma*255 + 0.5).
-    int bin = int(luma * float(p.bins - 1u) + 0.5);
-    bin = clamp(bin, 0, int(p.bins) - 1);
+    // Round-to-nearest into [0, bins-1]; a value on the 10-bit video-range grid goes to its code's exact bin (`scopeBin`).
+    int bin = scopeBin(luma, p.bins, kVideoGridTolLuma);
 
     uint bucket = (gid.x * p.scopeW) / p.width;      // source column -> scope bucket
     uint row = (p.bins - 1u) - uint(bin);            // luma-max at top, matching CPU
@@ -670,12 +736,12 @@ kernel void paradeKernel(texture2d<float, access::read> offscreen [[texture(0)]]
     float4 c = offscreen.read(gid);
     uint bucket = (gid.x * p.colW) / p.width;        // source column -> per-channel bucket
     uint region = p.colW * p.bins;                   // per-channel histogram size
-    float scale = float(p.bins - 1u);
 
-    // Per channel: round value to [0, bins-1], row = (bins-1)-bin (value-max at top).
-    int rb = clamp(int(c.r * scale + 0.5), 0, int(p.bins) - 1);
-    int gb = clamp(int(c.g * scale + 0.5), 0, int(p.bins) - 1);
-    int bb = clamp(int(c.b * scale + 0.5), 0, int(p.bins) - 1);
+    // Per channel: round value to [0, bins-1] (`scopeBin`: a gray on the 10-bit video-range grid goes to its code's exact
+    // bin), row = (bins-1)-bin (value-max at top).
+    int rb = scopeBin(c.r, p.bins, kVideoGridTolChannel);
+    int gb = scopeBin(c.g, p.bins, kVideoGridTolChannel);
+    int bb = scopeBin(c.b, p.bins, kVideoGridTolChannel);
     uint rRow = (p.bins - 1u) - uint(rb);
     uint gRow = (p.bins - 1u) - uint(gb);
     uint bRow = (p.bins - 1u) - uint(bb);

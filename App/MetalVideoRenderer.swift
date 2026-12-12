@@ -200,52 +200,65 @@ private func ycbcrKrKb(forMatrixCode code: Int?) -> (kr: Float, kb: Float) {
 /// nothing about FrameEngine, only a clock closure returning the current time.
 final class MetalVideoRenderer {
 
-    // E1 (was M3b): float render target. rgba16Float — the EDR container Apple specifies for
-    // extended dynamic range. CAMetalLayer-compatible (the 1:1 blit to the drawable stays
-    // same-format), 8 bytes/pixel, half per channel.
+    // E1 (was M3b), and the OFFSCREEN DECISION OF 2026-12-11. Two formats, read this before changing either.
     //
-    // Why float, and why now: rgb10a2Unorm is UNSIGNED-NORMALIZED, so the render-target
-    // write HARDWARE-CLAMPS every channel to [0,1]. That clamp is exactly what an EDR path
-    // cannot live with — EDR *is* values above 1.0. half carries >1.0 and negatives, and its
-    // grid is FINER than the 10-bit one everywhere in (0,1] (2× near white, more below).
-    // The clamp was not hypothetical: the legal gray ramp already peaks at 1.000977, and
-    // rgb10a2 was destroying that superwhite on every frame.
+    // `renderPixelFormat` (rgba16Float) is the DRAWABLE's format: the EDR container Apple specifies for extended
+    // dynamic range, and the CAMetalLayer's. The window's display copy writes it. It replaced
+    // rgb10a2Unorm (E1) because a unorm target hardware-clamps to [0,1] and EDR *is* values above 1.0 (the legal gray
+    // ramp already peaks at 1.000977, which rgb10a2 destroyed on every frame).
     //
-    // This is a CONTAINER change ONLY. No EDR opt-in (no wantsExtendedDynamicRangeContent —
-    // that is E2), no transfer math, no range/matrix change.
+    // `offscreenPixelFormat` (rgba32Float) is the OFFSCREEN RING's format: the picture the scopes, the DeckLink v210
+    // convert, the exports and the display copy all read. It was rgba16Float too until 2026-12-11. The field view's
+    // texture takes the same format (`encodeFieldView`): into a half target its float4 `write` truncated toward zero.
     //
-    // KNOWN ACCEPTED RESIDUAL — read this before "fixing" a ±1-code scope/export diff.
-    // SDR is NOT bit-identical to the rgb10a2 path, and it CANNOT be made so: half's grid is
-    // finer than the 10-bit grid but NOT ALIGNED to it, so a value sitting near a 10-bit
-    // rounding boundary can round-trip through half and land one code the other side. That is a
-    // property of the two grids, not a bug, and no rounding mode removes it. Measured on the M3b
-    // ramp fixtures (E1 validation), one affected consumer per range:
-    //   legal ramp: SDI v210 output BIT-IDENTICAL (the legal round-trip is self-correcting);
-    //               export re-quantized to 10-bit differs by ±1 code on 8.8% of pixels.
-    //   full ramp:  export BIT-IDENTICAL (full-range codes sit exactly on the 10-bit grid);
-    //               SDI v210 differs by ±1 code on 2.2% of words.
-    // Every delta is exactly ±1 LSB at 10-bit and verified SYMMETRIC (unbiased), landing inside
-    // bins rgb10a2 was already rounding — sub-LSB, below the panel noise floor, NOT a behavioral
-    // regression. The symmetry is load-bearing: see the half4 note in PassthroughShader.metal for
-    // why the fragment return type must stay half4, and what biases dark if it doesn't.
+    // ⚠️ WHY FLOAT32, AND WHY THE E1 REJECTION WAS REVERSED (Robbie, 2026-12-11; docs/BUGS.md "scope combing").
+    // E1 rejected an rgba32Float offscreen because it "doubles hot-path bandwidth and offscreen memory to erase noise
+    // the prior container was itself manufacturing": the half grid is not aligned to the 10-bit grid, so exports and
+    // SDI could land ±1 code away, symmetric and sub-LSB. That noise turned out NOT to be harmless for the scopes. The
+    // waveform rebuilds luma from the stored R′G′B′; with half storage each pixel's three channels round differently,
+    // so pixels of one 10-bit code spill into the neighboring luma bin. For a video-range source the range expansion
+    // leaves 147 of the 1024 bins empty by arithmetic, and the spill turned those gaps into low-count bins at a 7-bin
+    // period: regular dim rows (combing) in the waveform on real footage, which no trace-building rule could separate
+    // from real data. In float32 no pixel left its code's bin except at the codes on or next to a bin's rounding tie
+    // (210, 502, 794 and their neighbors), which the kernels' binning rule now places deterministically (`scopeBin` in
+    // PassthroughShader.metal; docs/BUGS.md, "rounding-tie").
+    //   Measured (M4 Max, ProRes 422 HQ, scopes open), half → float32:
+    //   - tester footage, waveform dim rows on screen at a 561-row plot: 83–127 → 0–4 per frame;
+    //   - render GPU per frame: +0.2 ms at UHD 23.976 to 119.88, +0.8 ms at 8K; scope GPU time unchanged;
+    //   - memory: the 2-texture ring 133 → 265 MB at UHD, 531 → 1,062 MB at 8K, PER WINDOW (docs/BUGS.md: watch
+    //     on lower-memory Macs);
+    //   - no change in dropped or late frames on the window or on SDI;
+    //   - SDI v210 byte-identical with no LUT; through an Interpretation LUT ±1 code on 8 % of samples, and the
+    //     float32 one is the exact rounding (luma 99.99 % against 94.07 % for half); Export Frame ±1 code on 6–15 %
+    //     of samples, each the single correct rounding of the fragment's value (half reached 0.75 code); the window
+    //     ±1 8-bit level on 2–7 % of samples (its linear resample now reads unrounded texels).
     //
-    // DELIBERATE: an rgba32Float offscreen (drawable stays half) would be exactly bit-identical,
-    // and was REJECTED — it doubles hot-path bandwidth and offscreen memory (133MB → 265MB at 4K)
-    // to erase noise the prior container was itself manufacturing.
-    //
-    // Display, export, DeckLink and the SCOPES all read this target. The scopes and the
-    // DeckLink v210 encoder are GPU kernels that sample it as a normalized float
-    // (`offscreen.read(gid)`) — half decodes to float exactly as unorm10 did, so they are
-    // format-agnostic and need no change. The CPU readback (export) is NOT format-agnostic:
-    // it must unpack half, not packed 10-10-10-2 — see renderBytesPerPixel / rgba16FloatToRGBA16.
-    // Propagates to the layer + pipeline color attachment via the references below.
+    // The passthrough fragment for a float32 target returns float4 (`passthroughFragmentF32`): stored exactly, no
+    // narrowing. For a half target it must return half4, rounded in the shader (the ROP truncates; see the note above
+    // `passthroughFragment` in PassthroughShader.metal). The display copy and Reference sample the offscreen with a
+    // LINEAR filter, which on a float32 texture needs `supports32BitFloatFiltering`: expected on every Apple silicon
+    // Mac (Apple7 and later), checked only on an M4 Max; a GPU without it keeps the rgba16Float offscreen and today's fragment, and says so once
+    // (`[OFFSCREEN]`). The scopes and the DeckLink kernels `read()` the offscreen as float and do not care about
+    // its format. The CPU readback (export) does: see `readbackBytesPerPixel` and `rgba32FloatToRGBA16`.
     static let renderPixelFormat: MTLPixelFormat = .rgba16Float
 
-    /// Bytes per pixel of `renderPixelFormat`. The CPU readback path (export) needs this to
-    /// size its rows: rgb10a2Unorm was 4 (packed 10-10-10-2), rgba16Float is 8 (4 × half).
-    /// It was previously an inline `width * 4` — which silently under-reads a float target
-    /// (half a row per row), so it lives next to the format constant now to stay in step.
+    /// Bytes per pixel of `renderPixelFormat` (4 × half). The CPU readback sizes its rows with
+    /// `readbackBytesPerPixel(_:)`, from the texture's own format: an inline `width * 4` once silently under-read a
+    /// float target (half a row per row).
     static let renderBytesPerPixel: Int = 8
+
+    /// True when the offscreen ring is rgba32Float: always, unless the GPU cannot filter 32-bit float textures
+    /// (`supports32BitFloatFiltering`), which the window's display copy and Reference need. See the decision above.
+    static let offscreenIsFloat32: Bool = MTLCreateSystemDefaultDevice()?.supports32BitFloatFiltering ?? false
+    /// The offscreen ring's format. See the decision above.
+    static let offscreenPixelFormat: MTLPixelFormat = offscreenIsFloat32 ? .rgba32Float : renderPixelFormat
+    /// The passthrough fragment that writes `offscreenPixelFormat` (float4 for float32, half4 for the half fallback).
+    static let passthroughFragmentName = offscreenIsFloat32 ? "passthroughFragmentF32" : "passthroughFragment"
+
+    /// Bytes per pixel of a texture the CPU reads back (`readback`): 16 for rgba32Float, else `renderBytesPerPixel`.
+    static func readbackBytesPerPixel(_ format: MTLPixelFormat) -> Int { format == .rgba32Float ? 16 : renderBytesPerPixel }
+    /// The raw-readback file extension for a row stride: `rgba32f` for float32 rows, `rgba16f` for half rows.
+    static func readbackExtension(width: Int, bytesPerRow: Int) -> String { bytesPerRow >= width * 16 ? "rgba32f" : "rgba16f" }
 
     let metalLayer = CAMetalLayer()
 
@@ -1169,14 +1182,18 @@ final class MetalVideoRenderer {
         // them, so `kLUTOn` is false and the LUT path is compiled out: the everyday fragment is the one
         // before S6 (P1, 0 codes against HEAD).
         guard let vfn = library.makeFunction(name: "passthroughVertex"),
-              let ffn = try? library.makeFunction(name: "passthroughFragment", constantValues: MTLFunctionConstantValues()) else {
+              let ffn = try? library.makeFunction(name: Self.passthroughFragmentName, constantValues: MTLFunctionConstantValues()) else {
             print("MetalVideoRenderer: shader functions not found"); return nil
         }
 
         let desc = MTLRenderPipelineDescriptor()
         desc.vertexFunction = vfn
         desc.fragmentFunction = ffn
-        desc.colorAttachments[0].pixelFormat = Self.renderPixelFormat
+        desc.colorAttachments[0].pixelFormat = Self.offscreenPixelFormat
+        if !Self.offscreenIsFloat32 {
+            print("[OFFSCREEN] ⚠️ this GPU cannot filter 32-bit float textures: the offscreen stays rgba16Float, and the waveform "
+                + "can comb on video-range sources (docs/BUGS.md, scope combing)")
+        }
 
         guard let pipeline = try? device.makeRenderPipelineState(descriptor: desc) else {
             print("MetalVideoRenderer: pipeline creation failed"); return nil
@@ -4403,6 +4420,8 @@ final class MetalVideoRenderer {
                     self.rpGpuSamples += 1
                     self.rpGpuLock.unlock()
                 }
+                // MANIFOLD_SCOPE_RING_CHECK: this render's GPU interval, against the ring texture it wrote.
+                ScopeRingCheck.renderWrote(offscreen, start: cb.gpuStartTime, end: cb.gpuEndTime)
                 #endif
                 self.offscreenIndexLock.lock()
                 self.offscreenReadableIndex = writeIndex
@@ -4558,7 +4577,9 @@ final class MetalVideoRenderer {
                 copyEnc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
                 copyEnc.endEncoding()
             }
-        } else if let blit = cmdBuffer.makeBlitCommandEncoder() {
+        } else if displaySource.pixelFormat == drawable.texture.pixelFormat, let blit = cmdBuffer.makeBlitCommandEncoder() {
+            // (A blit cannot convert formats: the offscreen is rgba32Float and the drawable half, so this fallback draws
+            // nothing there; it serves only the rgba16Float fallback. It fires only when the copy pipeline failed to build.)
             // ⚠️ THE SOURCE EXTENT IS THE TEXTURE'S OWN, NOT THE PIXEL BUFFER'S — trap 1 in the
             // clean-aperture entry of docs/BUGS.md, and it is crash-class rather than cosmetic.
             // This copies FROM the offscreen; with a 2880-wide offscreen and a 2944-wide buffer,
@@ -5078,9 +5099,15 @@ final class MetalVideoRenderer {
         let (view, order) = activeFieldView
         guard let parity = view.parity(order), woven.height > 1,
               let pipeline = fieldViewPipelineState else { return nil }
-        if fieldViewTexture?.width != woven.width || fieldViewTexture?.height != woven.height {
+        // THE OFFSCREEN'S OWN FORMAT (2026-12-11), not `renderPixelFormat`: since the offscreen became rgba32Float, a half
+        // target here made the kernel's float4 `write` truncate toward zero (measured: Field 1 matched a round-to-nearest
+        // reference on 54.8 % of values, a round-toward-zero one on 100 %), a dark bias of up to one half ULP in every
+        // field view. In the woven format a line copy is exact and Deinterlace's mean is the float32 mean. Interlaced
+        // sources are at most 1080 lines: about 33 MB per window instead of 17, only while a field view is shown.
+        if fieldViewTexture?.width != woven.width || fieldViewTexture?.height != woven.height
+            || fieldViewTexture?.pixelFormat != woven.pixelFormat {
             let desc = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: Self.renderPixelFormat, width: woven.width, height: woven.height, mipmapped: false)
+                pixelFormat: woven.pixelFormat, width: woven.width, height: woven.height, mipmapped: false)
             desc.storageMode = .private
             desc.usage = [.shaderRead, .shaderWrite]
             fieldViewTexture = device.makeTexture(descriptor: desc)
@@ -5111,7 +5138,7 @@ final class MetalVideoRenderer {
             return
         }
         let desc = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: Self.renderPixelFormat, width: width, height: height, mipmapped: false)
+            pixelFormat: Self.offscreenPixelFormat, width: width, height: height, mipmapped: false)
         desc.storageMode = .private
         desc.usage = [.renderTarget, .shaderRead]   // render into it; allow blit / scope-read source
         var ring: [MTLTexture] = []
@@ -5144,8 +5171,10 @@ final class MetalVideoRenderer {
         let width = src.width
         let height = src.height
 
+        // The source's own format: the offscreen or the field view, both `offscreenPixelFormat` (a stored frame or a still
+        // may differ; the readback follows the texture).
         let desc = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: Self.renderPixelFormat, width: width, height: height, mipmapped: false)
+            pixelFormat: src.pixelFormat, width: width, height: height, mipmapped: false)
         desc.storageMode = .shared
         desc.usage = [.shaderRead]
         guard let cpuTex = device.makeTexture(descriptor: desc),
@@ -5162,7 +5191,7 @@ final class MetalVideoRenderer {
         cmd.commit()
         cmd.waitUntilCompleted()
 
-        let bytesPerRow = width * Self.renderBytesPerPixel
+        let bytesPerRow = width * Self.readbackBytesPerPixel(src.pixelFormat)
         var bytes = [UInt8](repeating: 0, count: bytesPerRow * height)
         bytes.withUnsafeMutableBytes { raw in
             cpuTex.getBytes(raw.baseAddress!, bytesPerRow: bytesPerRow,
@@ -5268,6 +5297,8 @@ final class MetalVideoRenderer {
         cmd.addCompletedHandler { cb in
             #if DEBUG
             ScopePerf.gpuTime(perfName, seconds: cb.gpuEndTime - cb.gpuStartTime)
+            // MANIFOLD_SCOPE_RING_CHECK: this pass's GPU interval, against the texture it read.
+            ScopeRingCheck.scopeRead(src, start: cb.gpuStartTime, end: cb.gpuEndTime, scope: perfName)
             #endif
             // GPU done — read the small histograms out of the shared buffers (one copy each).
             completion(passes.map { pass in
@@ -5374,6 +5405,7 @@ final class MetalVideoRenderer {
             completion: { [weak self] hist in
                 #if DEBUG
                 self?.probeScope("waveform", hist, columns: scopeW, bins: bins)
+                ScopePerf.dumpHistogram("wf", hist, columns: scopeW, bins: bins)
                 #endif
                 completion(hist, scopeW, bins)
             })
@@ -5402,6 +5434,7 @@ final class MetalVideoRenderer {
                 for (i, name) in ["parade R", "parade G", "parade B"].enumerated() {
                     self?.probeScope(name, Array(hist[(i * colW * bins)..<((i + 1) * colW * bins)]), columns: colW, bins: bins)
                 }
+                ScopePerf.dumpHistogram("parade", hist, columns: colW, bins: bins, regions: 3)
                 #endif
                 completion(hist, colW, bins)
             })
@@ -5444,6 +5477,8 @@ final class MetalVideoRenderer {
         return commitScopePasses(passes, perfName: "yrgb") { [weak self] hists in
             #if DEBUG
             self?.probeScope("yrgb Y", hists[0], columns: colW, bins: bins)
+            ScopePerf.dumpHistogram("yrgbY", hists[0], columns: colW, bins: bins)
+            ScopePerf.dumpHistogram("yrgbRGB", hists[1], columns: colW, bins: bins, regions: 3)
             #endif
             completion(hists[0], hists[1], colW, bins)
         }
@@ -6386,6 +6421,29 @@ final class MetalVideoRenderer {
     ///
     /// Rounding mode is measured to be irrelevant here (round-half-even and round-half-away
     /// agree on every sample) — a half times 1023 essentially never lands on an exact .5.
+    /// `rgba16FloatToRGBA16` for the rgba32Float offscreen: the same clamp, 10-bit quantization and ×64 shift, from
+    /// float32 instead of half, so each code is the single correct rounding of the fragment's value (2026-12-11).
+    private static func rgba32FloatToRGBA16(_ src: [UInt8], width: Int, height: Int, bytesPerRow: Int) -> [UInt16] {
+        var out = [UInt16](repeating: 0, count: width * 4 * height)
+        src.withUnsafeBytes { inRaw in
+            let f = inRaw.bindMemory(to: Float.self)
+            let rowFloats = bytesPerRow / MemoryLayout<Float>.stride
+            out.withUnsafeMutableBufferPointer { outBuf in
+                for y in 0..<height {
+                    for x in 0..<width {
+                        let p = y * rowFloats + x * 4, o = (y * width + x) * 4
+                        for ch in 0..<3 {
+                            let v = min(max(f[p + ch], 0.0), 1.0)
+                            outBuf[o + ch] = UInt16((v * 1023.0).rounded(.toNearestOrEven)) << 6
+                        }
+                        outBuf[o + 3] = 0xFFFF
+                    }
+                }
+            }
+        }
+        return out
+    }
+
     private static func rgba16FloatToRGBA16(_ src: [UInt8], width: Int, height: Int, bytesPerRow: Int) -> [UInt16] {
         var out = [UInt16](repeating: 0, count: width * 4 * height)
         src.withUnsafeBytes { inRaw in
@@ -6474,7 +6532,8 @@ final class MetalVideoRenderer {
     }
 
     /// Help ▸ Export Frame for Support… (Robbie, 2026-10-24): the diagnostic set — `.png`, `.v210` (exactly what goes
-    /// to SDI), `.rgba16f` (the renderer's output) and `.v210.json` (what a reader needs) — through a save panel. A
+    /// to SDI), `.rgba32f` (the renderer's output, float32; `.rgba16f` on the half fallback) and `.v210.json` (what a
+    /// reader needs) — through a save panel. A
     /// public support feature, not a debug action: no `#if DEBUG`, no `ShortcutDebugGate`. The bytes are
     /// `exportCurrentFrame(diagnosticSet: true)`'s; only the name and the folder are the user's.
     ///
@@ -6539,7 +6598,9 @@ final class MetalVideoRenderer {
 
     #if DEBUG
     /// `MANIFOLD_DISPLAY_READBACK=1` (launch environment; pre-ship removal with `MANIFOLD_FRAME_EXPORT_DIR`, docs/BUGS.md):
-    /// Export Frame for Support also writes `<name>.display.rgba16f` and `<name>.display.json`. Unset, nothing changes.
+    /// Export Frame for Support also writes `<name>.display.rgba32f` (the offscreen in Weave, the field view texture, which
+    /// takes the offscreen's format, in the others; `.display.rgba16f` on the half fallback and before 2026-12-11) and
+    /// `<name>.display.json`, whose `format` says which. Unset, nothing changes.
     private static let displayReadbackEnabled = ProcessInfo.processInfo.environment["MANIFOLD_DISPLAY_READBACK"] == "1"
     #endif
 
@@ -6571,11 +6632,13 @@ final class MetalVideoRenderer {
         // Colour S6, L2: the PICTURE's colorspace — the source's, unless a LUT states its output space, in which
         // case the pixels written ARE that space and the ICC must say so.
         let cs = pictureDerivedColorSpace ?? CGColorSpace(name: CGColorSpace.itur_709)!
-        // E1: the readback is now rgba16Float (4 × half). Unpack to 16-bit RGBA with the SAME
-        // ENCODING the rgb10a2 path used (10-bit code in the high bits) — same format, but not
-        // bit-identical values: legal-range content lands ±1 code off on ~8.8% of pixels (the
-        // accepted half-vs-10-bit grid residual). See rgba16FloatToRGBA16.
-        let rgba16 = Self.rgba16FloatToRGBA16(bytes, width: width, height: height, bytesPerRow: bytesPerRow)
+        // The readback is the offscreen's own format: rgba32Float (or rgba16Float on the fallback, see
+        // `offscreenIsFloat32`). Unpack to 16-bit RGBA with the SAME ENCODING the rgb10a2 path used (10-bit code in
+        // the high bits). From float32 each code is the single correct rounding of the fragment's value; the half
+        // path landed ±1 code off on 6–15 % of samples (2026-12-11). See rgba32FloatToRGBA16.
+        let rgba16 = Self.readbackExtension(width: width, bytesPerRow: bytesPerRow) == "rgba32f"
+            ? Self.rgba32FloatToRGBA16(bytes, width: width, height: height, bytesPerRow: bytesPerRow)
+            : Self.rgba16FloatToRGBA16(bytes, width: width, height: height, bytesPerRow: bytesPerRow)
         let outBytesPerRow = width * 8   // 4 channels × 16-bit
         let data = rgba16.withUnsafeBytes { Data($0) }
         let bitmapInfo = CGBitmapInfo(rawValue:
@@ -6689,7 +6752,7 @@ final class MetalVideoRenderer {
             let cs = export.colorSpace
             let csName = cs.name.map { "\($0)" } ?? "\(cs)"
             print("[EXPORT] wrote \(url.path)")
-            print("[EXPORT] texture format=\(Self.renderPixelFormat) colorspace=\(csName)")
+            print("[EXPORT] texture format=\(Self.offscreenPixelFormat) colorspace=\(csName)")
             // SAY WHAT WENT INTO THE FILE, including the absence. "pHYs omitted" is a
             // reportable outcome, not a silent default — see the three-state note above.
             print("[EXPORT] \(export.width)x\(export.height) native pixels (not desqueezed)"
@@ -6702,13 +6765,17 @@ final class MetalVideoRenderer {
             #if DEBUG
             if let d = export.display {
                 let stem = url.deletingPathExtension()
+                // The texture the display copy sampled: the offscreen (rgba32Float) in Weave, the field view (half)
+                // otherwise. The extension and `format` say which, from the row stride.
+                let ext = Self.readbackExtension(width: export.width, bytesPerRow: d.bytesPerRow)
                 let meta: [String: Any] = ["width": export.width, "height": export.height, "bytesPerRow": d.bytesPerRow,
-                                           "view": d.view.rawValue, "fieldOrder": d.order?.rawValue ?? "none"]
+                                           "view": d.view.rawValue, "fieldOrder": d.order?.rawValue ?? "none",
+                                           "format": ext]
                 do {
-                    try Data(d.bytes).write(to: stem.appendingPathExtension("display.rgba16f"))
+                    try Data(d.bytes).write(to: stem.appendingPathExtension("display." + ext))
                     try JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys])
                         .write(to: stem.appendingPathExtension("display.json"))
-                    print("[FIELDS] display read-back \(stem.lastPathComponent).display.rgba16f — view \(d.view.logLabel)")
+                    print("[FIELDS] display read-back \(stem.lastPathComponent).display.\(ext) — view \(d.view.logLabel)")
                 } catch {
                     print("[FIELDS] display read-back write failed: \(error)")
                 }
@@ -6765,14 +6832,16 @@ final class MetalVideoRenderer {
                         sdiPrimaries: output.signal.primariesConversion.map { "\($0.from.name) → Rec. 2020" })
     }
 
-    /// Beside the PNG: `<stem>.v210` (raw, rowBytes stride), `<stem>.rgba16f` (the raw offscreen
-    /// readback the dump and the PNG came from) and `<stem>.v210.json` (what a reader needs).
+    /// Beside the PNG: `<stem>.v210` (raw, rowBytes stride), `<stem>.rgba32f` (the raw offscreen readback the dump and
+    /// the PNG came from, float32; `.rgba16f` on the half fallback) and `<stem>.v210.json` (what a reader needs, with
+    /// `readbackBytesPerRow`).
     private static func writeV210Dump(_ dump: V210Dump?, readback: [UInt8], readbackBytesPerRow: Int,
                                       besidePNG png: URL) {
         guard let dump else { return }
         let stem = png.deletingPathExtension()
         let v210URL = stem.appendingPathExtension("v210")
-        let rawURL = stem.appendingPathExtension("rgba16f")
+        // The raw readback is float32 (`.rgba32f`) on the rgba32Float offscreen, half (`.rgba16f`) on the fallback.
+        let rawURL = stem.appendingPathExtension(Self.readbackExtension(width: dump.width, bytesPerRow: readbackBytesPerRow))
         var meta: [String: Any] = ["width": dump.width, "height": dump.height, "rowBytes": dump.rowBytes,
                                    "chromaMode": Int(dump.chromaMode.rawValue), "kr": dump.kr, "kb": dump.kb,
                                    "readbackBytesPerRow": readbackBytesPerRow]
@@ -6952,8 +7021,8 @@ extension MetalVideoRenderer {
         do {
             let desc = MTLRenderPipelineDescriptor()
             desc.vertexFunction = shaderLibrary.makeFunction(name: "passthroughVertex")
-            desc.fragmentFunction = try shaderLibrary.makeFunction(name: "passthroughFragment", constantValues: constants)
-            desc.colorAttachments[0].pixelFormat = Self.renderPixelFormat
+            desc.fragmentFunction = try shaderLibrary.makeFunction(name: Self.passthroughFragmentName, constantValues: constants)
+            desc.colorAttachments[0].pixelFormat = Self.offscreenPixelFormat
             pipeline = try device.makeRenderPipelineState(descriptor: desc)
         } catch {
             print("[LUT] ⚠️ the LUT pipeline failed to build — nothing installed: \(error)")

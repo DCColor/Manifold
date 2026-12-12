@@ -1,7 +1,7 @@
 // Interlaced I3 (docs/INTERLACED_FINDINGS.md §12): Manifold's picture against an independent reference built from
 // FFmpeg's decode. Not in the app.
 //
-//   i3cmp <decoded.raw> <pixfmt> <field|frame> <manifold.v210 | manifold.rgba16f> [--sharp] [--rows]
+//   i3cmp <decoded.raw> <pixfmt> <field|frame> <manifold.v210 | manifold.rgba32f | manifold.rgba16f> [--sharp] [--rows]
 //
 // <decoded.raw>: one frame from `ffmpeg -frames:v 1 -f rawvideo -pix_fmt <pixfmt>` (yuv420p, yuv420p10le, yuv422p10le,
 // yuv444p10le), 1920×1080, BT.709 limited. 8-bit samples are widened ×4 (BT.709 / BT.2100's 10-bit rule).
@@ -16,7 +16,8 @@
 //   4:4:4: each pixel's own chroma.
 //   For a .v210 (the wire): luma per pixel; chroma per even pixel as Manifold's v210 kernel reduces the above — 4:2:0 the
 //   mean of pixels 2k and 2k+1, 4:2:2 pixel 2k, 4:4:4 the D3 halfband [-1 0 9 16 9 0 -1]/32 mirrored at the edges.
-//   For a .rgba16f (the offscreen the window, scopes and export read): R'G'B' back to Y'CbCr with the BT.709 matrix,
+//   For a .rgba32f or .rgba16f (the offscreen the window, scopes and export read; float32 since 2026-12-11, half in older
+//   sets): R'G'B' back to Y'CbCr with the BT.709 matrix,
 //   in 10-bit codes (Y 64 + 876·Y', C 512 + 896·C'), every pixel.
 //
 // Output: per component and per field, % within ±1 / ±2 / ±3, max |Δ|, mean |Δ|; rows whose mean |Δ| (Cb and Cr) is
@@ -44,7 +45,7 @@ static float halfToFloat(uint16_t h) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 5) { printf("usage: i3cmp <decoded.raw> <pixfmt> <field|frame> <manifold.v210|.rgba16f> [--sharp] [--rows]\n"); return 2; }
+    if (argc < 5) { printf("usage: i3cmp <decoded.raw> <pixfmt> <field|frame> <manifold.v210|.rgba32f|.rgba16f> [--sharp] [--rows]\n"); return 2; }
     const std::string pixfmt = argv[2], mode = argv[3], mpath = argv[4];
     bool sharp = false, rows = false;
     for (int i = 5; i < argc; i++) { if (!strcmp(argv[i], "--sharp")) sharp = true; if (!strcmp(argv[i], "--rows")) rows = true; }
@@ -93,7 +94,7 @@ int main(int argc, char **argv) {
         rCr[o] = (1 - f) * vCr[(size_t)y * cw + a] + f * vCr[(size_t)y * cw + b];
     }
 
-    // Manifold's picture, as Y / Cb / Cr per position. v210: chroma on even pixels only. rgba16f: every pixel.
+    // Manifold's picture, as Y / Cb / Cr per position. v210: chroma on even pixels only. rgba32f / rgba16f: every pixel.
     const bool isV210 = mpath.size() > 5 && mpath.substr(mpath.size() - 5) == ".v210";
     const std::vector<uint8_t> m = load(mpath.c_str());
     std::vector<double> mY((size_t)W * H), mCb((size_t)W * H, NAN), mCr((size_t)W * H, NAN);
@@ -119,10 +120,13 @@ int main(int argc, char **argv) {
             }
         }
     } else {
-        if (m.size() < (size_t)W * H * 8) { printf("short rgba16f\n"); return 2; }
+        const bool f32 = mpath.size() > 8 && mpath.substr(mpath.size() - 8) == ".rgba32f";
+        if (m.size() < (size_t)W * H * (f32 ? 16 : 8)) { printf("short %s\n", f32 ? "rgba32f" : "rgba16f"); return 2; }
         const uint16_t *px = (const uint16_t *)m.data();
+        const float *pf = (const float *)m.data();
+        auto ch = [&](size_t i) { return f32 ? (double)pf[i] : (double)halfToFloat(px[i]); };
         for (size_t o = 0; o < (size_t)W * H; o++) {
-            const double r = halfToFloat(px[4 * o]), g = halfToFloat(px[4 * o + 1]), b = halfToFloat(px[4 * o + 2]);
+            const double r = ch(4 * o), g = ch(4 * o + 1), b = ch(4 * o + 2);
             const double yy = kr * r + kg * g + kb * b;
             mY[o] = 64 + 876 * yy; mCb[o] = 512 + 896 * (b - yy) / (2 * (1 - kb)); mCr[o] = 512 + 896 * (r - yy) / (2 * (1 - kr));
             eCb[o] = rCb[o]; eCr[o] = rCr[o];
@@ -162,7 +166,7 @@ int main(int argc, char **argv) {
         if (rows) printf("row %4d f%d  mean|dC| %7.3f%s\n", y, f + 1, rowMean,
                          std::isnan(bleed) ? "" : (std::string("  bleed ") + std::to_string(bleed) + " %").c_str());
     }
-    printf("%s vs %s reference (%s, %s)\n", mpath.c_str(), mode.c_str(), pixfmt.c_str(), isV210 ? "v210" : "rgba16f → Y'CbCr");
+    printf("%s vs %s reference (%s, %s)\n", mpath.c_str(), mode.c_str(), pixfmt.c_str(), isV210 ? "v210" : "raw R'G'B' → Y'CbCr");
     allY.print("Y all"); aY[0].print("Y field 1"); aY[1].print("Y field 2");
     allC.print("C all"); aCb[0].print("Cb field 1"); aCb[1].print("Cb field 2"); aCr[0].print("Cr field 1"); aCr[1].print("Cr field 2");
     printf("  rows with mean |dC| <= 2: %ld / %d (%.3f %%); worst row %d (%.3f)\n", rowsOk, H, 100.0 * rowsOk / H, worstRowY, worstRow);

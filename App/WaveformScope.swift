@@ -40,6 +40,31 @@ func scopeBucketWidth(_ width: CGFloat, min lo: Int, max hi: Int) -> Int {
     return Swift.max(lo, Swift.min(hi, snapped))
 }
 
+/// The value scopes' trace-image height: the plot's height in DEVICE PIXELS, so the image is drawn 1:1 (docs/BUGS.md,
+/// "scope combing", 2026-12-11). `panelHeight` is the scope panel's height in points (its GeometryReader); the plot is
+/// that less the header strip and the two vertical insets, which is the frame the trace image is drawn in.
+///
+/// ⚠️ THE MODEL AND THE VIEW MUST GET THE SAME NUMBER, SO BOTH CALL THIS. The model builds an image this tall; the view
+/// draws an image of exactly this height at `height / scale` points, so one image row is one device pixel and the
+/// nearest-neighbor draw neither drops nor repeats a row. An image of any other height (one built before a resize
+/// landed) is stretched to the plot as before, until the re-sample the new height triggers replaces it.
+func scopePlotRows(panelHeight: CGFloat, scale: CGFloat) -> Int {
+    let points = panelHeight - scopeHeaderHeight - 2 * scopePlotInset
+    let s = scale > 0 ? scale : 1
+    return Swift.max(scopePlotRowsMin, Swift.min(scopePlotRowsMax, Int((points * s).rounded())))
+}
+/// A floor so a collapsed panel still builds a valid image, and a ceiling far above any tray on a 2× display.
+let scopePlotRowsMin = 16
+let scopePlotRowsMax = 4096
+
+/// The height, in points, to draw a value scope's trace image at: exactly `img.height / scale` when the image was built
+/// for this panel (`scopePlotRows`), so it lands 1:1 on device pixels; nil (fill the plot, as before) for an image built
+/// at another height, which is replaced by the re-sample the new height triggers.
+func scopeTraceFrameHeight(_ img: CGImage, panelHeight: CGFloat, scale: CGFloat) -> CGFloat? {
+    let s = scale > 0 ? scale : 1
+    return img.height == scopePlotRows(panelHeight: panelHeight, scale: s) ? CGFloat(img.height) / s : nil
+}
+
 // MARK: - Source-colorspace header labels (shared by the matrix-aware scopes)
 
 /// Short YCbCr-matrix label for scope headers, in the canonical "Rec." form (period + space) that the
@@ -68,13 +93,23 @@ func gamutPrimariesLabel(_ code: Int?) -> String {
 // because it feeds the gain the models compute on the main thread.
 let baseGain: Float = 2.0      // dense bins reach full white a bit before the very max (was 1.6, +25%)
 
-/// Trace-image pixel height (rows) for the waveform. The GPU 1024-bin histogram is
-/// mapped down to this many rows in the trace-build; the image is then scaled to fill
-/// the panel. Taller = sharper (less upscale of the small image), at a tiny CPU cost on
-/// the ~1MB histogram. A/B lever: try 256 / 512 / 1024 — best kept a power-of-2 divisor
-/// of the 1024 GPU bins so the group-sum is exact (any value ≤1024 still counts every
-/// pixel — see ScopeTrace.waveformPixels — but divisors map cleanest).
-let waveformDisplayRows = 512
+/// The value scopes' (waveform, parade, YRGB) gain at intensity 1.0 (docs/BUGS.md, "scope flicker", 2026-12-11).
+///
+/// ⚠️ NOT `baseGain`, AND A DIFFERENT UNIT. These three scopes no longer divide by the frame's densest bin: each bin is
+/// taken against its column's fair share (`ScopeTrace.brightness(relative:gain:)`, 1.0 = 1/1024 of the column). At 0.14 a
+/// bin holding about 7× its fair share reaches full white at default intensity. `baseGain` stays 2.0 for the
+/// vectorscope, which still normalizes to its own densest bin and is unchanged.
+///
+/// How 0.14 was chosen: on three UHD 10-bit test images (a mandelbrot, testsrc2 and a noisy gradient), the trace's mean
+/// brightness over its lit pixels at default intensity has a geometric-mean ratio of about 1.0 to 0.9.9's. Per-image the
+/// look differs, by design: 0.9.9 lit only the frame's densest bins on images with large flat areas (2–17% of the plot),
+/// and now everything above the haze floor shows. Before/after figures are in BUGS.md.
+let valueScopeBaseGain: Float = 0.14
+
+/// The trace image's height before the view has reported its plot (`scopePlotRows`). Every image after that is
+/// built at the plot's device-pixel height and drawn 1:1; until 2026-12-11 every image was a fixed 512 rows scaled
+/// to the plot by nearest neighbor (docs/BUGS.md, "scope combing").
+let scopeInitialPlotRows = 512
 
 // MARK: - Vertical scale (waveform + parade value axis)
 
@@ -656,15 +691,24 @@ final class WaveformScopeModel: ObservableObject {
     private let maxColumns = 1024
 
     /// Histogram precision: TRUE 10-bit (1024 luma bins), read straight off the rgb10a2
-    /// offscreen by waveformKernel. buildTraceImage maps 1024 → waveformDisplayRows for the
-    /// panel. The histogram is scopeW*1024*4 ≈ 1–4MB — tiny (no full-frame readback).
+    /// offscreen by waveformKernel. buildTraceImage maps 1024 → `plotRows` (the plot's device-pixel height). The histogram is scopeW*1024*4 ≈ 1–4MB — tiny (no full-frame readback).
     private let gpuLumaBins = 1024
 
     /// Track the scope's rendered slot width so the per-column histogram resolution
     /// scales with display width (wider scope -> finer detail, no upscaling smear).
     func setDisplayWidth(_ width: CGFloat) {
         let w = scopeBucketWidth(width, min: minColumns, max: maxColumns)
-        if w != columns { columns = w }
+        if w != columns { columns = w; requestSample() }
+    }
+
+    /// The trace image's height: the plot's height in device pixels (`scopePlotRows`), so the view draws it 1:1. Set by
+    /// the view on appear and whenever the panel's height or the display scale changes; a change re-samples at once, so
+    /// a paused frame is rebuilt at the new height instead of being stretched.
+    private var plotRows = scopeInitialPlotRows
+
+    func setPlotHeight(panelHeight: CGFloat, scale: CGFloat) {
+        let rows = scopePlotRows(panelHeight: panelHeight, scale: scale)
+        if rows != plotRows { plotRows = rows; requestSample() }
     }
 
     // Render-coupled sampling state (all touched only on main). `active` = this scope is
@@ -701,7 +745,7 @@ final class WaveformScopeModel: ObservableObject {
     /// kernel's Kr/Kb). A new frame arrives through `frameRendered`, not here.
     private var sampleInputs: [AnyHashable] {
         [Preferences.shared.waveformIntensity, Preferences.shared.globalScopeIntensity,
-         Preferences.shared.waveformTraceColorHex, columns, renderer?.pictureMatrixCode]
+         Preferences.shared.waveformTraceColorHex, columns, plotRows, renderer?.pictureMatrixCode]
     }
     /// `sampleInputs` as of the last sample issued.
     private var sampledWith: [AnyHashable]?
@@ -775,8 +819,8 @@ final class WaveformScopeModel: ObservableObject {
         cleared = false   // a real new cycle — allow its publish (supersedes any prior blank request)
 
         // Snapshot the effective gain on the main thread (Preferences read here):
-        // baseGain × this scope's intensity × the global master.
-        let gain = baseGain
+        // valueScopeBaseGain × this scope's intensity × the global master.
+        let gain = valueScopeBaseGain
             * Float(Preferences.shared.waveformIntensity)
             * Float(Preferences.shared.globalScopeIntensity)
         // Trace hue (snapshot on main); brightness stays the intensity's job.
@@ -787,10 +831,11 @@ final class WaveformScopeModel: ObservableObject {
         // here on the GPU completion thread (a fast -O ScopeTrace call), then hops to main to
         // publish.
         let scopeW = columns
+        let rows = plotRows      // snapshot on main, like the gain
         let bins = gpuLumaBins   // true 10-bit histogram, full source resolution
         let issued = renderer.computeWaveformGPU(scopeW: scopeW, bins: bins, rowStride: gpuRowStride) { [weak self] hist, sw, b in
             guard let self else { return }
-            let img = self.buildTraceImage(histogram: hist, scopeW: sw, bins: b, gain: gain, color: color)
+            let img = self.buildTraceImage(histogram: hist, scopeW: sw, bins: b, displayRows: rows, gain: gain, color: color)
             DispatchQueue.main.async {
                 if self.active, !self.cleared, let img { self.image = img }
                 #if DEBUG
@@ -820,14 +865,15 @@ final class WaveformScopeModel: ObservableObject {
     /// only the histogram's SOURCE differs (CPU bin loop vs waveformKernel). This is the
     /// small CPU pass (operates on the ~1MB histogram, not the frame).
     /// BGRA-agnostic RGBA output; row stride = scopeW*4.
-    private func buildTraceImage(histogram accum: [UInt32], scopeW: Int, bins: Int, gain: Float, color: (r: Float, g: Float, b: Float)) -> CGImage? {
-        guard scopeW > 0, bins > 0, accum.count >= scopeW * bins else { return nil }
-        // Trace-image height. Never more than the source bins (no invented rows): the GPU
-        // path (1024 bins) uses waveformDisplayRows; the CPU fallback (256 bins) caps at 256.
-        let displayRows = min(bins, max(1, waveformDisplayRows))
+    private func buildTraceImage(histogram accum: [UInt32], scopeW: Int, bins: Int, displayRows: Int, gain: Float,
+                                 color: (r: Float, g: Float, b: Float)) -> CGImage? {
+        guard scopeW > 0, bins > 0, displayRows > 0, accum.count >= scopeW * bins else { return nil }
+        // Trace-image height = the plot's device-pixel height (`plotRows`), so it is drawn 1:1. It may be more rows than
+        // bins on a tall plot: `ScopeTrace.displayRows` gives every row a window of at least two bins.
 
-        // Numeric build (downsample → maxCount → LUT → RGBA fill) is in ScopeTrace, compiled
-        // -O even in Debug so it's fast during development (it's ~100× slower under -Onone).
+        // Numeric build (rows: the mean of each window's non-empty bins → brightness against the column's fair share →
+        // curve LUT → RGBA fill) is in ScopeTrace, compiled -O even in Debug so it's fast during development (it's
+        // ~100× slower under -Onone). docs/BUGS.md, "scope combing" and "scope flicker" (2026-12-11).
         let pixels = ScopeTrace.waveformPixels(histogram: accum, scopeW: scopeW, bins: bins,
                                                displayRows: displayRows, gain: gain,
                                                colorR: color.r, colorG: color.g, colorB: color.b)
@@ -947,12 +993,13 @@ struct WaveformScopeView: View {
                         // .none (nearest-neighbor): keeps the thin bright trace crisp
                         // against black. A smoothing filter (.low/.high) would blur the
                         // trace into the background and read softer — the wrong direction
-                        // for a scope. Softness came from upscaling the small 256-row
-                        // image; the fix is the taller source (waveformDisplayRows), not
-                        // smoothing here. Sharpness lever if ever wanted: swap to .low.
+                        // for a scope. The image is built at the plot's device-pixel height
+                        // (`scopePlotRows`) and drawn at exactly that many pixels, so the
+                        // filter never has to drop or repeat a row (`scopeTraceFrameHeight`).
                         Image(decorative: img, scale: 1.0)
                             .resizable()
                             .interpolation(.none)
+                            .frame(height: scopeTraceFrameHeight(img, panelHeight: geo.size.height, scale: displayScale))
                             .padding(.vertical, scopePlotInset)
                             // Start the trace to the RIGHT of the label column (and left of the
                             // right-hand one, when a ruler uses it) so the labels stay readable.
@@ -967,8 +1014,13 @@ struct WaveformScopeView: View {
             .background(Color.black)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.15)))
-            .onAppear { model.setDisplayWidth(geo.size.width) }
+            .onAppear {
+                model.setDisplayWidth(geo.size.width)
+                model.setPlotHeight(panelHeight: geo.size.height, scale: displayScale)
+            }
             .onChange(of: geo.size.width) { _, w in model.setDisplayWidth(w) }
+            .onChange(of: geo.size.height) { _, h in model.setPlotHeight(panelHeight: h, scale: displayScale) }
+            .onChange(of: displayScale) { _, s in model.setPlotHeight(panelHeight: geo.size.height, scale: s) }
         }
     }
 
