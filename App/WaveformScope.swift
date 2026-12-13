@@ -356,10 +356,12 @@ enum ScopeScale: String, CaseIterable, Identifiable {
 enum ScopeVerticalScale: String, CaseIterable, Identifiable {
     case auto, sdr, pq, hlg
     var id: String { rawValue }
-    var label: String {
+    /// Gear label. The SDR row names the unit Settings ▸ Scopes & Guides ▸ SDR scope scale has chosen ("SDR (10-bit)",
+    /// "SDR (IRE)"), the same tag the header shows under SDR, so the gear says what an SDR ruler will read in.
+    func label(sdrScale: ScopeScale) -> String {
         switch self {
         case .auto: return "Auto (follow source)"
-        case .sdr:  return "SDR (%/code)"
+        case .sdr:  return "SDR (\(sdrScale.headerTag))"
         case .pq:   return "PQ (nits)"
         case .hlg:  return "HLG (% + nits)"
         }
@@ -1275,7 +1277,7 @@ struct ValueGraticuleKey: Equatable {
 }
 
 /// Draw one LAYER of the active transfer-aware graticule onto a value-axis scope. Dispatches on the
-/// RESOLVED ruler; SDR falls through to the %/code graticule. Shared by waveform + parade so both
+/// RESOLVED ruler; SDR falls through to the code/IRE graticule. Shared by waveform + parade so both
 /// annotate the same axis identically. Each scope calls this twice, once per layer: `.underTrace`
 /// below its trace image, `.overTrace` above it (see `ScopeGraticuleLayer`).
 func drawActiveValueGraticule(_ ctx: GraphicsContext, size: CGSize,
@@ -1578,10 +1580,10 @@ struct ScopeValueAxisGear: View {
 
     var body: some View {
         ScopeGear(title: "Vertical scale & reference markers",
-                  help: "Vertical scale: Auto follows the source transfer (PQ→nits, HLG→%/nits); force a ruler to annotate untagged media or A/B. Reference markers are this scope's own: type a value in the active ruler's units. Storage is a normalized height, so switching rulers re-labels a marker rather than moving it. The trace never changes.") {
+                  help: "Vertical scale: Auto follows the source transfer (PQ→nits, HLG→%/nits, otherwise SDR); SDR reads in the unit set in Settings ▸ Scopes & Guides ▸ SDR scope scale. Force a ruler to annotate untagged media or A/B. Reference markers are this scope's own: type a value in the active ruler's units. Storage is a normalized height, so switching rulers re-labels a marker rather than moving it. The trace never changes.") {
             ScopeGearSectionHeader("Vertical scale · transfer", isFirst: true)
             ForEach(ScopeVerticalScale.allCases) { s in
-                ScopeGearRadioRow(label: s.label, selected: verticalScale == s) { verticalScale = s }
+                ScopeGearRadioRow(label: s.label(sdrScale: sdrScale), selected: verticalScale == s) { verticalScale = s }
             }
             ScopeGearSectionHeader("Reference markers")
             UserLineRow(label: "Marker 1", isOn: $line1On, position: $line1Position,

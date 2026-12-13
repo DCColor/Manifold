@@ -65,7 +65,7 @@ your streams back.
 
 | Setting | What it does | Default |
 |---|---|---|
-| **Scope scale** | **8-bit (0–255)**, **10-bit (0–1023)** or **IRE (0–100)**, for SDR pictures. PQ and HLG pictures use their own scales. | 10-bit (0–1023) |
+| **SDR scope scale** | **8-bit (0–255)**, **10-bit (0–1023)** or **IRE (0–100)**. Applies when the Waveform, Parade or YRGB Parade shows SDR. Their gear chooses SDR, PQ or HLG under **Vertical scale · transfer**; **Auto (follow source)** follows the source. PQ and HLG use their own scales. | 10-bit (0–1023) |
 | **Scope brightness** | Brightens or dims every scope's trace, on top of each scope's own intensity. The number is a multiple of normal. | 1.0× |
 | **Grid brightness** | How bright the scale lines (the graticule) are. At the lowest setting the lines go and the labels stay. The audio meters don't use it. The number is a multiple of normal. | 1.0× |
 | **Marker text size** | **Small**, **Medium** or **Large**, for the Markers list. | Medium |
@@ -74,7 +74,7 @@ your streams back.
 | **Guide line color**, **Guide line width** | The line around a frame guide. | White, 2 pt |
 | **Social safe zone color**, **width**, **opacity** (under **Social media safe zones**) | How the social media safe zone lines are drawn. | Yellow, 1 pt, 75% |
 
-![Settings ▸ Scopes & Guides: Scope scale, Scope brightness, Grid brightness, Marker text size, and the guide colors](images/settings-scopes.png)
+![Settings ▸ Scopes & Guides: SDR scope scale, Scope brightness, Grid brightness, Marker text size, and the guide colors](images/settings-scopes.png)
 
 ### DeckLink Output
 

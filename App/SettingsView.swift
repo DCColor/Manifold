@@ -568,11 +568,15 @@ private struct ScopesSettingsPane: View {
     var body: some View {
         Form {
             Section("Scopes") {
-                Picker("Scope scale", selection: $scopeScale) {
+                // Stored under "scopeScale" as before, so a saved choice carries over. Read only where the ruler resolves
+                // to SDR (`drawActiveValueGraticule`, `userLineUnit`, `valueScopeHeaderSuffix`); PQ and HLG ignore it.
+                Picker("SDR scope scale", selection: $scopeScale) {
                     ForEach(ScopeScale.selectable) { scale in
                         Text(scale.label).tag(scale)
                     }
                 }
+                SettingsCaption("Applies when the Waveform, Parade or YRGB Parade shows SDR. Their gear chooses SDR, PQ or "
+                                + "HLG; Auto follows the source.")
                 LabeledContent("Scope brightness") {
                     HStack(spacing: 8) {
                         Image(systemName: "sun.min").foregroundStyle(.secondary)

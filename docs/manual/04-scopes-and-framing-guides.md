@@ -41,12 +41,14 @@ Most scopes have, along their top edge:
 #### Waveform, Parade and YRGB Parade
 
 The scale follows the picture: SDR is shown in code values or IRE, PQ in nits, and HLG in percent and nits. In the
-gear, under **Vertical scale · transfer**, you can choose **Auto (follow source)** or a fixed scale. One setting covers
-all three scopes. "(set)" after the scale in the header means you've chosen a fixed scale.
+gear, under **Vertical scale · transfer**, you can choose **Auto (follow source)** or a fixed scale: **SDR**, **PQ
+(nits)** or **HLG (% + nits)**. The SDR choice names its unit, for example **SDR (10-bit)** or **SDR (IRE)**; change
+the unit with **SDR scope scale** in Settings (below). One setting covers all three scopes. "(set)" after the scale in the header means you've chosen a fixed scale.
 
 ![The Waveform's gear open: Vertical scale · transfer and Reference markers](images/scopes-waveform-gear.png)
 
-Under **Reference markers**, turn on **Marker 1** or **Marker 2** and type a level to draw a line at it.
+Under **Reference markers**, turn on **Marker 1** or **Marker 2** and type a level to draw a line at it. The level is
+in the scale's own unit, shown beside the field: code values or IRE for SDR, nits for PQ, percent for HLG.
 
 Picking a trace color on Parade or YRGB Parade turns both parades one color. The reset arrow brings back red, green
 and blue.
@@ -81,12 +83,13 @@ not true peaks.
 
 Choose **Manifold ▸ Settings…** and click **Scopes & Guides**:
 
-- **Scope scale:** **8-bit (0–255)**, **10-bit (0–1023)** or **IRE (0–100)**, for SDR pictures.
+- **SDR scope scale:** **8-bit (0–255)**, **10-bit (0–1023)** or **IRE (0–100)**. Applies when a scope shows SDR;
+  each scope's gear chooses SDR, PQ or HLG, and **Auto** follows the source.
 - **Scope brightness:** brightens or dims every scope's trace.
 - **Grid brightness:** how bright the scale lines (the graticule) are. At the lowest setting the lines go and the labels stay.
 - **Marker text size:** the size of the Markers list.
 
-![Settings ▸ Scopes & Guides: Scope scale, Scope brightness, Grid brightness, Marker text size, and the guide colors](images/settings-scopes.png)
+![Settings ▸ Scopes & Guides: SDR scope scale, Scope brightness, Grid brightness, Marker text size, and the guide colors](images/settings-scopes.png)
 
 ### Framing guides
 
