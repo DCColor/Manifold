@@ -152,6 +152,15 @@ enum RasterSize: String, CaseIterable, Identifiable, Hashable {
 /// bound the window, the measurement is what is true and the request is not.
 enum RasterReadout {
 
+    /// The readout as assistive technology says it: "Fit · 142%" → "Fit, 142 percent", "100% — 3840×2160" →
+    /// "100 percent, 3840 by 2160". Accessibility only; the readout draws `text(for:…)` unchanged.
+    static func spoken(_ text: String) -> String {
+        text.replacingOccurrences(of: " · ", with: ", ")
+            .replacingOccurrences(of: " — ", with: ", ")
+            .replacingOccurrences(of: "%", with: " percent")
+            .replacingOccurrences(of: "×", with: " by ")
+    }
+
     /// Build the readout, or nil when there is nothing honest to say (no source, nothing drawn yet).
     ///
     /// - Parameters:

@@ -959,18 +959,21 @@ struct WaveformScopeView: View {
                                     selection: slotSelection)
                     ScopeValueAxisGear(line1On: $line1On, line1Position: $line1Position,
                                        line2On: $line2On, line2Position: $line2Position,
-                                       active: activeScale, sdrScale: scopeScale)
+                                       active: activeScale, sdrScale: scopeScale, scopeName: "Waveform")
                     Spacer(minLength: 4)
                     Image(systemName: "sun.max")
                         .font(.system(size: 8))
                         .foregroundStyle(.white.opacity(0.4))
+                        .accessibilityHidden(true)
                     Slider(value: Preferences.shared.waveformIntensityBinding,
                            in: Preferences.scopeIntensityRange)
                         .controlSize(.mini)
                         .frame(width: 70)
+                        .accessibilityLabel("Waveform Intensity")
                     ColorPicker("", selection: Preferences.shared.waveformTraceColorBinding)
                         .labelsHidden()
                         .controlSize(.mini)
+                        .accessibilityLabel("Waveform Trace Color")
                     Button {
                         Preferences.shared.waveformTraceColorHex = Preferences.defaultWaveformTraceColorHex
                     } label: {
@@ -980,6 +983,7 @@ struct WaveformScopeView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.white.opacity(0.5))
                     .help("Reset trace color")
+                    .accessibilityLabel("Reset Waveform Trace Color")
                 }
                 .padding(.horizontal, 6)
                 .frame(height: scopeHeaderHeight)
@@ -1479,6 +1483,7 @@ struct UserLineRow: View {
                 .font(.caption)
                 .focused($focused)
                 .onSubmit { commit() }
+                .accessibilityLabel("\(label) Position")
             Text(unit.suffix)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -1577,10 +1582,13 @@ struct ScopeValueAxisGear: View {
     /// `.auto` it depends on the source's transfer code, which only the scope's model carries.
     let active: ActiveVerticalScale
     let sdrScale: ScopeScale
+    /// The owning scope's name ("Waveform"), for the gear's accessibility label. Not drawn.
+    let scopeName: String
 
     var body: some View {
         ScopeGear(title: "Vertical scale & reference markers",
-                  help: "Vertical scale: Auto follows the source transfer (PQ→nits, HLG→%/nits, otherwise SDR); SDR reads in the unit set in Settings ▸ Scopes & Guides ▸ SDR scope scale. Force a ruler to annotate untagged media or A/B. Reference markers are this scope's own: type a value in the active ruler's units. Storage is a normalized height, so switching rulers re-labels a marker rather than moving it. The trace never changes.") {
+                  help: "Vertical scale: Auto follows the source transfer (PQ→nits, HLG→%/nits, otherwise SDR); SDR reads in the unit set in Settings ▸ Scopes & Guides ▸ SDR scope scale. Force a ruler to annotate untagged media or A/B. Reference markers are this scope's own: type a value in the active ruler's units. Storage is a normalized height, so switching rulers re-labels a marker rather than moving it. The trace never changes.",
+                  accessibilityName: "\(scopeName) Options") {
             ScopeGearSectionHeader("Vertical scale · transfer", isFirst: true)
             ForEach(ScopeVerticalScale.allCases) { s in
                 ScopeGearRadioRow(label: s.label(sdrScale: sdrScale), selected: verticalScale == s) { verticalScale = s }

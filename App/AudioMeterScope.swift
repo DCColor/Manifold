@@ -536,6 +536,7 @@ struct AudioMeterScopeView: View {
                         }
                         .buttonStyle(.plain)
                         .help("Clear all clip indicators")
+                        .accessibilityLabel("Clear All Clip Indicators")
                     }
                 }
                 .padding(.horizontal, 6)
@@ -613,7 +614,7 @@ struct AudioMeterScopeView: View {
                 ForEach(Array(model.channels.enumerated()), id: \.offset) { index, ch in
                     VStack(spacing: 2) {
                         clipIndicator(for: ch, index: index)
-                        bar(ch, width: barWidth, height: max(plotHeight, 1))
+                        bar(ch, channel: index, width: barWidth, height: max(plotHeight, 1))
                         // The element that answers "WHICH channel is it" — a declared role where
                         // the file states one, the channel number where it does not. See
                         // `channelLabel(_:)`. Same legibility standard as the graticule labels:
@@ -648,9 +649,15 @@ struct AudioMeterScopeView: View {
             .contentShape(Rectangle())
             .onTapGesture { model.clearClip(channel: index) }
             .help(ch.clipped ? "Clipped — click to reset" : "No clipping")
+            // Accessibility only: a button that resets this channel's latch, as the click does.
+            .accessibilityElement()
+            .accessibilityLabel("Channel \(index + 1) Clip")
+            .accessibilityValue(ch.clipped ? "Clipped" : "None")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.clearClip(channel: index) }
     }
 
-    private func bar(_ ch: AudioMeterModel.Channel, width: CGFloat, height: CGFloat) -> some View {
+    private func bar(_ ch: AudioMeterModel.Channel, channel: Int, width: CGFloat, height: CGFloat) -> some View {
         let level = MeterScale.position(ofDB: ch.db)
         let hold = MeterScale.position(ofDB: ch.holdDB)
         return ZStack(alignment: .bottom) {
@@ -678,6 +685,10 @@ struct AudioMeterScopeView: View {
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 1))
+        // Accessibility only: the bar as one element, its level in dBFS.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Channel \(channel + 1)")
+        .accessibilityValue(ch.db.isFinite ? String(format: "%.1f dBFS", ch.db) : "Silent")
     }
 
     /// Tick lines + dB labels, drawn across the whole plot so the compression is visible as
@@ -881,7 +892,8 @@ struct MeterOptionsGear: View {
 
     var body: some View {
         ScopeGear(title: "Meter options",
-                  help: "Reference marker: one line across every channel, typed in dBFS. Read against sample peak — this meter does not measure true peak, so a marker set to a true-peak delivery ceiling is not a true-peak check.") {
+                  help: "Reference marker: one line across every channel, typed in dBFS. Read against sample peak — this meter does not measure true peak, so a marker set to a true-peak delivery ceiling is not a true-peak check.",
+                  accessibilityName: "Audio Meter Options") {
             ScopeGearSectionHeader("Reference marker", isFirst: true)
             MeterMarkerRow(isOn: $markerOn, db: $markerDB)
         }
@@ -933,6 +945,7 @@ struct MeterMarkerRow: View {
                 .font(.caption)
                 .focused($focused)
                 .onSubmit { commit() }
+                .accessibilityLabel("Marker Level (dBFS)")
             Text("dBFS")
                 .font(.caption2)
                 .foregroundStyle(.secondary)

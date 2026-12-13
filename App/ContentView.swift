@@ -75,6 +75,8 @@ struct ScopeSlotHeader: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .accessibilityLabel("Scope")
+                .accessibilityValue(selection.wrappedValue.displayName)
             } else {
                 Text(name)
                     .font(.system(size: 9, design: .monospaced))
@@ -157,6 +159,8 @@ struct ScopeGear<Content: View>: View {
     let title: String
     /// Tooltip on the gear itself.
     let help: String
+    /// What assistive technology calls the gear ("Waveform Options"). Not drawn.
+    let accessibilityName: String
     let content: Content
 
     /// Popover presentation is the gear's OWN state, not the scope's. Each slot's gear opens and
@@ -167,9 +171,10 @@ struct ScopeGear<Content: View>: View {
     /// matches the `Menu { … }` this replaced: constructed when the owning scope's `body` runs.
     /// `ScopeValueAxisGear`'s position submenus read the current position to build their own titles,
     /// which a deferred closure would sample at a different moment.
-    init(title: String, help: String, @ViewBuilder content: () -> Content) {
+    init(title: String, help: String, accessibilityName: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.help = help
+        self.accessibilityName = accessibilityName
         self.content = content()
     }
 
@@ -182,6 +187,7 @@ struct ScopeGear<Content: View>: View {
         .buttonStyle(.plain)
         .fixedSize()
         .help(help)
+        .accessibilityLabel(accessibilityName)
         .popover(isPresented: $isOpen, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).padding(.bottom, 2)
@@ -244,6 +250,8 @@ struct ScopeGearRadioRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -816,7 +824,7 @@ struct ContentView: View {
             if chrome.sameAsLastWindow, chrome.rasterSize != .lastWindow { chrome.rasterSize = .lastWindow }
             // The fit scale on every file change in this mode, and the title marker above 100% (written here and when
             // a resize ends, never per drag tick: `WindowDeck.updateScaleMarker`).
-            if chrome.sameAsLastWindow { showRasterNotice() }
+            if chrome.sameAsLastWindow { showRasterNotice(announce: true) }
             deck.updateScaleMarker()
             RasterMenuState.shared.setNeedsRefresh()
             DisplayTransformMenuState.shared.setNeedsRefresh()
@@ -1233,6 +1241,8 @@ struct ContentView: View {
             .padding(.vertical, 7)
             .background(.black.opacity(0.6), in: shape)
             .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+            // Spoken as the announcement says it ("Fit, 142 percent"), not symbol by symbol.
+            .accessibilityLabel(RasterReadout.spoken(rasterNotice ?? ""))
     }
 
     /// Is this a file the app should ACCEPT and try to open — which is a different question from
@@ -1251,7 +1261,7 @@ struct ContentView: View {
 
     /// Show (or refresh) the readout from CURRENT facts. Never takes the text from its caller — the
     /// three triggers below know that something moved, not what it moved to.
-    private func showRasterNotice() {
+    private func showRasterNotice(announce: Bool = false) {
         guard engine.mediaKind != .audioOnly,
               let text = RasterReadout.text(for: chrome.rasterSize,
                                             displaySize: engine.displaySize,
@@ -1259,6 +1269,13 @@ struct ContentView: View {
                                             fitScale: engine.displaySize.flatMap { deck.sizer.fitScale(source: $0) })
         else { return }
         rasterNotice = text
+        // A file change in "Same as last window" raises the Fit readout for 1.6 s: say it too, for assistive technology.
+        if announce {
+            let element: Any = deck.window.map { $0 as Any } ?? NSApp as Any
+            NSAccessibility.post(element: element, notification: .announcementRequested,
+                                 userInfo: [.announcement: RasterReadout.spoken(text),
+                                            .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
     }
 
 
@@ -1577,6 +1594,15 @@ struct ContentView: View {
                 )
             }
             .offset(y: -Self.dividerGrabHeight / 2)     // straddle the tray's top edge
+            // Accessibility only: the drag's job as an adjustable element, through the same clamp, in 20-pt steps.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Scopes Tray Height")
+            .accessibilityValue("\(Int(effectiveTrayHeight.rounded())) points")
+            .accessibilityAdjustableAction { direction in
+                let step: CGFloat = direction == .increment ? 20 : (direction == .decrement ? -20 : 0)
+                let next = clampedTrayHeight(effectiveTrayHeight + step)
+                if abs(next - chrome.trayHeight) > 0.01 { chrome.trayHeight = next }
+            }
     }
 
     /// Hairline is lit while hovered OR mid-drag — the drag half matters because the pointer leaves
@@ -2152,6 +2178,8 @@ struct ContentView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(inert)
+            .accessibilityLabel("Audio Track")
+            .accessibilityValue(audioTrackFaceLabel)
 
             Menu {
                 audioTrackMenuContent
@@ -2162,6 +2190,7 @@ struct ContentView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(inert)
+            .accessibilityLabel("Audio Track Options")
         }
         .foregroundStyle(.white.opacity(inert ? 0.35 : 0.9))
         .help(audioTrackHelp)
@@ -2292,6 +2321,8 @@ struct ContentView: View {
             .foregroundStyle(deckLink.isOutputting && !arbitrated ? Color.green
                              : .white.opacity(blocked ? 0.35 : 0.9))
             .help(buttonHelp + audioHelp)
+            .accessibilityLabel("DeckLink Output")
+            .accessibilityValue(Self.onOff(deckLink.isOutputting))
 
             Menu {
                 Section("Output device") {
@@ -2415,6 +2446,7 @@ struct ContentView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("DeckLink output options")
+            .accessibilityLabel("DeckLink Output Options")
             // The device picker and the audio destination are DEVICE controls too: switching the
             // output device stops and restarts the card, and the destination decides which window's
             // engine is muted. Neither belongs to a window that does not own the card.
@@ -2454,6 +2486,8 @@ struct ContentView: View {
                   ? "Streaming — \(DeckRegistry.shared.liveLabel(for: deck) ?? activeLiveSource?.displayLabel ?? "live") — "
                     + keys.helpText("click to stop", .disconnectLive)
                   : "Streaming — local mode; click to connect the first NDI source, or use the menu to pick")
+            .accessibilityLabel("Streaming")
+            .accessibilityValue(connecting ? "Connecting" : Self.onOff(mine))
 
             Menu {
                 streamingMenuContent
@@ -2464,6 +2498,7 @@ struct ContentView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Streaming sources")
+            .accessibilityLabel("Streaming Sources")
         }
         .disabled(arbitrated)
     }
@@ -2489,6 +2524,8 @@ struct ContentView: View {
             .help(captions.isLoaded
                   ? (captions.enabled ? "Subtitles on — click to hide" : "Subtitles off — click to show")
                   : "Load subtitles…")
+            .accessibilityLabel("Subtitles")
+            .accessibilityValue(captions.isLoaded ? Self.onOff(captions.enabled) : "None loaded")
 
             Menu {
                 Button(captions.isLoaded ? "Load different subtitles…" : "Load subtitles…") {
@@ -2514,6 +2551,7 @@ struct ContentView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Subtitle options")
+            .accessibilityLabel("Subtitle Options")
         }
         // File-only, same rule as loop: NDI takeover calls engine.stop(), which zeroes hasMedia,
         // so this self-disables for live sources. Captions over no picture are meaningless,
@@ -2776,6 +2814,7 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "lock.display")
                     .foregroundStyle(.white.opacity(0.75))
+                    .accessibilityHidden(true)
                 Text(message)
                     .font(.callout)
                     .foregroundStyle(.white)
@@ -2799,6 +2838,7 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "clock")
                     .foregroundStyle(.white.opacity(0.75))
+                    .accessibilityHidden(true)
                 Text(text)
                     .font(.callout)
                     .foregroundStyle(.white)
@@ -2840,6 +2880,7 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
                 Text(message)
                     .font(.callout)
                     .foregroundStyle(.white)
@@ -2852,6 +2893,8 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white.opacity(0.55))
+                .help("Close DeckLink output warning")
+                .accessibilityLabel("Close DeckLink output warning")
             }
             .padding(12)
             .frame(maxWidth: 520, alignment: .leading)
@@ -2871,6 +2914,7 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "speaker.slash.fill")
                     .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
                 Text(message)
                     .font(.callout)
                     .foregroundStyle(.white)
@@ -2883,6 +2927,8 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white.opacity(0.55))
+                .help("Close SDI sound warning")
+                .accessibilityLabel("Close SDI sound warning")
             }
             .padding(12)
             .frame(maxWidth: 520, alignment: .leading)
@@ -2903,6 +2949,7 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
                 Text(message)
                     .font(.callout)
                     .foregroundStyle(.white)
@@ -2933,6 +2980,7 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
                 Text(message)
                     .font(.callout)
                     .foregroundStyle(.white)
@@ -2945,6 +2993,8 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white.opacity(0.55))
+                .help("Close connection error")
+                .accessibilityLabel("Close connection error")
             }
             .padding(12)
             .frame(maxWidth: 520, alignment: .leading)
@@ -2993,6 +3043,7 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: notice.isFailure ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(notice.isFailure ? Color.orange : Color.green)
+                    .accessibilityHidden(true)
                 // The file name on the headline's line and never wrapped: one line, truncated in the middle, so a long name
                 // is never broken and hyphenated (Robbie, 2026-11-27). The detail sentence names no file or folder.
                 VStack(alignment: .leading, spacing: 2) {
@@ -3241,6 +3292,10 @@ struct ContentView: View {
                 // is what carries the point.
                 .help(position ? "Go to timecode — click, or type a number"
                                : (positionWhy ?? ""))
+                // Accessibility only: a button that opens Type a Timecode, as the click does, behind the same gate.
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { if position { transportKeys.begin() } }
+                .accessibilityAction(named: Self.typeTimecodeActionName) { if position { transportKeys.begin() } }
 
             // THE PLAYHEAD. A `TransportScrubber`, not a `Slider`, so it can draw the playhead
             // as a Ball or a Line (Settings ▸ Playback). Same contract as the Slider it
@@ -3313,7 +3368,8 @@ struct ContentView: View {
                         // 3. …and the transport resumes if it was running.
                         if wasPlayingBeforeScrub { engine.play() }
                     }
-                }
+                },
+                accessibilityPositionText: leadingReadout
             )
             // A stream has no duration, so this slider's range collapses to 0...0.1 and its
             // thumb sits pinned at zero. Inert AND operable-looking is the worst pairing.
@@ -3331,6 +3387,12 @@ struct ContentView: View {
                 .overlay(alignment: .topTrailing) { readoutModeTag }
                 .help(readoutHelp)
                 .onTapGesture { cycleReadout() }
+                // Accessibility only: the mode both readouts are in (the TC / FRAMES / TIME tag is hidden), and the click's cycle.
+                .accessibilityLabel("End")
+                .accessibilityValue(trailingReadout + ", " + Self.readoutWords(effectiveMode))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { cycleReadout() }
+                .accessibilityAction(named: "Cycle Readout Mode") { cycleReadout() }
         }
     }
 
@@ -3512,15 +3574,18 @@ struct ContentView: View {
             Section {
                 Button(keys.helpText("Export Frame…", .exportFrame)) { metalRenderer?.exportCurrentFrame() }
                     .disabled(!canExportFrame)
+                    .accessibilityLabel(keys.definition(.exportFrame).title)
                 // Directly below Export Frame (Robbie, 2026-11-15): the same image, through the share sheet, which hangs
                 // from this More control.
                 Button(keys.helpText(ShareLabel.title(pictureIsHDR: deck.pictureIsHDR), .shareFrame)) { shareFrame() }
                     .disabled(!canExportFrame)
+                    .accessibilityLabel(ShareLabel.title(pictureIsHDR: deck.pictureIsHDR))
                 Button("Framing Guides…") { showGuidesPanel = true }
                 if includesLoop {
                     Toggle(keys.helpText("Loop Playback", .loop),
                            isOn: Binding(get: { engine.isLooping }, set: { _ in engine.toggleLoop() }))
                         .disabled(!engine.hasMedia || !g.position)
+                        .accessibilityLabel(keys.definition(.loop).title)
                 }
             }
         } label: {
@@ -3534,6 +3599,8 @@ struct ContentView: View {
         .help(on.isEmpty ? "More" : "More — " + on.joined(separator: ", "))
         .background(ShareAnchorView { [shareAnchor] in shareAnchor.more = $0 })
         .accessibilityIdentifier("moreControls")
+        .accessibilityLabel("More")
+        .accessibilityValue(on.joined(separator: ", "))
         // "Framing Guides…" is a More item here, so its panel hangs off More (see `adaptiveButtonRows`).
         .popover(isPresented: $showGuidesPanel, arrowEdge: .bottom) {
             GuidesPanel()
@@ -3561,6 +3628,7 @@ struct ContentView: View {
             Image(systemName: "folder")
         }
         .help(keys.helpText("Open…", .fileOpen))
+        .accessibilityLabel(keys.definition(.fileOpen).title)
     }
 
     private func playButton(_ g: RowGates) -> some View {
@@ -3574,6 +3642,8 @@ struct ContentView: View {
         .foregroundStyle(position ? live : dim)
         .help(position ? keys.helpText(engine.isPlaying ? "Pause" : "Play", .playPause)
                        : (positionWhy ?? "Playback is in another window"))
+        // What a press does, as the glyph and the tooltip say. Test drivers find the transport by these two names.
+        .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
     }
 
     // ⚠️ FIXED GEOMETRY, AND THE JITTER WAS GEOMETRY (§8 item 17, MEASURED by Accessibility on HEAD
@@ -3592,6 +3662,17 @@ struct ContentView: View {
                     .frame(width: 26, alignment: .leading)
             }
             .help(keys.helpText(engine.isMuted ? "Unmute" : "Mute", .mute))
+            // Accessibility only. The fader is hidden from assistive technology until hovered, so the volume is
+            // adjustable here too, in the ⌘↑ / ⌘↓ step, saved as the fader saves it (`stepVolume`).
+            .accessibilityLabel("Mute")
+            .accessibilityValue(Self.onOff(engine.isMuted))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: stepVolume(0.1)
+                case .decrement: stepVolume(-0.1)
+                @unknown default: break
+                }
+            }
             Slider(
                 value: Binding(
                     get: { Double(engine.volume) },
@@ -3607,6 +3688,8 @@ struct ContentView: View {
             .opacity(volumeHovering ? 1 : 0)
             .allowsHitTesting(volumeHovering)
             .accessibilityHidden(!volumeHovering)
+            .accessibilityLabel("Volume")
+            .accessibilityValue("\(Int((engine.volume * 100).rounded())) percent")
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
@@ -3638,6 +3721,8 @@ struct ContentView: View {
             // clearest case of a disabled control drawn at full brightness — see the `dim` note above.
             .foregroundStyle(engine.isLooping ? Color.appYellow
                              : ((engine.hasMedia && position) ? live : dim))
+            .accessibilityLabel(keys.definition(.loop).title)
+            .accessibilityValue(Self.onOff(engine.isLooping))
     }
 
     private var guidesButton: some View {
@@ -3667,6 +3752,8 @@ struct ContentView: View {
             .popover(isPresented: $showGuidesPanel, arrowEdge: .bottom) {
                 GuidesPanel()
             }
+            .accessibilityLabel("Framing Guides")
+            .accessibilityValue(Self.onOff(guideMode != .off || safeLinesOn || broadcastSafeOn))
     }
 
     private var inspectorButton: some View {
@@ -3674,6 +3761,8 @@ struct ContentView: View {
             Image(systemName: "info.circle")
         }
         .help(keys.helpText("Inspector", .inspector))
+        .accessibilityLabel("Inspector")
+        .accessibilityValue(Self.onOff(showInspector))
     }
 
     private var flipButton: some View {
@@ -3694,6 +3783,7 @@ struct ContentView: View {
         }
         .help("Edit in Flip")
         .disabled(engine.currentURL == nil)
+        .accessibilityLabel("Edit in Flip")
     }
 
     // Refresh metadata — ALWAYS PRESSABLE, and lit when there is a reason to press it.
@@ -3733,6 +3823,15 @@ struct ContentView: View {
         .foregroundStyle(fileWatch.isHighlighted ? Color.appYellow : .white.opacity(0.9))
         .help(reloadHelp)
         .disabled(engine.currentURL == nil)
+        .accessibilityLabel("Refresh Metadata")
+        .accessibilityValue(reloadAccessibilityValue)
+    }
+
+    /// The reason the Refresh Metadata button is lit, for assistive technology (`reloadHelp`'s two cases); empty when it is not.
+    private var reloadAccessibilityValue: String {
+        if fileWatch.changedOnDisk { return "Changed on disk" }
+        if fileWatch.sentForEditing { return "Editing in Flip" }
+        return ""
     }
 
     /// What the Color control reads for a file with no picture to interpret, or nil.
@@ -3751,6 +3850,7 @@ struct ContentView: View {
         }
         .help(keys.helpText("Export Frame…", .exportFrame))
         .disabled(!canExportFrame)
+        .accessibilityLabel(keys.definition(.exportFrame).title)
     }
 
     /// Export Frame and Share Frame can act: THE SAME RULE AS File ▸ Export Frame, Share Frame and their keys
@@ -3769,6 +3869,7 @@ struct ContentView: View {
         .help(keys.helpText(ShareLabel.title(pictureIsHDR: deck.pictureIsHDR), .shareFrame))
         .disabled(!canExportFrame)
         .background(ShareAnchorView { [shareAnchor] in shareAnchor.shareButton = $0 })
+        .accessibilityLabel(ShareLabel.title(pictureIsHDR: deck.pictureIsHDR))
     }
 
     /// Share Frame…: Export Frame's frame as an SDR JPEG through the macOS share sheet, anchored to More (…) or, in Full, the
@@ -3792,6 +3893,8 @@ struct ContentView: View {
         }
         .foregroundStyle(chrome.showTray ? Color.appYellow : .white.opacity(0.9))
         .help(keys.helpText("Show or hide scopes", .scopesTray))
+        .accessibilityLabel("Scopes")
+        .accessibilityValue(Self.onOff(chrome.showTray))
     }
 
     // Display transform (§6.3 tiers 1–3) — Phase 2b. Next to the Color control because
@@ -3833,6 +3936,8 @@ struct ContentView: View {
         .help(keys.helpText(pinned ? "Always show controls: on" : "Always show controls", .alwaysShowControls))
         // Test drivers find the button by this, not by its help text, which names the shortcut.
         .accessibilityIdentifier("pinControls")
+        .accessibilityLabel(keys.definition(.alwaysShowControls).title)
+        .accessibilityValue(Self.onOff(pinned))
     }
 
     private var emptyState: some View {
@@ -3840,6 +3945,7 @@ struct ContentView: View {
             Image(systemName: "film")
                 .font(.system(size: 52, weight: .ultraLight))
                 .foregroundStyle(.white.opacity(0.45))
+                .accessibilityHidden(true)
             Text("Open a file — or connect a stream")
                 .font(.title3)
                 .foregroundStyle(.white.opacity(0.65))
@@ -4110,6 +4216,12 @@ struct ContentView: View {
             .offset(y: -9)
             .accessibilityHidden(true)
     }
+
+    /// An on/off control's accessibility value: the noun is the label, this is the state.
+    private static func onOff(_ on: Bool) -> String { on ? "On" : "Off" }
+
+    /// The leading readout's accessibility action: Type a Timecode, the catalog's title without its key notes.
+    private static let typeTimecodeActionName = "Type a Timecode"
 
     private static func readoutTag(_ mode: ReadoutMode) -> String {
         switch mode {

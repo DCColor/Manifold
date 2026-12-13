@@ -311,8 +311,22 @@ public final class PlayheadScrubber: NSView {
     /// The Line style's own gesture (see `mouseDown`).
     private var lineTracking = false
 
+    /// What assistive technology calls the control. Accessibility only: nothing is drawn from it.
+    public static let accessibilityName = "Playhead"
+
+    /// The position in words, as the owner shows it (the transport's timecode readout), for assistive technology.
+    /// Set as the value DESCRIPTION, so the numeric value stays the slider's and VoiceOver can still adjust it. In
+    /// Ball style the slider is the element; in Line style the slider is hidden and this view stands in. Not drawn.
+    public var accessibilityPositionText: String? {
+        didSet {
+            guard accessibilityPositionText != oldValue else { return }
+            slider.setAccessibilityValueDescription(accessibilityPositionText)
+        }
+    }
+
     public override init(frame: NSRect) {
         super.init(frame: frame)
+        slider.setAccessibilityLabel(Self.accessibilityName)
         slider.isContinuous = true
         slider.target = self
         slider.action = #selector(sliderMoved(_:))
@@ -462,6 +476,8 @@ public final class PlayheadScrubber: NSView {
     public override func accessibilityRole() -> NSAccessibility.Role? { .slider }
     public override func accessibilityValue() -> Any? { slider.doubleValue }
     public override func isAccessibilityEnabled() -> Bool { slider.isEnabled }
+    public override func accessibilityLabel() -> String? { Self.accessibilityName }
+    public override func accessibilityValueDescription() -> String? { accessibilityPositionText }
 
     /// The knob rect in this view's coordinates: where the ball is, or would be.
     public var knobRect: NSRect {

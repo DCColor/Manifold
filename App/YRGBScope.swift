@@ -247,20 +247,23 @@ struct YRGBScopeView: View {
                                     selection: slotSelection)
                     ScopeValueAxisGear(line1On: $line1On, line1Position: $line1Position,
                                        line2On: $line2On, line2Position: $line2Position,
-                                       active: activeScale, sdrScale: scopeScale)
+                                       active: activeScale, sdrScale: scopeScale, scopeName: "YRGB Parade")
                     Spacer(minLength: 4)
                     Image(systemName: "sun.max")
                         .font(.system(size: 8))
                         .foregroundStyle(.white.opacity(0.4))
+                        .accessibilityHidden(true)
                     Slider(value: Preferences.shared.yrgbIntensityBinding,
                            in: Preferences.scopeIntensityRange)
                         .controlSize(.mini)
                         .frame(width: 70)
+                        .accessibilityLabel("YRGB Parade Intensity")
                     // The RGB Parade's own mono controls, on the SAME preferences: picking a color here or there turns
                     // both scopes monochrome in it; reset returns both to color.
                     ColorPicker("", selection: Preferences.shared.paradeMonoColorBinding)
                         .labelsHidden()
                         .controlSize(.mini)
+                        .accessibilityLabel("Parade Monochrome Color")
                     Button { Preferences.shared.paradeMonochrome = false } label: {
                         Image(systemName: "arrow.counterclockwise")
                             .font(.system(size: 9))
@@ -268,6 +271,7 @@ struct YRGBScopeView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.white.opacity(0.5))
                     .help("Reset parade colors")
+                    .accessibilityLabel("Reset Parade Colors")
                 }
                 .padding(.horizontal, 6)
                 .frame(height: scopeHeaderHeight)

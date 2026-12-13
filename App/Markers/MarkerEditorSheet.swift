@@ -66,10 +66,10 @@ struct MarkerEditorSheet: View {
                 GridRow {
                     Text("Time").gridColumnAlignment(.trailing)
                     HStack(spacing: 14) {
-                        tcField($startText, field: .start, invalid: typedStart == nil,
+                        tcField($startText, field: .start, label: "Time", invalid: typedStart == nil,
                                 help: "As timecode entry: digits fill from the right (100 is 00:00:01:00); + or − for relative")
                         Text("Duration")
-                        tcField($durationText, field: .duration, invalid: typedDuration == nil || endPastFile,
+                        tcField($durationText, field: .duration, label: "Duration", invalid: typedDuration == nil || endPastFile,
                                 help: "As timecode entry: 100 is one second, 1 is one frame; + or − to lengthen or shorten")
                         Text("End").foregroundStyle(.secondary)
                         Text(endLabel).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
@@ -80,6 +80,7 @@ struct MarkerEditorSheet: View {
                     TextField("", text: $draft.name)
                         .textFieldStyle(.roundedBorder)
                         .focused($focus, equals: .name)
+                        .accessibilityLabel("Name")
                 }
                 GridRow(alignment: .top) {
                     Text("Notes").padding(.top, 4)
@@ -90,11 +91,13 @@ struct MarkerEditorSheet: View {
                         .padding(4)
                         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
                         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
+                        .accessibilityLabel("Notes")
                 }
                 GridRow {
                     Text("Keywords")
                     TextField("Separate keywords with commas", text: $keywordsText)
                         .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Keywords")
                 }
                 GridRow {
                     Text("Color")
@@ -136,7 +139,7 @@ struct MarkerEditorSheet: View {
         .onChange(of: startText) { refusal = nil }
     }
 
-    private func tcField(_ text: Binding<String>, field: Field, invalid: Bool, help: String) -> some View {
+    private func tcField(_ text: Binding<String>, field: Field, label: String, invalid: Bool, help: String) -> some View {
         TextField("", text: text)
             .font(.system(.body, design: .monospaced))
             .textFieldStyle(.roundedBorder)
@@ -145,6 +148,8 @@ struct MarkerEditorSheet: View {
             .focused($focus, equals: field)
             .onSubmit { field == .start ? commitStart() : commitDuration() }
             .help(help)
+            .accessibilityLabel(label)
+            .accessibilityValue(invalid ? text.wrappedValue + ", not a valid timecode" : text.wrappedValue)
     }
 
     /// The typed Time becomes the value and full SMPTE. Not a timecode: left as typed, in red.
@@ -216,6 +221,9 @@ struct MarkerEditorHost: View {
                 } else {
                     Text("This file has no frame rate to place a marker on.").padding(20)
                         .onTapGesture { model.cancelEditor() }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Closes")
+                        .accessibilityAction(named: "Close") { model.cancelEditor() }
                 }
             }
     }
@@ -253,13 +261,15 @@ struct MarkedTransportScrubber: View {
     var range: ClosedRange<Double>
     var onChange: (Double) -> Void
     var onEditingChanged: (Bool) -> Void
+    /// The position in words for assistive technology (`TransportScrubber`). Not drawn.
+    var accessibilityPositionText: String? = nil
 
     var body: some View {
         let flags = self.flags
         TransportScrubber(value: value, range: range, onChange: onChange, onEditingChanged: onEditingChanged,
                           markers: flags.map(\.track), onMarkerClicked: { i in
                               if flags.indices.contains(i) { markers.go(toFrame: flags[i].frame) }
-                          })
+                          }, accessibilityPositionText: accessibilityPositionText)
     }
 
     /// One flag and the frame a click on it goes to.

@@ -131,6 +131,8 @@ the pins, but reproducing them takes real time.
 - [ ] **1.0 release gate only (Robbie, 2026-11-28): all guide screenshots in place.** The preflight's "screenshot(s)
       still missing" lines read 0 for both guides (`docs/manual/SCREENSHOTS.md`). Not required for 0.9.x releases,
       which ship with the missing pictures left out
+- [ ] Scopes checked by eye on real 10-bit footage (Waveform, Parade, YRGB), paused, playing and scrubbing, at default
+      and high intensity.
 - [ ] A long soak of the release candidate (Play cycles, overnight or at least 3 hours, counting freezes,
       recoveries and slips) (Robbie, 2026-11-09)
       - **0.9.2 build 25:** met by the 2026-11-08/09 overnight run (`docs/CARD_CLOCK_FINDINGS.md` §10.15: 13.2 h

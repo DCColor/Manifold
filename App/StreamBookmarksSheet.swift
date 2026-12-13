@@ -478,6 +478,9 @@ struct StreamBookmarksSheet: View {
                 .onLongPressGesture(minimumDuration: .infinity,
                                     pressing: { revealPassphrase = $0 },
                                     perform: {})
+                // Accessibility only: a press-and-hold has no assistive equivalent, so "Show Key" shows the key and the
+                // same action, then named "Hide Key", masks it again.
+                .accessibilityAction(named: revealPassphrase ? "Hide Key" : "Show Key") { revealPassphrase.toggle() }
                 .help("Hold to show the passphrase")
                 .accessibilityLabel("Hold to show the passphrase")
         }

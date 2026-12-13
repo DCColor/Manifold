@@ -39,10 +39,11 @@ struct MarkersScopeView: View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 ScopeSlotHeader(name: "MARKERS", suffix: headerSuffix, selection: slotSelection)
-                ScopeGear(title: "Markers", help: "Thumbnails, text size, colors shown, start timecode") { gearContent }
+                ScopeGear(title: "Markers", help: "Thumbnails, text size, colors shown, start timecode",
+                          accessibilityName: "Marker Options") { gearContent }
                 Spacer(minLength: 4)
-                if let i = model.inPoint { markChip("IN \(label(i))") }
-                if let o = model.outPoint { markChip("OUT \(label(o))") }
+                if let i = model.inPoint { markChip("IN \(label(i))", name: "In Point", value: label(i)) }
+                if let o = model.outPoint { markChip("OUT \(label(o))", name: "Out Point", value: label(o)) }
             }
             .padding(.horizontal, 6)
             .frame(height: scopeHeaderHeight)
@@ -76,7 +77,7 @@ struct MarkersScopeView: View {
 
     /// One line always: in a narrow slot, or at Large, the chip shrinks to 70 % and then truncates, never wraps out of the
     /// 22 pt header (which would clip it).
-    private func markChip(_ text: String) -> some View {
+    private func markChip(_ text: String, name: String, value: String) -> some View {
         let m = textSize.metrics
         return Text(text)
             .font(.system(size: m.chip, weight: .semibold, design: .monospaced))
@@ -84,6 +85,8 @@ struct MarkersScopeView: View {
             .foregroundStyle(.white.opacity(0.75))
             .padding(.horizontal, m.chipPaddingH).padding(.vertical, m.chipPaddingV)
             .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 2))
+            .accessibilityLabel(name)
+            .accessibilityValue(value)
     }
 
     /// Mark ▸ Show Marker List's own action (`ShowMarkerListMenuItem`): `openWindow` on the one Markers `Window` scene, which
@@ -278,6 +281,11 @@ struct MarkerListBody: View {
                             .onTapGesture { click(r, in: shown) }
                             .contextMenu { contextItems(for: r, in: shown) }
                             .overlay { RowToolTip(text: rowHelp(r)) }
+                            // Accessibility only: one element per row, read as its tooltip, with the row menu's actions.
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel(rowHelp(r))
+                            .accessibilityAddTraits(selection.contains(r.id) ? .isSelected : [])
+                            .accessibilityActions { rowActions(r) }
                     }
                 }
             }
@@ -376,6 +384,21 @@ struct MarkerListBody: View {
             Button(picked.count == 1 ? "Regenerate Thumbnail" : "Regenerate \(picked.count) Thumbnails") {
                 model.regenerateThumbnails(frames: Set(picked.map(\.frame)))
             }
+        }
+    }
+
+    /// A row's accessibility actions: what its menu's Go to, Edit… and Delete do, for that one row. A file marker has no
+    /// Delete (it is read-only); its Edit… says so and offers Convert, as the menu's does.
+    @ViewBuilder
+    private func rowActions(_ r: MarkerListRow) -> some View {
+        switch r {
+        case .marker(let m):
+            Button("Go to Marker") { model.go(to: m) }
+            Button("Edit Marker") { model.openEditor(m) }
+            Button("Delete Marker") { model.delete([m.id]); selection.remove(r.id) }
+        case .chapter(let c):
+            Button("Go to \(c.kind.label)") { model.go(to: c) }
+            Button("Edit \(c.kind.label)") { model.showChapterNote(c) }
         }
     }
 
@@ -590,8 +613,11 @@ struct StartOverrideField: View {
                     .font(.system(.body, design: .monospaced))
                     .frame(width: 110)
                     .onSubmit { invalid = !model.setStartOverride(text) }
+                    .accessibilityLabel("Start Timecode")
                 Button("Set") { invalid = !model.setStartOverride(text) }
+                    .accessibilityLabel("Set Start Timecode")
                 Button("Reset") { text = fileLabel ?? "00:00:00:00"; invalid = !model.setStartOverride(nil) }
+                    .accessibilityLabel("Reset Start Timecode")
             }
             if invalid { Text("Not a timecode at this rate.").font(.caption).foregroundStyle(.red) }
             Text("Markers, the transport readout, timecode entry and Export Frame names all use it.")

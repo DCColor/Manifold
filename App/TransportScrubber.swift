@@ -22,6 +22,8 @@ struct TransportScrubber: NSViewRepresentable {
     /// Markers drawn above the bar, and a click on one's flag (docs/MARKERS_PLAN.md §4.3). None: drawn as before.
     var markers: [TrackMarker] = []
     var onMarkerClicked: ((Int) -> Void)? = nil
+    /// The position in words for assistive technology (the leading readout's text). Not drawn.
+    var accessibilityPositionText: String? = nil
 
     // Same keys and defaults as the Settings pickers; both read `PlayheadStyle`'s constants so the two
     // declarations cannot drift. The colour is the highlight's unless the playhead has its own: optional, because
@@ -50,6 +52,7 @@ struct TransportScrubber: NSViewRepresentable {
         scrubber.set(value: value, range: range)
         scrubber.onMarkerClicked = onMarkerClicked
         scrubber.markers = markers
+        scrubber.accessibilityPositionText = accessibilityPositionText
     }
 
     /// As wide as offered, as tall as the slider: the Slider's own sizing. The height is load-bearing —

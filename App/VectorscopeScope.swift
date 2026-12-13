@@ -427,7 +427,7 @@ struct VectorscopeScopeView: View {
     /// shortcut registry's and have no default since 2026-10-23 (they were ⌃⌥G and ⌃⌥B), so a hint shows only when
     /// the user has bound one (`ShortcutCenter.hint`).
     private var vectorscopeOptions: some View {
-        ScopeGear(title: "Vectorscope options", help: "Vectorscope options") {
+        ScopeGear(title: "Vectorscope options", help: "Vectorscope options", accessibilityName: "Vectorscope Options") {
             ScopeGearSectionHeader(ShortcutCenter.hint("Graticule reference", .vectorscopeGraticule), isFirst: true)
             ForEach(VectorscopeGraticule.allCases) { g in
                 ScopeGearRadioRow(label: g.label, selected: graticule == g) { graticule = g }
@@ -472,13 +472,16 @@ struct VectorscopeScopeView: View {
                     Image(systemName: "sun.max")
                         .font(.system(size: 8))
                         .foregroundStyle(.white.opacity(0.4))
+                        .accessibilityHidden(true)
                     Slider(value: Preferences.shared.vectorscopeIntensityBinding,
                            in: Preferences.scopeIntensityRange)
                         .controlSize(.mini)
                         .frame(width: 70)
+                        .accessibilityLabel("Vectorscope Intensity")
                     ColorPicker("", selection: Preferences.shared.vectorscopeTraceColorBinding)
                         .labelsHidden()
                         .controlSize(.mini)
+                        .accessibilityLabel("Vectorscope Trace Color")
                     Button {
                         Preferences.shared.vectorscopeTraceColorHex = Preferences.defaultVectorscopeTraceColorHex
                     } label: {
@@ -488,6 +491,7 @@ struct VectorscopeScopeView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.white.opacity(0.5))
                     .help("Reset trace color")
+                    .accessibilityLabel("Reset Vectorscope Trace Color")
                 }
                 .padding(.horizontal, 6)
                 // ── THE HEADER IS A CONTROL STRIP AND PINS TO THE TOP OF THE SLOT ───────────
@@ -1065,6 +1069,7 @@ struct VectorscopeTargetRow: View {
                 .font(.caption)
                 .focused($focused)
                 .onSubmit { commit() }
+                .accessibilityLabel("\(label) Color")
         }
         // NOT `.disabled(!isOn)` — the same deliberate divergence from `GuidesPanel` the other two
         // rows make: a colour is a property of the target whether or not it is being drawn, and

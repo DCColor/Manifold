@@ -361,7 +361,7 @@ struct CIEScopeView: View {
     /// KERNEL as well as the stored value. Assigning `useUV` directly would flip the overlay and
     /// leave the scatter plotting in the old mode.
     private var cieOptions: some View {
-        ScopeGear(title: "CIE options", help: "CIE options") {
+        ScopeGear(title: "CIE options", help: "CIE options", accessibilityName: "CIE Options") {
             ScopeGearSectionHeader(ShortcutCenter.hint("Mode", .cieSpace), isFirst: true)
             ScopeGearRadioRow(label: "u′v′ (1976)", selected: useUV) { modeBinding.wrappedValue = true }
             ScopeGearRadioRow(label: "xy (1931)", selected: !useUV) { modeBinding.wrappedValue = false }

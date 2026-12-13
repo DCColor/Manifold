@@ -446,4 +446,22 @@ final class PlayheadSliderTests: XCTestCase {
         let s = a.nsColor.usingColorSpace(.sRGB)!
         XCTAssertEqual(s.greenComponent, 230.0 / 255, accuracy: 1e-6)
     }
+
+    /// Accessibility metadata only (2026-12-12): both styles are named "Playhead" and carry the owner's position words as
+    /// the value DESCRIPTION, while the numeric value stays the slider's, so the control is still adjustable.
+    func testAccessibilityNameAndPositionText() {
+        let s = PlayheadScrubber(frame: .zero)
+        host(s, width: 480)
+        s.set(value: 12.5, range: 0...60)
+        s.accessibilityPositionText = "01:00:12:12"
+        s.style = .ball
+        XCTAssertEqual(s.slider.accessibilityLabel(), "Playhead")
+        XCTAssertEqual(s.slider.accessibilityValueDescription(), "01:00:12:12")
+        XCTAssertEqual(s.slider.doubleValue, 12.5)
+        s.style = .line
+        XCTAssertTrue(s.isAccessibilityElement())
+        XCTAssertEqual(s.accessibilityLabel(), "Playhead")
+        XCTAssertEqual(s.accessibilityValueDescription(), "01:00:12:12")
+        XCTAssertEqual(s.accessibilityValue() as? Double, 12.5)
+    }
 }

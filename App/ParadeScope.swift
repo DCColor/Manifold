@@ -261,19 +261,22 @@ struct ParadeScopeView: View {
                                     selection: slotSelection)
                     ScopeValueAxisGear(line1On: $line1On, line1Position: $line1Position,
                                        line2On: $line2On, line2Position: $line2Position,
-                                       active: activeScale, sdrScale: scopeScale)
+                                       active: activeScale, sdrScale: scopeScale, scopeName: "Parade")
                     Spacer(minLength: 4)
                     Image(systemName: "sun.max")
                         .font(.system(size: 8))
                         .foregroundStyle(.white.opacity(0.4))
+                        .accessibilityHidden(true)
                     Slider(value: Preferences.shared.paradeIntensityBinding,
                            in: Preferences.scopeIntensityRange)
                         .controlSize(.mini)
                         .frame(width: 70)
+                        .accessibilityLabel("Parade Intensity")
                     // Pick a color -> monochrome in that color.
                     ColorPicker("", selection: Preferences.shared.paradeMonoColorBinding)
                         .labelsHidden()
                         .controlSize(.mini)
+                        .accessibilityLabel("Parade Monochrome Color")
                     // Reset -> standard RGB columns.
                     Button { Preferences.shared.paradeMonochrome = false } label: {
                         Image(systemName: "arrow.counterclockwise")
@@ -282,6 +285,7 @@ struct ParadeScopeView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.white.opacity(0.5))
                     .help("Reset parade colors")
+                    .accessibilityLabel("Reset Parade Colors")
                 }
                 .padding(.horizontal, 6)
                 .frame(height: scopeHeaderHeight)
