@@ -152,6 +152,100 @@ final class VirtualTimelineTests: XCTestCase {
         }
     }
 
+    // MARK: - A run never starts before its anchor (1.0)
+
+    /// Every timed pull of a replay: its slot, the frame handed, the step from the frame before it, and `timedRun` after it.
+    private func timedPulls(_ pulls: [(slot: Int64, host: Double, clock: Double)]) -> [(slot: Int64, pts: Double, step: Double, run: Int)] {
+        var t = VirtualTimeline()
+        var out: [(slot: Int64, pts: Double, step: Double, run: Int)] = []
+        for p in pulls {
+            let before = t.handed
+            let r = t.pull(index: p.slot, host: p.host, clock: p.clock, frame: f)
+            if r.timed { out.append((p.slot, r.pts, r.pts - before, t.timedRun)) }
+        }
+        return out
+    }
+
+    /// The rc100-ao48-sdi-1 pulls as `noteDeckLinkVirtualPull` read them, `lag` seconds before the log line (as `rc96(lag:)`).
+    private func rc100(lag: Double) -> [(slot: Int64, host: Double, clock: Double)] {
+        var previous: Double?
+        return RC100AO48SDI1.pulls.map { p in
+            defer { previous = p.clock }
+            let running = previous.map { p.clock - $0 > 1e-4 } ?? false
+            return (p.slot, p.host - lag, running ? p.clock - lag : p.clock)
+        }
+    }
+
+    /// The 1.0 build 34 candidate's skip (rc100-ao48-sdi-1, Play 41): the Play's first timed pull had its target just before the
+    /// anchor, the grid rounded it down to anchor − f, and the Play ran on the −f edge until it skipped two frames 6.3 s in. Now that
+    /// pull hands the anchor and does not start the run; from the next pull every step is exactly one frame, to the end of the
+    /// fixture, for any read lag up to half a millisecond.
+    func testRC100PlayStartsAtTheAnchorAndNeverSkips() {
+        let anchor = RC100AO48SDI1.anchor
+        for lag in [0, 1e-6, 2e-6, 3e-6, 5e-6, 1e-5, 5e-5, 1e-4, 5e-4] {
+            let pulls = rc100(lag: lag)
+            let clockAt = Dictionary(uniqueKeysWithValues: pulls.map { ($0.slot, $0.clock) })
+            let timed = timedPulls(pulls)
+            XCTAssertEqual(timed.first?.slot, RC100AO48SDI1.playFirstSlot, "lag \(lag)")
+            XCTAssertTrue(timed.allSatisfy { $0.pts >= anchor - 1e-9 }, "lag \(lag): a frame before the anchor")
+            // No step back at Play: the first timed pull hands the paused frame or the one after it.
+            let first = timed.first!
+            XCTAssertTrue(abs(first.step) < 1e-9 || abs(first.step - f) < 1e-9, "lag \(lag): step \(first.step * 1000) ms at Play")
+            // Once the run has started, no step other than one frame.
+            let started = timed.drop { $0.run == 0 }.dropFirst()
+            XCTAssertGreaterThan(started.count, 390, "lag \(lag)")
+            let other = started.filter { abs($0.step - f) > 1e-6 }
+            XCTAssertEqual(other.map(\.slot), [], "lag \(lag): steps \(other.map { $0.step * 1000 }) ms")
+            // The handed frame stays within half a frame (plus the band) of the clock less the slot's lead, nowhere near −f.
+            let offsets = timed.map { $0.pts - clockAt[$0.slot]! }
+            XCTAssertGreaterThan(offsets.min()!, -f / 2 - 0.002, "lag \(lag)")
+            XCTAssertLessThan(offsets.max()!, f / 2 + VirtualTimeline.edgeBand, "lag \(lag)")
+        }
+    }
+
+    /// At the log's read lag the fixture does exercise the fix: the first timed pull's grid frame is before the anchor, so it is held
+    /// at the anchor and the run starts on the next pull.
+    func testRC100FirstPullIsHeldAtTheAnchor() {
+        let timed = timedPulls(rc100(lag: 3e-6))
+        XCTAssertEqual(timed[0].slot, RC100AO48SDI1.playFirstSlot)
+        XCTAssertEqual(timed[0].pts, RC100AO48SDI1.anchor, accuracy: 1e-9)
+        XCTAssertEqual(timed[0].run, 0, "held at the anchor: not the run's first")
+        XCTAssertEqual(timed[1].run, 1)
+        XCTAssertEqual(timed[1].step, f, accuracy: 1e-9)
+    }
+
+    /// A burst of late callbacks at a Play's start, as on 2026-11-14 (rc-ao48-sdi-1, slot 166885): one callback 44 ms late, two more
+    /// about 1 ms apart, then on time, for slots 40.3, 23.6 and 6.9 ms before the clock left the anchor and one 9.8 ms after. Each slot
+    /// before the Play hands the anchor; the run starts at the first slot after it, on the keep path; then one frame per slot. A clamp
+    /// on the first pull alone stepped back two frames on the second and ran the Play at e ≈ −9.5 ms.
+    func testLateCallbackBurstAtPlayHoldsTheAnchorThenRunsOnTheKeepPath() {
+        let anchor = 300.0, playHost = 50.0
+        let firstSlotTime = playHost - 0.0403   // slot n's time
+        let n: Int64 = 1000
+        func slotTime(_ s: Int64) -> Double { firstSlotTime + Double(s - n) * f }
+        func clock(_ h: Double) -> Double { anchor + max(0, h - playHost) }
+        var pulls: [(slot: Int64, host: Double, clock: Double)] = (n - 70..<n).map { s in (s, slotTime(s), anchor) }   // paused
+        var h = slotTime(n) + 0.04395
+        for (k, gap) in [0, 0.00107, 0.00085, 0.00403].enumerated() {
+            h += gap
+            pulls.append((n + Int64(k), h, clock(h)))
+        }
+        for s in n + 4..<n + 1500 { pulls.append((s, slotTime(s), clock(slotTime(s)))) }
+        let timed = timedPulls(pulls)
+        XCTAssertTrue(timed.allSatisfy { $0.pts >= anchor - 1e-9 }, "a frame before the anchor")
+        XCTAssertEqual(timed.prefix(3).map(\.pts), [anchor, anchor, anchor])
+        XCTAssertEqual(timed.prefix(3).map(\.run), [0, 0, 0])
+        XCTAssertEqual(timed[3].slot, n + 3)
+        XCTAssertEqual(timed[3].pts, anchor + f, accuracy: 1e-9)
+        XCTAssertEqual(timed[3].run, 1)
+        XCTAssertEqual(timed.dropFirst(4).filter { abs($0.step - f) > 1e-6 }.map(\.slot), [])
+        // On the keep path: within half a frame of the content at each slot's own time.
+        for p in timed.dropFirst(3) {
+            let e = p.pts - (anchor + slotTime(p.slot) - playHost)
+            XCTAssertLessThanOrEqual(abs(e), f / 2, "slot \(p.slot): e \(e * 1000) ms")
+        }
+    }
+
     // MARK: - The decision and the untimed paths
 
     func testKeepsNextBoundaries() {

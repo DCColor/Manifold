@@ -24,6 +24,15 @@
 //    • A real drift is still corrected, one repeat per frame of drift, each `edgeBand` later. After it, e is about −(f/2 − band),
 //      and moving back would take a skip at −f, so it cannot oscillate.
 //
+//  ⚠️ A RUN NEVER STARTS BEFORE ITS ANCHOR (1.0; docs/BUGS.md, "an audio-only file on SDI can start a Play one virtual frame behind").
+//  The slot of a run's first timed pull can come a little before the clock left the anchor (45 of 1,890 run starts in the 18 ao48
+//  logs since 2026-11-14, most within 1.4 ms). The grid rounded that down to anchor − f: the Play stepped back one frame and sat at
+//  e ≈ −f, the skip edge, where the slot-time estimate's drift could take it into a two-frame step (rc100-ao48-sdi-1, Play 41). Now
+//  such a pull hands the anchor, the paused frame, and is not the run's first: the run, and its band, start at the first slot whose
+//  target reaches the anchor. A clamp on the first pull alone is not enough: after a 60 ms stall, three callbacks for slots 40, 24 and
+//  7 ms before the anchor (one Play on 2026-11-14) stepped back two frames on the second and ran the whole Play at e ≈ −9.5 ms, off
+//  the keep path. Rounding to the nearest frame would have handed anchor − 2f there. A target at or after the anchor is as before.
+//
 
 import Foundation
 
@@ -51,7 +60,7 @@ public struct VirtualTimeline: Sendable {
     public private(set) var handed: Double = .nan
     private var slotOffsets: [Double] = []
     private var lastPull: (host: Double, clock: Double)?
-    /// Timed pulls since the last untimed one: the band applies from the second.
+    /// Timed pulls since the last untimed one, not counting those held at the anchor: the band applies from the second.
     public private(set) var timedRun = 0
 
     public init(edgeBand: Double = VirtualTimeline.edgeBand) {
@@ -89,6 +98,7 @@ public struct VirtualTimeline: Sendable {
         lastPull = (host, clock)
         var pts = clock   // not timed: the frame IS the clock's time, and the grid restarts there
         var timed = false
+        var heldAtAnchor = false
         if let last {
             let dc = clock - last.clock, dh = host - last.host
             if dc > 1e-4, dc <= dh + 0.002 {   // the clock runs, no faster than real time: Play
@@ -96,10 +106,14 @@ public struct VirtualTimeline: Sendable {
                 let next = handed.isFinite ? anchor + ((handed + f - anchor) / f).rounded() * f : .nan
                 let band = timedRun > 0 ? edgeBand : 0
                 pts = next.isFinite && Self.keepsNext(next - target, frame: f, band: band) ? next : grid(target)
+                if timedRun == 0, pts < anchor {   // the slot is before the run's start: the paused frame, never one before it
+                    pts = anchor
+                    heldAtAnchor = true
+                }
                 timed = true
             }
         }
-        if timed { timedRun += 1 } else { self.anchor = pts; timedRun = 0 }
+        if timed { if !heldAtAnchor { timedRun += 1 } } else { self.anchor = pts; timedRun = 0 }
         handed = pts
         return Pull(pts: pts, timed: timed)
     }

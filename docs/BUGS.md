@@ -3172,6 +3172,86 @@ clearly past the edge (f/2 plus a margin), and re-grid only on a real jump (a se
 sticky would-repeat band (entry above), which is deferred past 1.0; this one is cheaper because the virtual timeline has no window swap to
 follow. Must keep 0 skips (`CARD_PULL_MARGIN.md` I10). Verify with an ao48-only soak: 0 mid-run crossings, and the start flips gone.
 
+## ☐ LOW (1.0): an audio-only file on SDI can start a Play one virtual frame behind, and rarely skip a frame (Robbie, 2026-12-14)
+
+**Status, 2026-12-14: fixed in code (uncommitted at the time of writing), offline-verified on all 18 ao48 logs; the soak (rc100b) is
+still to run.** The −f counterpart of the half-frame item above: that one is the repeat edge at +f/2, this one the skip edge at −f.
+
+**What happened.** The 1.0 build 34 soak, `rc100-ao48-sdi-1`, Play 41 (`~/Code/_scratch/manifold-rc100`):
+- Play at clock 1747.352447. The Play's first timed pull, slot 141182, handed 1747.335764, one frame **before** the paused frame
+  (pts−clock −17.42 ms).
+- The Play then ran at pts−clock ≈ −16.9 ms, on the −f edge. At slot 141561, 6.324 s in, it stepped +33.37 ms: a skip
+  (pts−clock −16.94 → −0.17 ms).
+- The gate failed that block on it (`soak.report`: "holds 0, skips 1"). The SDI sound re-latched on that pull ("off the line on a timed
+  pull: slot 141561 … +800.9 samples off").
+
+**Cause.** In `VirtualTimeline.pull` (`Packages/ManifoldCore/Sources/OutputPacing/VirtualTimeline.swift`), the grid rounds down (`:89`).
+- On a run's first timed pull, the frame handed before is the anchor, so `next` is anchor + f.
+- The slot's target (the clock at the slot's time, `clock − (host − slotHost)`) is often a little before the anchor: the slot came
+  before the clock left it. In the 18 ao48 logs since 2026-11-14 that is 45 of 1,890 run starts: 43 within 1.4 ms before it, one
+  6.5 ms (`f95-ao48-sdi-1`) and one 40 ms (the burst below).
+- There `next − target` is more than f, so the pull re-grids, and the grid rounds the target down to anchor − f.
+- The run then sits at e = `next − target` just above −f. A target between half a frame and a whole frame behind still grids to
+  `next`, so nothing corrects it. A small move of the slot-time estimate takes e to −f or below, and the grid jumps two frames.
+- Path unchanged since B5 (0.9.3). The step back follows an untimed pull, so neither `ao48flip.py` nor `rc-soak-report.py` counted it.
+  The skip it leads to is counted.
+
+**The fix: a run never starts before its anchor** (`VirtualTimeline.swift:101-116`, header `:27-35`). While a run has not started,
+a timed pull whose frame would be before the anchor hands the anchor, the paused frame, and does not start the run. The run, and the 1 ms
+band, start at the first slot whose target reaches the anchor. A target at or after the anchor is decided as before. `timed` is
+unchanged, so the SDI sound bridge sees the same timed pull it did.
+- **Why not a clamp on the first pull alone:** on 2026-11-14 (`manifold-rc-soak/rc-ao48-sdi-1.log`, slot 166885) a 60 ms stall
+  delivered three callbacks in 2 ms, for slots 40.3, 23.6 and 6.9 ms before the Play. Clamped on the first pull only, the second
+  re-gridded two frames before the anchor, and the whole Play ran at e ≈ −9.5 ms, off the keep path (2,700 pulls).
+- **Why not round to the nearest frame on that pull:** it handed anchor − 2f on that pull. It is the same as the fix everywhere else in
+  the logs, because a first pull's target was never more than f/2 after `next` (largest: anchor + 1.0001 f).
+- **With the fix:** that Play hands the anchor for the three early slots, then anchor + f with e = +6.9 ms, on the keep path for the
+  whole Play. The 1.0 build 34 code handed anchor − 3f, − 2f, − f there.
+- **Callers (blast radius).** One instance, `MetalVideoRenderer.deckLinkVirtualTimeline` (`App/MetalVideoRenderer.swift:515`), used only
+  by `noteDeckLinkVirtualPull` (`:5704-5720`). That runs only from the card fill when the held picture has a timeline
+  (`App/DeckLink/DeckLinkService.swift:1199-1201`), which only `WindowDeck.updateHeldPicture` sets: an audio-only file with the card
+  lock on (`App/WindowDeck.swift:1428-1438`).
+  - Stills are held black with no timeline (`:1440`).
+  - Video files release the held picture (`:1442`), so `deckLinkVirtual` is false, `noteDeckLinkVirtualPull` returns at its guard
+    (`MetalVideoRenderer.swift:5708`), and the video pull keeps its own slot history. **Video file playback is unaffected.**
+
+**Tests** (`VirtualTimelineTests`, 11, 3 new):
+- **the rc100 Play replayed** from its log (`VirtualTimelineFixtureRC100.swift`, slots 141082–141581), at read lags 0–500 µs:
+  - the first timed pull hands the anchor, never a frame before it;
+  - every step after it is exactly +f;
+  - pts−clock stays within (−f/2 − 2 ms, f/2 + band).
+  - On the 1.0 build 34 code it fails: −16.68 ms at Play at every lag, and the skip at slot 141561 at 0–3 µs;
+- **the first pull is held at the anchor** and the run starts on the next;
+- **the late-callback burst:** three anchors, then one frame per slot, |e| ≤ f/2 throughout (e = 9.75 ms on the old code).
+- The rc96 fixture's two tests and the other six pass unchanged.
+
+**Offline proof, 2026-12-14.** `ao48rewrite.py` now takes the start rule (`anchor`, the default, or `floor`, the old one), and `ao48flip.py`
+counts "Plays start one frame or more back" (loop wraps excluded).
+- Every virtual pull of the 18 logs was rewritten at a 3 µs read lag through the port, and through the real `VirtualTimeline.swift`
+  compiled into a scratch replay tool (patched and HEAD). The two agree on every virtual line of every log.
+- Start-backs / mid-run holds / mid-run skips, per block:
+
+| Block | Logged (that build's rule) | 1.0 build 34 rule, replayed | Fixed, replayed (0, 3, 50 µs) |
+|---|---|---|---|
+| `manifold-rc-soak` rc-ao48-sdi-1 (2026-11-14) | 3 / 0 / 0 | 3 / 0 / 0 | 0 / 0 / 0 (see below) |
+| `manifold-rc094-soak` rc-ao48-sdi-1, -2 | 1, 1 / 0 / 0 | 1, 1 / 0 / 0 | 0 / 0 / 0 |
+| `manifold-rc095-rehearsal` r95-ao48-sdi-1 | 6 / 0 / 0 | 6 / 0 / 0 | 0 / 0 / 0 |
+| `manifold-rc095-final` f95-ao48-sdi-1, -2 | 5, 4 / 0 / 0 | 5, 4 / 0 / 0 | 0 / 0 / 0 |
+| `manifold-rc096` rc96-ao48-sdi-1, -2 | 1, 3 / 0, **1** / 0 | 1, 3 / 0 / 0 | 0 / 0 / 0 |
+| `manifold-rc097` rc97-ao48-sdi-1, -2 | 1, 2 / 0 / 0 | 1, 2 / 0 / 0 | 0 / 0 / 0 |
+| `manifold-rc098` rc98-ao48-sdi-1, -2 | 2, 2 / 0 / 0 | 2, 2 / 0 / 0 | 0 / 0 / 0 |
+| `manifold-rc099` rc99-ao48-sdi-1, -2 | 2, 4 / 0 / 0 | 2, 4 / 0 / 0 | 0 / 0 / 0 |
+| `manifold-rc099b` rc99b-ao48-sdi-1, -2 | 1, 3 / 0 / 0 | 1, 3 / 0 / 0 | 0 / 0 / 0 |
+| `manifold-rc100` rc100-ao48-sdi-1, -2 | 2, 2 / 0 / **1**, 0 | 2, 2 / 0 / **1**, 0 | 0 / 0 / 0 |
+| **All 18** | **45 / 1 / 1** | **45 / 0 / 1** | **0 / 0 / 0** |
+
+  - The logged rc96 hold is the half-frame item above, from the pre-band rule.
+  - The fixed 2026-11-14 block has two "start" holds 5–6 ms after the Play: the burst's early slots, handing the paused frame, inside
+    the gate's EXCL (not counted). The old code handed three frames before the paused frame there instead.
+  - No other start-class steps under the fix, at any of the three lags.
+- **Not changed:** a first pull's target more than 1.5 f after the anchor would still grid down to the −f edge. It needs the clock to run
+  1.5 frames between two pulls, and was not seen (largest +1.0001 f).
+
 ## ✅ FIXED 2026-12-05 (uncommitted at the time of writing): `rc-soak-report.py` classes a virtual-timeline edge hold as "other" (Robbie, 2026-12-04)
 
 **Fixed.** `rc-soak-report.py` now names the class **virtual-timeline edge**:
