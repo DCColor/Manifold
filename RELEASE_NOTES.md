@@ -5,6 +5,13 @@ which parses the section matching the version being released and puts the entrie
 manifest as a `notes` array. Keep entries short — they render in an update dialog, not on a
 changelog page. Format notes are at the bottom.
 
+## 1.0
+
+- VoiceOver and Voice Control: every control in the player, the scopes, Markers, Settings and the other windows now has a name, and sliders and menus say their current value. Nothing looks or works differently.
+- Settings ▸ Scopes & Guides ▸ Scope scale is now SDR scope scale: it applies when a scope shows SDR. Your choice carries over.
+- The scopes' gear names the unit its SDR choice reads in, for example SDR (10-bit) or SDR (IRE).
+- Coming in 1.1: XAVC (H.264 and HEVC in MXF), and loudness measurement (LUFS, true peak, LRA).
+
 ## 0.9.9
 
 - New window size: Same as last window, in Settings ▸ General ▸ Windows ▸ Window size for new windows. Every new window opens at the picture size you last set, and a new file keeps the window's size, with black bars for a different shape. Added at a tester's request.
