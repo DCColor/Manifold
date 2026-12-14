@@ -297,6 +297,14 @@ final class TransportKeyMonitor: ObservableObject {
         cancel()
     }
 
+    /// Accessibility only. The overlay is drawn and never focused, so what it says on opening, on ⎋ and on a clamp is
+    /// posted as an announcement, as the Fit readout's is (`ContentView.showRasterNotice`). Nothing visible depends on it.
+    private func announce(_ text: String) {
+        let element: Any = deck?.window.map { $0 as Any } ?? NSApp as Any
+        NSAccessibility.post(element: element, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
     // MARK: Keys the dispatcher hands over
 
     /// Entry is open: Return / Enter commit, Esc cancels, Delete removes a digit, digits, "." (two zeros) and signs type.
@@ -305,7 +313,7 @@ final class TransportKeyMonitor: ObservableObject {
     func entryKey(_ event: KeyEvent) -> Bool {
         switch event.keyCode {
         case KeyCode.returnKey, KeyCode.keypadEnter: commit(); return true
-        case KeyCode.escape: cancel(); return true
+        case KeyCode.escape: cancel(); announce("Timecode entry canceled"); return true
         case KeyCode.delete, KeyCode.forwardDelete: backspace(); return true
         default: break
         }
@@ -415,6 +423,8 @@ final class TransportKeyMonitor: ObservableObject {
         context = ctx
         entry = TimecodeEntry(sign: sign)
         isActive = true
+        announce((ctx.hasTimecode ? "Timecode entry" : "Position entry, from the start of the file")
+                 + ". Return to go, Escape to cancel.")
         return true
     }
 
@@ -466,6 +476,7 @@ final class TransportKeyMonitor: ObservableObject {
             landed: landed,
             message: clamp == .end ? "clamped to the last frame"
                                    : "clamped to the first frame")
+        if let clampNotice { announce("\(clampNotice.landed), \(clampNotice.message)") }
         noticeTask?.cancel()
         noticeTask = Task { [weak self] in
             try? await Task.sleep(for: Self.noticeDuration)
@@ -511,6 +522,10 @@ struct TimecodeEntryOverlay: View {
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
         .allowsHitTesting(false)
+        // One element, not three lines of glyphs: the heading names it and the digits typed so far are its value.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(heading.capitalized)
+        .accessibilityValue(entry.masked(dropFrame: context.dropFrame))
         .transition(.opacity)
     }
 
@@ -562,6 +577,7 @@ struct TimecodeClampOverlay: View {
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
         .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
         .transition(.opacity)
     }
 }

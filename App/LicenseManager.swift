@@ -1167,6 +1167,7 @@ struct LicenseSettingsSection: View {
             TextField("License key", text: $keyField, prompt: Text("MNFL-…"))
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
+                .accessibilityLabel("License Key")
                 .autocorrectionDisabled()
                 .onSubmit { Task { await license.activate(key: keyField) } }
             HStack(spacing: 8) {
@@ -1214,8 +1215,10 @@ private struct KeychainGateContent: View {
     var body: some View {
         VStack(spacing: 18) {
             Image(systemName: "lock.circle").font(.system(size: 46)).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text("Manifold can’t read its license")
                 .font(.title2).bold()
+                .accessibilityAddTraits(.isHeader)
             if let fault = license.userFacingKeychainFault {
                 Text(fault)
                     .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
@@ -1243,9 +1246,11 @@ private struct LicenseGateContent: View {
     var body: some View {
         VStack(spacing: 18) {
             Image(systemName: "lock.circle").font(.system(size: 46)).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             // Locked is not a trial that ended: say which, and the client's message says why.
             Text(isLocked ? "Your Manifold license is locked" : "Your Manifold trial has ended")
                 .font(.title2).bold()
+                .accessibilityAddTraits(.isHeader)
             Text("Enter a license key to continue using Manifold.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
 
@@ -1254,6 +1259,7 @@ private struct LicenseGateContent: View {
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .frame(width: 300)
+                    .accessibilityLabel("License Key")   // the placeholder is the key's shape, not a name
                     .onSubmit { Task { await license.activate(key: keyField) } }
                 Button("Activate") { Task { await license.activate(key: keyField) } }
                     .keyboardShortcut(.defaultAction)

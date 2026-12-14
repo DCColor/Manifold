@@ -207,13 +207,16 @@ struct StreamBookmarksSheet: View {
                 Button("Connect") { connect(bookmark) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .accessibilityLabel("Connect to \(bookmark.name)")
             }
             Button { beginEditing(bookmark) } label: { Image(systemName: "pencil") }
                 .buttonStyle(.borderless)
                 .help("Edit this stream")
+                .accessibilityLabel("Edit \(bookmark.name)")
             Button { pendingDelete = bookmark } label: { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
                 .help("Delete this stream")
+                .accessibilityLabel("Delete \(bookmark.name)")
         }
         .opacity(supported ? 1 : 0.55)
         // The row being edited is marked, because the composer below is otherwise the only clue as
@@ -238,9 +241,12 @@ struct StreamBookmarksSheet: View {
             // The name is OPTIONAL and the placeholder now says so, because Save is not gated on it
             // (it is gated on the URL) and a blank one falls back to the host in `add`/`update`.
             // Labelling it plainly "Name" implied a requirement that was never enforced.
+            // Named for assistive technology: a placeholder is a hint, and it goes once the field is typed in.
             TextField("Name (optional — defaults to the host)", text: $newName)
+                .accessibilityLabel("Name")
             TextField(editing == nil ? "Stream URL (https://… or srt://…)"
                                      : "Stream URL — leave blank to keep the saved one", text: $newURL)
+                .accessibilityLabel("Stream URL")
             if editing != nil && isKeepingSavedURL { savedURLControl }
             // SHOWN ONLY FOR AN SRT URL, decided from what is typed as it is typed. A passphrase
             // field on an https bookmark would be a control that does nothing — WHEP has no such
@@ -413,6 +419,7 @@ struct StreamBookmarksSheet: View {
         HStack(spacing: 8) {
             Text("Audio offset")
             TextField("0", text: $newAudioOffset)
+                .accessibilityLabel("Audio Offset in Milliseconds")
                 .frame(width: 64)
                 .multilineTextAlignment(.trailing)
                 .disabled(isEnteringHLS)
@@ -465,9 +472,11 @@ struct StreamBookmarksSheet: View {
             if revealPassphrase {
                 TextField(prompt, text: $newPassphrase)
                     .focused($passphraseFocused)
+                    .accessibilityLabel("Passphrase")
             } else {
                 SecureField(prompt, text: $newPassphrase)
                     .focused($passphraseFocused)
+                    .accessibilityLabel("Passphrase")
             }
             Image(systemName: revealPassphrase ? "eye.slash" : "eye")
                 .foregroundStyle(.secondary)
@@ -620,6 +629,7 @@ struct StreamBookmarksSheet: View {
     @ViewBuilder private var pasteSection: some View {
         Section {
             TextField("Paste a URL to connect once", text: $pasteURL)
+                .accessibilityLabel("URL to Connect Once")
             if let pasteError { Text(pasteError).font(.caption).foregroundStyle(.red) }
             Button("Paste & Connect") { pasteAndConnect() }
                 .disabled(pasteURL.trimmingCharacters(in: .whitespaces).isEmpty)

@@ -1284,6 +1284,8 @@ struct DefaultHandlerRow: View {
                     Text(status.currentHandlerName ?? "No app").foregroundStyle(.secondary)
                     Button("Use Manifold") { status.claim() }
                         .disabled(status.isChanging)
+                        // Every row's button says "Use Manifold"; assistive technology hears which type it is for.
+                        .accessibilityLabel("Use Manifold for \(status.name)")
                 }
             }
         }

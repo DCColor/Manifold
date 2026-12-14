@@ -164,22 +164,25 @@ struct GuidesPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Framing Guides").font(.headline).padding(.bottom, 2)
+                .accessibilityAddTraits(.isHeader)
 
             // Broadcast safe zones; the frame guide (one radio set: None, the Aspect rows with Custom, the Social
             // rows); the social safe zones (Robbie, 2026-10-29). Settings ▸ Scopes & Guides uses the same order and
             // names. Labels only: the stored values (`guideMode` off/aspect/custom, `guideAspect`, `customW/H`) are as before.
             Toggle("Broadcast safe zones", isOn: $broadcastSafeOn)
                 .font(.caption)
+                .accessibilityLabel("Broadcast safe zones")
             HStack(spacing: 8) {
                 Text("Action").font(.caption2).foregroundStyle(.secondary)
-                percentField($broadcastActionPct)
+                percentField($broadcastActionPct, name: "Action Safe Percent")
                 Spacer()
                 Text("Title").font(.caption2).foregroundStyle(.secondary)
-                percentField($broadcastTitlePct)
+                percentField($broadcastTitlePct, name: "Title Safe Percent")
             }.disabled(!broadcastSafeOn)
 
             Divider().padding(.vertical, 2)
             Text("Frame guide").font(.subheadline).padding(.bottom, 1)
+                .accessibilityAddTraits(.isHeader)
             row(label: "None", selected: guideMode == .off) { guideMode = .off }
 
             Text("Aspect").font(.caption).foregroundStyle(.secondary).padding(.top, 2)
@@ -193,6 +196,7 @@ struct GuidesPanel: View {
                     HStack(spacing: 8) {
                         Image(systemName: guideMode == .custom ? "largecircle.fill.circle" : "circle")
                             .foregroundStyle(guideMode == .custom ? Color.appYellow : .secondary)
+                            .accessibilityHidden(true)
                         Text("Custom")
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
@@ -200,11 +204,13 @@ struct GuidesPanel: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Custom")
+                .accessibilityAddTraits(guideMode == .custom ? .isSelected : [])
                 Spacer()
                 Text("W").font(.caption).foregroundStyle(.secondary)
-                customField($customW)
+                customField($customW, name: "Custom Width Ratio")
                 Text("H").font(.caption).foregroundStyle(.secondary)
-                customField($customH)
+                customField($customH, name: "Custom Height Ratio")
             }
 
             Text("Social").font(.caption).foregroundStyle(.secondary).padding(.top, 2)
@@ -217,6 +223,7 @@ struct GuidesPanel: View {
             Divider().padding(.vertical, 2)
             Toggle("Social media safe zones", isOn: $safeLinesOn)
                 .font(.caption)
+                .accessibilityLabel("Social media safe zones")
             Menu("Platform preset") {
                 ForEach(safeLinePresets, id: \.label) { p in
                     Button(p.label) { safeTop = p.top; safeBottom = p.bottom }
@@ -228,15 +235,22 @@ struct GuidesPanel: View {
             HStack {
                 Text("Top").font(.caption2).foregroundStyle(.secondary).frame(width: 34, alignment: .leading)
                 Slider(value: $safeTop, in: 0.0...0.5)
+                    .accessibilityLabel("Top Safe Line")
+                    .accessibilityValue(Self.spokenPercent(safeTop))
             }.disabled(!safeLinesOn)
             HStack {
                 Text("Bot").font(.caption2).foregroundStyle(.secondary).frame(width: 34, alignment: .leading)
                 Slider(value: $safeBottom, in: 0.5...1.0)
+                    .accessibilityLabel("Bottom Safe Line")
+                    .accessibilityValue(Self.spokenPercent(safeBottom))
             }.disabled(!safeLinesOn)
         }
         .padding(12)
         .frame(width: 280)
     }
+
+    /// A safe line's position for assistive technology: "10 percent", from the top of the frame, as stored.
+    static func spokenPercent(_ fraction: Double) -> String { "\(Int((fraction * 100).rounded())) percent" }
 
     private func isAspectSelected(_ ratio: Double) -> Bool {
         guideMode == .aspect && abs(guideAspect - ratio) < 0.0001
@@ -247,17 +261,22 @@ struct GuidesPanel: View {
             HStack(spacing: 8) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .foregroundStyle(selected ? Color.appYellow : .secondary)
+                    .accessibilityHidden(true)
                 Text(label)
                 Spacer()
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The yellow circle is the only sign of the choice: say it as the selected trait (ScopeGearRadioRow does the same).
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// Compact integer field (1–32). Editing implies the user wants the Custom guide.
-    private func customField(_ value: Binding<Double>) -> some View {
+    private func customField(_ value: Binding<Double>, name: String) -> some View {
         TextField("", value: value, format: .number.precision(.fractionLength(0)))
+            .accessibilityLabel(name)
             .frame(width: 34)
             .multilineTextAlignment(.center)
             .textFieldStyle(.roundedBorder)
@@ -272,7 +291,7 @@ struct GuidesPanel: View {
     /// customField there's no mode to switch — broadcast safe is orthogonal to
     /// guideMode — so the clamp lives in the binding's setter rather than an
     /// onChange that would write back into the value it observes.
-    private func percentField(_ fraction: Binding<Double>) -> some View {
+    private func percentField(_ fraction: Binding<Double>, name: String) -> some View {
         let percent = Binding<Double>(
             get: { (fraction.wrappedValue * 100).rounded() },
             set: { entered in
@@ -283,6 +302,7 @@ struct GuidesPanel: View {
         )
         return HStack(spacing: 2) {
             TextField("", value: percent, format: .number.precision(.fractionLength(0)))
+                .accessibilityLabel(name)
                 .frame(width: 34)
                 .multilineTextAlignment(.center)
                 .textFieldStyle(.roundedBorder)

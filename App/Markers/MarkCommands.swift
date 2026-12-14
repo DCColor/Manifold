@@ -15,7 +15,7 @@ struct MarkCommands: Commands {
     @ObservedObject private var shortcuts = ShortcutCenter.shared.registry
 
     var body: some Commands {
-        // View ▸ Show Markers (⇧⌥⌘M): in the existing View menu (`.toolbar`, as RasterSizeCommands explains).
+        // View ▸ Show Markers (no default key): in the existing View menu (`.toolbar`, as RasterSizeCommands explains).
         CommandGroup(after: .toolbar) {
             ShowMarkersToggle(registry: shortcuts)
             ShowChaptersToggle(registry: shortcuts)

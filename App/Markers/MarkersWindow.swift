@@ -1,7 +1,7 @@
 //
 //  MarkersWindow.swift — the Markers window (docs/MARKERS_PLAN.md §4.1 (b), built 2026-11-15).
 //
-//  ONE app-wide window (Mark ▸ Show Marker List, ⌃⌘M) that follows the KEY PLAYER WINDOW's file: it shows
+//  ONE app-wide window (Mark ▸ Show Markers Window, ⌃⌘M) that follows the KEY PLAYER WINDOW's file: it shows
 //  `DeckRegistry.keyDeck`'s markers, the deck menu commands already act on, which stays the last player window to become
 //  key while this window is in front. Re-read whenever any window becomes key or closes. Its title names the file.
 //
@@ -111,7 +111,7 @@ private struct MarkersWindowContent: View {
     }
 }
 
-/// Mark ▸ Show Marker List (⌃⌘M): opens or raises the Markers window. A menu item of its own, not `runFromMenu`,
+/// Mark ▸ Show Markers Window (⌃⌘M): opens or raises the Markers window. A menu item of its own, not `runFromMenu`,
 /// because opening a scene is the App's job; it carries the registry's title and key, which is what `MenuKeyAudit` checks.
 struct ShowMarkerListMenuItem: View {
     @ObservedObject var registry: ShortcutRegistry

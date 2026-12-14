@@ -1110,6 +1110,7 @@ struct DiagnosticsPromptSheet: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 TextField("City or region", text: $context.location)
+                    .accessibilityLabel("City or region")
                 Text("Roughly where you are — for interpreting latency. A city or region is "
                    + "plenty; we don’t want anything more precise.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -1119,6 +1120,7 @@ struct DiagnosticsPromptSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("What were you doing?").font(.callout)
                 TextEditor(text: $context.activity)
+                    .accessibilityLabel("What were you doing?")
                     .font(.body)
                     .frame(height: 90)
                     .overlay(RoundedRectangle(cornerRadius: 5)

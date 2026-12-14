@@ -591,6 +591,7 @@ struct AboutView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityLabel("Credits or Licenses")
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
 
@@ -703,6 +704,7 @@ struct AboutView: View {
                     Text("All licenses").tag(Attributions.Selection.everything)
                 }
                 .labelsHidden()
+                .accessibilityLabel("Show License")
                 .frame(width: 220)
                 Spacer()
             }
@@ -757,6 +759,7 @@ private struct LicenseTextView: NSViewRepresentable {
         textView.isHorizontallyResizable = false
         textView.textContainer?.widthTracksTextView = true
         textView.string = text
+        textView.setAccessibilityLabel("License Text")
         context.coordinator.documentID = documentID
         return scroll
     }

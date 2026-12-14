@@ -83,7 +83,7 @@ public final class ShortcutRegistry: ObservableObject {
         return "\(text) · \(l)"
     }
 
-    /// Labels for tooltips: "Pin controls (⌥⌘T)", or the bare text when the action has no key.
+    /// Labels for tooltips: "Always Show Controls (⌥⌘T)", or the bare text when the action has no key.
     public func helpText(_ text: String, _ id: ShortcutID) -> String {
         guard let l = label(for: id) else { return text }
         return "\(text) (\(l))"

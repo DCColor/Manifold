@@ -1015,6 +1015,11 @@ struct WaveformScopeView: View {
                     graticule(.overTrace)
                         .padding(.vertical, scopePlotInset)
                 }
+                // Accessibility only: the plot is one image element. Its graticule Canvases and trace image say nothing alone,
+                // and the header's readout already names the scale.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Waveform Plot")
+                .accessibilityAddTraits(.isImage)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black)

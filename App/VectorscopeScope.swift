@@ -514,6 +514,11 @@ struct VectorscopeScopeView: View {
                     }
                     graticuleReferences
                 }
+                // Accessibility only: the plot is one image element. Its graticule Canvases and trace image say nothing alone,
+                // and the header's readout already names the scale.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Vectorscope Plot")
+                .accessibilityAddTraits(.isImage)
                 .aspectRatio(1, contentMode: .fit)   // stay square, fit available space
                 // ⚠️ THE GREEDY FRAME IS WHAT SEPARATES THE HEADER FROM THE PLOT, and without it the
                 // two were laid out as ONE CENTRED UNIT. `.aspectRatio(.fit)` makes this ZStack

@@ -335,6 +335,10 @@ struct ColorInterpretationControl: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            // Read as "paint palette" and the face before: the name, and the full face whatever `face` draws (the short
+            // and icon faces drop the tier, and "●" is the only sign of an override there).
+            .accessibilityLabel("Color Tags")
+            .accessibilityValue(accessibilityFace)
 
             // The interactive affordance — same size-8 chevron.down as the streaming / DeckLink
             // controls, so the control reads as a menu you open, not a passive readout.
@@ -347,12 +351,19 @@ struct ColorInterpretationControl: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .accessibilityLabel("Color Tags Options")
         }
         // The cycle's key is the registry's, with no default since 2026-10-23 (it was ⌃⌥C): named only when bound.
         .help((subject == .file
                ? "Tags — Auto trusts the file’s tags; a preset or Override sets them"
                : "Tags — Auto trusts the stream’s tags; a preset or Override sets them")
               + (ShortcutCenter.shared.registry.label(for: .cycleInterpretation).map { " (\($0) cycles the presets)" } ?? ""))
+    }
+
+    /// The full face as words, for assistive technology: "709 709 · Assumed", "2020 PQ · Overridden + LUT".
+    private var accessibilityFace: String {
+        if let greyedFace { return greyedFace }
+        return faceLabel + lut.faceSuffix + (lut.faceBypassedWords.map { " + \($0)" } ?? "")
     }
 
     /// The face after the palette, as runs of the one `Text` (see the note on `body`), in the form `face` asks for.

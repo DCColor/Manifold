@@ -207,6 +207,9 @@ struct AudioOffsetControl: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
+                    // On the Menu itself, not its label view, which the borderless style may strip.
+                    .accessibilityLabel("Audio Offset")
+                    .accessibilityValue(LiveAudioOffsetModel.text(model.sessionMs))
             } else {
                 // HLS: disabled, and the note is ON the control, not only in a tooltip. Still a menu,
                 // so the sync clips and calibration's own note (it is off on HLS too) are reachable.
@@ -218,11 +221,12 @@ struct AudioOffsetControl: View {
                             .fixedSize()
                     }
                     .opacity(0.45)
-                    .accessibilityLabel(LiveAudioOffsetModel.hlsNote)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .accessibilityLabel("Audio Offset")
+                .accessibilityValue(LiveAudioOffsetModel.hlsNote)
             }
         }
         .help(model.isAvailable
@@ -270,7 +274,6 @@ struct AudioOffsetControl: View {
                 .font(.system(size: 10, weight: .medium, design: .rounded))
                 .fixedSize()
         }
-        .accessibilityLabel("Audio offset: \(LiveAudioOffsetModel.text(model.sessionMs))")
     }
 
     @ViewBuilder
@@ -279,10 +282,15 @@ struct AudioOffsetControl: View {
         // menu's item would be a second claimant for the chord (TransportKeyMonitor handles it).
         // The names come from the registry, so a rebind shows here; they were fixed text until 0.9.6
         // (docs/BUGS.md, 0.9.6 UI polish item 4). An action with no key shows its title alone.
+        // Assistive technology hears the catalog's titles ("Audio Later by 1 ms"), without the signs and the key glyphs.
         Button(shortcuts.hint("Sound later +1 ms", .audioLater1)) { model.nudge(byMs: 1) }
+            .accessibilityLabel(shortcuts.definition(.audioLater1).title)
         Button(shortcuts.hint("Sound earlier −1 ms", .audioEarlier1)) { model.nudge(byMs: -1) }
+            .accessibilityLabel(shortcuts.definition(.audioEarlier1).title)
         Button(shortcuts.hint("Sound later +10 ms", .audioLater10)) { model.nudge(byMs: 10) }
+            .accessibilityLabel(shortcuts.definition(.audioLater10).title)
         Button(shortcuts.hint("Sound earlier −10 ms", .audioEarlier10)) { model.nudge(byMs: -10) }
+            .accessibilityLabel(shortcuts.definition(.audioEarlier10).title)
         Divider()
         Button("Reset to 0 ms") { model.set(0) }
             .disabled(model.sessionMs == 0)

@@ -278,9 +278,11 @@ struct ExportSettingsSheet: View {
             note("Stream names, addresses, URLs and passphrases are in this file, encrypted with your password.")
             labeled("Password") {
                 SecureField("At least \(SettingsEncryption.minimumPasswordLength) characters", text: $password)
+                    .accessibilityLabel("Password")   // the placeholder is a rule, and it goes once typed in
             }
             labeled("Confirm password") {
                 SecureField("The same password again", text: $confirmation)
+                    .accessibilityLabel("Confirm Password")
             }
             if let passwordTip { note(passwordTip.text, color: passwordTip.color) }
             note("This password can’t be recovered. Without it, nobody can open this file, including Graviton.", color: .orange)
@@ -636,6 +638,8 @@ struct ImportSettingsSheet: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .disabled(!session.includeShortcuts)
+                    // Not "Keyboard shortcuts" a second time: that is the toggle above. This one chooses how.
+                    .accessibilityLabel("Merge or Replace Shortcuts")
                     caption(session.mode == .merge
                             ? "Adds the file’s shortcuts to yours. Shortcuts the file doesn’t mention stay as they are."
                             : "Your shortcuts become the file’s. Shortcuts the file doesn’t mention go back to their defaults.")

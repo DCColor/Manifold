@@ -281,6 +281,7 @@ private struct GuideFindField: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
         field.placeholderString = "Find in Guide"
+        field.setAccessibilityLabel("Find in Guide")   // a placeholder is not a name, and it goes once typed in
         field.sendsWholeSearchString = true          // the action is Return (and the clear button), never a typing pause
         field.delegate = context.coordinator
         field.target = context.coordinator

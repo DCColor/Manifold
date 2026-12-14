@@ -355,6 +355,7 @@ struct MarkerListBody: View {
             let ids = markerIDs(chosen)
             if ids.count == 1 {
                 Button("Edit…") { model.openEditor(m) }
+                    .accessibilityLabel(ShortcutCenter.shared.registry.definition(.editMarker).title)
                 Button("Go to Marker") { model.go(to: m) }
             }
             Menu("Color") {
@@ -373,6 +374,7 @@ struct MarkerListBody: View {
             }
             if picked.count == 1 {
                 Button("Edit…") { model.showChapterNote(c) }
+                    .accessibilityLabel("Edit \(c.kind.label)…")
                 Button("Go to \(c.kind.label)") { model.go(to: c) }
             }
             Button(picked.count == 1 ? "Convert to Marker" : "Convert \(picked.count) File Markers to Markers") {

@@ -191,6 +191,7 @@ struct ScopeGear<Content: View>: View {
         .popover(isPresented: $isOpen, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).padding(.bottom, 2)
+                    .accessibilityAddTraits(.isHeader)
                 content
             }
             .padding(12)
@@ -2506,8 +2507,8 @@ struct ContentView: View {
     /// Caption control — a split-button mirroring `streamingControl` / `deckLinkOutputControl`. The
     /// main button toggles the caption overlay, or opens the picker on the first click when nothing
     /// is loaded yet (an Aa that does nothing until you've found a hidden menu item reads as broken).
-    /// The chevron loads/replaces/clears the sidecar and picks the position preset. Lit green while
-    /// captions are showing, same on/off language as loop and the scopes tray.
+    /// The chevron loads/replaces/clears the sidecar and picks the position preset. Lit in the highlight
+    /// color (yellow) while captions are showing, same on/off language as loop and the scopes tray.
     ///
     /// The chevron MUST stay the LONE element of the Menu's label — see the note on `ColorInterpretationControl` (LiveColorOverride.swift):
     /// `.menuStyle(.borderlessButton)` clips a trailing region for its disclosure indicator, and
@@ -2610,6 +2611,7 @@ struct ContentView: View {
             } label: {
                 Label("Disconnect", systemImage: "stop.circle")
             }
+            .accessibilityLabel(keys.definition(.disconnectLive).title)
         }
     }
 

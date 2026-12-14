@@ -94,6 +94,10 @@ struct DisplayTransformControl: View {
             .fixedSize()
             .disabled(greyed)
             .opacity(greyed ? 0.35 : 1)
+            // On the Menu itself, not its label view, which the borderless style may strip (FieldViewControl does the same).
+            .accessibilityLabel("Display Transform")
+            .accessibilityValue(isBypass ? "Bypass, no color management"
+                                         : (mode == .reference ? "Reference, BT.1886" : "macOS"))
         }
         .help(greyedHelp ?? (isBypass
               ? "Display transform: BYPASS — no color management. Diagnostic only."
@@ -173,10 +177,6 @@ struct DisplayTransformControl: View {
                 .font(.system(size: 10, weight: .medium, design: .rounded))
                 .fixedSize()
         }
-        .accessibilityLabel(isBypass
-                            ? "Display transform: Bypass, no color management"
-                            : (mode == .reference ? "Display transform: Reference, BT.1886"
-                                                  : "Display transform: macOS"))
     }
 
     // MARK: Tier 2 — the pulldown
@@ -208,6 +208,8 @@ struct DisplayTransformControl: View {
         Button("Show Transform Chain…") {
             DispatchQueue.main.async { chrome.showTransformChain = true }
         }
+        // The catalog's action (Show/Hide Transform Chain), in the form this item performs: it only shows.
+        .accessibilityLabel("Show Transform Chain")
     }
 
     /// ⚠️ **THE SUBTITLE IS ONE `AttributedString` IN ONE `Text`, AND THAT IS THE THIRD ATTEMPT.**
@@ -319,6 +321,7 @@ struct DisplayChainReadout: View {
                     Image(systemName: model.chain.isConverting
                           ? "arrow.triangle.branch" : "equal.circle")
                         .foregroundStyle(model.chain.isConverting ? Color.orange : Color.secondary)
+                        .accessibilityHidden(true)
                     Text(verdict)
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)

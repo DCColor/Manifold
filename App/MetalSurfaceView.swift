@@ -44,6 +44,12 @@ final class MetalHostView: NSView {
     override var canBecomeKeyView: Bool { false }
     override var focusRingType: NSFocusRingType { get { .none } set {} }
 
+    // Accessibility only: the picture is one image element named "Picture", not an unnamed view (it takes focus). The one
+    // element for the picture area: the sample-buffer surface under it and a still's image view over it stay out of the tree.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .image }
+    override func accessibilityLabel() -> String? { "Picture" }
+
     /// Colour S1: the Reference plan depends on which DISPLAY this window is on, so the renderer is
     /// told when the view arrives in a window (it then learns the screen) and re-plans if it is in
     /// Reference. Later screen moves arrive as `NSWindow.didChangeScreenNotification`.

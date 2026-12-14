@@ -69,6 +69,12 @@ struct CaptionOverlay: View {
             .padding(.horizontal, fontSize * 0.5)
             .padding(.vertical, fontSize * 0.25)
             .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: fontSize * 0.25))
+            // Readable when reached, never announced on its own: the view re-evaluates at the engine's 10 Hz, and a
+            // subtitle that spoke at every cue would talk over the programme sound. Named, with the cue as its value.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Subtitle")
+            .accessibilityValue(text)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 
     /// Y of the caption's bottom edge, in the video rect's coordinates (top-left origin).

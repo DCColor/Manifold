@@ -359,6 +359,7 @@ private struct SectionHeader: View {
             .font(.system(.caption2, design: .default).weight(.semibold))
             .foregroundStyle(.white.opacity(0.45))
             .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -550,6 +551,7 @@ private struct RangeOverrideRow: View {
             .pickerStyle(.segmented)
             .controlSize(.mini)
             .fixedSize()
+            .accessibilityLabel("Range Override")
         }
         .padding(.vertical, 3)
     }
@@ -581,6 +583,9 @@ private struct AudioTrackRow: View {
                 .contentShape(Rectangle())
                 .help(isMonitored ? "Monitoring this track"
                                   : "Monitor this track — speakers, meters and SDI all follow")
+                // The speaker icon and its yellow are the only sign of which track is monitored: say it as a value.
+                .accessibilityValue(isMonitored ? "Monitored" : "Not monitored")
+                .accessibilityAddTraits(isMonitored ? .isSelected : [])
         } else {
             rowBody
         }
@@ -597,6 +602,7 @@ private struct AudioTrackRow: View {
                     Image(systemName: isMonitored ? "speaker.wave.2.fill" : "speaker")
                         .font(.system(size: 9))
                         .foregroundStyle(isMonitored ? Color.appYellow : .white.opacity(0.3))
+                        .accessibilityHidden(true)
                 }
                 Text(showIndex ? "Track \(index + 1)" : "Track")
                     .font(.system(.caption, design: .default))

@@ -264,12 +264,25 @@ private func colorBinding(_ hex: Binding<String>) -> Binding<Color> {
 
 private func pct(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
 
+/// A readout as assistive technology should say it: "75 percent", "2.0 times", not the symbols.
+private func spokenReadout(_ readout: String) -> String {
+    if readout.hasSuffix("%") { return readout.dropLast() + " percent" }
+    if readout.hasSuffix("×") { return readout.dropLast() + " times" }
+    return readout
+}
+
+/// A stepper's value for assistive technology: "2 points".
+private func spokenPoints(_ v: Double) -> String { Int(v) == 1 ? "1 point" : "\(Int(v)) points" }
+
 /// Consistent labeled slider row with a trailing value readout.
 private func sliderRow(_ label: String, _ value: Binding<Double>,
                        in range: ClosedRange<Double>, readout: String) -> some View {
     LabeledContent(label) {
         HStack(spacing: 8) {
             Slider(value: value, in: range).frame(width: 160)
+                // The row's label and its readout, as the slider's name and value (a Form row's label is a separate element).
+                .accessibilityLabel(label)
+                .accessibilityValue(spokenReadout(readout))
             Text(readout)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -317,6 +330,7 @@ private struct GeneralSettingsPane: View {
         Form {
             Section("Appearance") {
                 ColorPicker("Highlight color", selection: highlight, supportsOpacity: false)
+                    .accessibilityLabel("Highlight color")
                 SettingsCaption("Used for the playhead, controls, on-picture overlays and override text.")
                 if AppHighlight.shared.isNearLiveGreen {
                     // Green is the live colour and no setting changes it (AppYellow's note).
@@ -334,12 +348,14 @@ private struct GeneralSettingsPane: View {
                     }
                 }
                 .pickerStyle(.inline)
+                .accessibilityLabel("Controls")
 
                 Picker("Window size for new windows", selection: $rasterDefault) {
                     ForEach(RasterSize.settingsChoices) { size in
                         Text(size.menuTitle).tag(size)
                     }
                 }
+                .accessibilityLabel("Window size for new windows")
                 SettingsCaption("How large the picture is drawn, as a percentage of the source raster — 100% is one source pixel per source pixel, so a 3840×2160 file fills 1920×1080 points on a Retina display. Set it per window in the View menu (⌘1–⌘4, ⌘0); this is what a new window starts at, and it follows the last window you set. Same as last window opens every window at the size you last set by dragging an edge or pressing ⌘1–⌘4, and a new file keeps the window's size, with black bars for a different shape. Applies to new windows and windows that haven't opened a file yet.")
             }
 
@@ -394,6 +410,7 @@ private struct FilesSettingsPane: View {
                         Text(destination.label).tag(destination)
                     }
                 }
+                .accessibilityLabel("Open files in")
                 SettingsCaption("Applies to Open… (⌘O) and the Open button. Dragging a file onto a window's picture always replaces that window, and an empty window is always re-used rather than left behind.")
 
                 // ── DEFAULT APP FOR VIDEO AND AUDIO TYPES ─────────────────────────────────────────────
@@ -442,6 +459,7 @@ private struct FilesSettingsPane: View {
                     }
                 }
                 Toggle("Put exported frames in a folder per clip", isOn: $exportFramesPerClipFolder)
+                    .accessibilityLabel("Put exported frames in a folder per clip")
                 Text("Export Frame saves into a folder named after the clip, or the stream, inside this folder. "
                      + "Share Frame is not affected.")
                     .font(.caption)
@@ -451,6 +469,7 @@ private struct FilesSettingsPane: View {
             // Markers (docs/MARKERS_PLAN.md §5.2, Robbie 2026-11-15).
             Section("Markers") {
                 Toggle("Remember markers between sessions", isOn: $rememberMarkers)
+                    .accessibilityLabel("Remember markers between sessions")
                     .onChange(of: rememberMarkers) { _, on in NSLog("%@", MarkerLog.remember(on)) }
                 SettingsCaption("Off: a file's markers last only while it is open, and nothing is saved, not even thumbnails. "
                                 + "Turning this off deletes nothing already saved; turning it back on applies to files opened afterwards.")
@@ -510,6 +529,7 @@ private struct PlaybackSettingsPane: View {
         Form {
             Section("Playback") {
                 Toggle("Autoplay on open", isOn: $autoplayOnLoad)
+                    .accessibilityLabel("Autoplay on open")
             }
 
             Section("Playhead") {
@@ -521,6 +541,7 @@ private struct PlaybackSettingsPane: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .accessibilityLabel("Playhead")
                 // Line only, as before: the Ball is the system slider's own knob and has no colour of ours.
                 if playheadStyle == .line {
                     Picker("Playhead color", selection: follows) {
@@ -528,8 +549,10 @@ private struct PlaybackSettingsPane: View {
                         Text("Custom").tag(false)
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityLabel("Playhead color")
                     if !follows.wrappedValue {
                         ColorPicker("Custom playhead color", selection: customColor, supportsOpacity: false)
+                            .accessibilityLabel("Custom playhead color")
                     }
                     SettingsCaption(follows.wrappedValue
                                     ? "The playhead uses the highlight color (General ▸ Highlight color)."
@@ -575,14 +598,19 @@ private struct ScopesSettingsPane: View {
                         Text(scale.label).tag(scale)
                     }
                 }
+                .accessibilityLabel("SDR scope scale")
                 SettingsCaption("Applies when the Waveform, Parade or YRGB Parade shows SDR. Their gear chooses SDR, PQ or "
                                 + "HLG; Auto follows the source.")
                 LabeledContent("Scope brightness") {
                     HStack(spacing: 8) {
                         Image(systemName: "sun.min").foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                         Slider(value: $globalScopeIntensity, in: Preferences.scopeIntensityRange)
                             .frame(width: 160)
+                            .accessibilityLabel("Scope brightness")
+                            .accessibilityValue(spokenReadout(String(format: "%.1f×", globalScopeIntensity)))
                         Image(systemName: "sun.max").foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                         // The value, as a multiple of the default (0.9.6 UI polish item 25: a slider with no number).
                         Text(String(format: "%.1f×", globalScopeIntensity))
                             .monospacedDigit()
@@ -595,9 +623,13 @@ private struct ScopesSettingsPane: View {
                 LabeledContent("Grid brightness") {
                     HStack(spacing: 8) {
                         Image(systemName: "sun.min").foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                         Slider(value: $graticuleBrightness, in: Preferences.graticuleBrightnessRange)
                             .frame(width: 160)
+                            .accessibilityLabel("Grid brightness")
+                            .accessibilityValue(spokenReadout(String(format: "%.1f×", graticuleBrightness)))
                         Image(systemName: "sun.max").foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                         // The value, as a multiple of the default (0.9.6 UI polish item 25: a slider with no number).
                         Text(String(format: "%.1f×", graticuleBrightness))
                             .monospacedDigit()
@@ -612,6 +644,7 @@ private struct ScopesSettingsPane: View {
                     ForEach(MarkerTextSize.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .accessibilityLabel("Marker text size")
                 SettingsCaption("The size of the marker list's text and rows in the Markers scope. Also in that scope's gear.")
             }
 
@@ -619,8 +652,11 @@ private struct ScopesSettingsPane: View {
             // zones. Every row keeps its key and default.
             Section("Broadcast safe zones") {
                 ColorPicker("Broadcast safe zone color", selection: colorBinding($broadcastSafeHex))
+                    .accessibilityLabel("Broadcast safe zone color")
                 Stepper("Broadcast safe zone width: \(Int(broadcastSafeWidth)) pt",
                         value: $broadcastSafeWidth, in: 1...8, step: 1)
+                    .accessibilityLabel("Broadcast safe zone width")
+                    .accessibilityValue(spokenPoints(broadcastSafeWidth))
                 sliderRow("Broadcast safe zone opacity", $broadcastSafeOpacity, in: 0.0...1.0,
                           readout: pct(broadcastSafeOpacity))
                 SettingsCaption("Action- and title-safe percentages are set in the framing guides popover.")
@@ -628,18 +664,25 @@ private struct ScopesSettingsPane: View {
 
             Section("Frame guide") {
                 ColorPicker("Color outside the guide", selection: colorBinding($guideDarkenHex))
+                    .accessibilityLabel("Color outside the guide")
                 sliderRow("Opacity outside the guide", $guideDarkenOpacity, in: 0.0...1.0,
                           readout: pct(guideDarkenOpacity))
                 ColorPicker("Guide line color", selection: colorBinding($guideLineHex))
+                    .accessibilityLabel("Guide line color")
                 Stepper("Guide line width: \(Int(guideLineWidth)) pt",
                         value: $guideLineWidth, in: 1...10, step: 1)
+                    .accessibilityLabel("Guide line width")
+                    .accessibilityValue(spokenPoints(guideLineWidth))
             }
 
             // The top/bottom platform keep-out lines.
             Section("Social media safe zones") {
                 ColorPicker("Social safe zone color", selection: colorBinding($safeLineHex))
+                    .accessibilityLabel("Social safe zone color")
                 Stepper("Social safe zone width: \(Int(safeLineWidth)) pt",
                         value: $safeLineWidth, in: 1...8, step: 1)
+                    .accessibilityLabel("Social safe zone width")
+                    .accessibilityValue(spokenPoints(safeLineWidth))
                 sliderRow("Social safe zone opacity", $safeLineOpacity, in: 0.0...1.0,
                           readout: pct(safeLineOpacity))
             }
@@ -710,11 +753,13 @@ private struct DeckLinkSettingsPane: View {
 
             Section("Output") {
                 Toggle("Enable output on launch", isOn: $deckLinkEnableOnLaunch)
+                    .accessibilityLabel("Enable output on launch")
                 SettingsCaption("When on, Manifold starts DeckLink output at launch if a capable device is connected. Otherwise it does nothing. Turning output on or off during a session doesn't change this setting.")
                 Picker("Audio at launch", selection: $deckLinkAudioAtLaunch) {
                     ForEach(DeckLinkAudioDestination.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .accessibilityLabel("Audio at launch")
                 // Was "Audio-only files play on the Mac until a later update.", stale since 0.9.3 sent audio-only files to SDI
                 // (docs/BUGS.md, 0.9.6 UI polish item 48).
                 SettingsCaption("Audio-only files follow this too: with SDI, their sound goes out with a card showing the file's details.")
@@ -722,6 +767,7 @@ private struct DeckLinkSettingsPane: View {
                     ForEach(SDIScaling.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .accessibilityLabel("SDI scaling")
                 SettingsCaption(deckLinkScaling == .fit
                      ? "Fit to mode: Match source picks the mode at the source's frame rate whose size is closest to the source's, and scales the picture up or down to fill it, keeping its shape, with black around it. A source that is exactly a mode's size goes out unscaled."
                      : "1:1 pixels: Match source picks the smallest mode at the source's frame rate that holds the picture without scaling, and outputs it 1:1 with black around it. A picture larger than every mode is scaled down to fit.")
@@ -729,6 +775,7 @@ private struct DeckLinkSettingsPane: View {
                     ForEach(SDIOutputModeSet.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .accessibilityLabel("SDI output modes")
                 SettingsCaption("Include DCI adds 2048×1080 and 4096×2160, to Match source and to the output mode picker.")
             }
         }

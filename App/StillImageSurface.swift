@@ -37,6 +37,8 @@ struct StillImageSurface: NSViewRepresentable {
         // this matches it side by side (docs/STILLS_AND_AUDIO_ONLY_PLAN.md, B0 result).
         view.preferredImageDynamicRange = .constrainedHigh
         view.setAccessibilityIdentifier("stillImageSurface")
+        // Out of the accessibility tree: the Metal surface under it is the window's one "Picture" element (MetalHostView).
+        view.setAccessibilityElement(false)
         return view
     }
 

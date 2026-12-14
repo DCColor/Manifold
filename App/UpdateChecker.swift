@@ -429,6 +429,9 @@ final class ReleaseNotesAccessory: NSView {
             // A disclosure triangle plus a sentence, rather than a bare "…and 4 more.": the triangle
             // is the part that says "this opens", which is precisely what the old text lacked.
             button.title = expanded ? "▾  Show fewer" : "▸  Show \(hidden) more"
+            // Assistive technology hears the words, not the triangle, and the fold as the expanded state.
+            button.setAccessibilityLabel(expanded ? "Show fewer" : "Show \(hidden) more")
+            button.setAccessibilityExpanded(expanded)
             button.isHidden = false
         } else {
             button.isHidden = true

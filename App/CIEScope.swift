@@ -413,6 +413,11 @@ struct CIEScopeView: View {
                     }
                     graticule(.overTrace)
                 }
+                // Accessibility only: the plot is one image element. Its graticule Canvases and trace image say nothing alone,
+                // and the header's readout already names the scale.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(modeLabel) Plot")
+                .accessibilityAddTraits(.isImage)
                 .aspectRatio(1, contentMode: .fit)   // stay square, fit available space
                 // Takes the height the square does not, so the VStack fills the slot and the header
                 // above it PINS TO THE TOP. The square is CENTRED in what is left. See
