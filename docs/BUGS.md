@@ -3855,6 +3855,42 @@ motion. Scopes, SDI/HDMI output and Export Frame read the offscreen at source re
 - **Risks:** about twice the GPU work at 4K while the window is visible; paused priming and seek renders; live clocks on
   the card's thread; the scopes must keep reading the window's ring; the shared frame queue.
 
+## ☐ POST-RELEASE (1.1): on audio-only files, the card's completion callbacks stall in pauses and seeks, and one stall dropped a frame (found 2026-12-16)
+
+**Status: OPEN, cause not established. Seen since at least 0.9.5.** A stall here is how late a callback is: the gap between two
+completion callbacks, less one frame.
+
+**The drop.** The 1.0 build 35 soak, `rc100b-ao48-sdi-1` (`~/Code/_scratch/manifold-rc100b`), 2026-12-16 12:23:49:
+- 0.79 s into a pause, 61.6 ms passed between the callbacks for frames 215030 and 215031 (16.7 ms expected, so 44.9 ms late). The late
+  ones then came in a burst, and the card reported `!! Dropped at frame 215035`.
+- The picture was the held audio-only card and the sound was silent, so there was nothing to see or hear. It was the night's only card
+  drop and its only gate failure. The video is queued about 50 ms ahead, and the stall used all of it.
+
+**The pattern.** In the `ao48` soak blocks, 13 of 15 stalls over 12 ms fell in a pause or around a seek. A recount on 2026-12-17 over the
+19 `ao48` blocks of the numbered soaks from 0.9.5 to rc100b (`stall-report.py`) used a stricter match and found 11: 10 in a pause, and one
+ending 10 ms after a Play, so it began in the pause. Pauses are 7% of those blocks' time. The 48 video blocks of the same soaks have one
+such stall (13.7 ms, ending at a Play).
+
+**What else was running.** From the unified log of the rc100b night; matches in time, not proven causes:
+- At the drop, the hourly Contacts sync (`AddressBookSourceSync`) was running. The stall at 16:23:37 (28.7 ms) fell in another one, and the
+  one at 11:30:00 (23.3 ms) on the start of a backup. The syncs during video blocks stalled nothing.
+- No Thunderbolt, PCI, DriverKit or Blackmagic message within 30 s of the drop. That does not rule out a link retry the drivers do not log.
+- **Playback is not immune.** In `rc100b-2398-cmp-2` a Microsoft update ran from 15:05 to 15:09, and 12 callbacks came 15–84 ms late while
+  playing. Nothing dropped, at 23.98. The same at 59.94, where the queued frames are shorter, could drop.
+
+**To investigate in 1.1:**
+1. Why pauses: what differs on an audio-only file between a pause and a Play (the display link stops when there is nothing to draw, the
+   sound run ends, the Mac's sound stops), and whether macOS then schedules the process or its callback thread differently.
+2. The ~50 ms of video slack: whether to queue more frames, and what that costs in latency and in the pause and seek response.
+3. The Thunderbolt chassis (the DeckLink 8K Pro is in a Sonnet Echo III): repeat with the card in another slot or Mac, if one is available.
+
+**Decision rule for the rerun (Robbie, 2026-12-17, before the run; `~/Code/_scratch/manifold-rc100c/RIG.md`).** Same candidate, with CPU
+and driver logging added:
+- If the rerun passes, 1.0 ships.
+- If an `ao48` block drops a card frame again during a pause, there are no more reruns: 1.0 ships, the gate logs pause-time drops
+  separately instead of failing on them, and this entry carries the pattern into 1.1.
+- Any drop, hold or skip during playback blocks 1.0.
+
 ## ☐ POST-RELEASE: verify the Mac's sound against the SDI picture, absolute, by an independent method
 
 **Decided (Robbie, 2026-11-14).** Stage 2 (`CARD_CLOCK_FINDINGS.md` §10.27–§10.29) holds the Mac's sound to the SDI picture to
