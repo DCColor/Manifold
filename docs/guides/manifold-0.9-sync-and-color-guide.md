@@ -271,4 +271,4 @@ An override changes the picture, so the window, scopes, SDI color tag and readou
 - **"This stream is log footage."** Load your conversion LUT and set **LUT Outputs** to the standard it produces.
 - **"The scopes didn't change when I switched modes."** That's correct. Scopes measure the picture, not your display. In macOS mode with HDR, bright highlights on screen can sit below what the scopes show, because macOS tone-maps the window.
 
-<small>Footage courtesy of Poor Bear Films, from the film *The Power We Hold*.</small>
+<small>Footage used in this guide is courtesy of Iron Butterfly Media ([ironbutterflymedia.com](https://ironbutterflymedia.com)), from their film *The Power We Hold*. You can learn more about the film at [https://kinema.com/films/the-power-we-hold-stories-from-women-spies-ycdi6](https://kinema.com/films/the-power-we-hold-stories-from-women-spies-ycdi6).</small>

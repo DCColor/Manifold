@@ -21,4 +21,4 @@ framing, and a whole lot more.
 
 To start using Manifold, go to [*Getting started*](#getting-started).
 
-<small>Footage courtesy of Poor Bear Films, from the film *The Power We Hold*.</small>
+<small>Footage used in this guide is courtesy of Iron Butterfly Media ([ironbutterflymedia.com](https://ironbutterflymedia.com)), from their film *The Power We Hold*. You can learn more about the film at [https://kinema.com/films/the-power-we-hold-stories-from-women-spies-ycdi6](https://kinema.com/films/the-power-we-hold-stories-from-women-spies-ycdi6).</small>
