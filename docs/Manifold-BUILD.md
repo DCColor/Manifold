@@ -249,7 +249,8 @@ the pins, but reproducing them takes real time.
           regen 5). That is in line with each block's own background rate (119 late/dropped frames in 4.65 h of video blocks,
           about 4.3 expected in 30 × 20 s). From each Pause to its last thumbnail + 10 s: 0 holds, 0 skips, 0 late/dropped.
       - **0.9.5 release gate (Robbie, 2026-11-19, after `CARD_PULL_MARGIN.md` §18 and two attended checks on the LG; amended
-        2026-11-20 after nights 6 and 7, §19–§20; amended 2026-11-21, the edge-start exception below): 0 holds for any cause, except a
+        2026-11-20 after nights 6 and 7, §19–§20; amended 2026-11-21, the edge-start exception below; amended 2026-12-17, card drops in
+        a pause or after a seek, below): 0 holds for any cause, except a
         renderer recovery and at most one edge-start hold per night. Crossing-caused holds: 0,
         with no exception.** The 0.9.4 exception "a late window frame repeated once (either destination)" is retired: its mechanism,
         the crossing, is fixed by C+ (`BUGS.md`, the card pull's margin, FIXED 2026-11-19). The scaled-display exception ("pacer-caused
@@ -289,6 +290,25 @@ the pins, but reproducing them takes real time.
         - **Kept from 0.9.4 (Robbie, 2026-11-19): the frame #0 start-drop exception.** Frame #0 of an output start reported
           Dropped, the known start-time drop (a card drop, not a hold; `BUGS.md`, "the first scheduled frame of an output start is
           now and then reported Dropped").
+        - **Added 2026-12-17 (Robbie): card drops in a pause or after a seek are reported separately and do not fail the gate.**
+          A card drop while the transport is paused, or within about 2 s after a seek, is listed on its own line with its time and
+          phase and does not fail the gate. **Reason:** it is invisible on the wire, and its cause is upstream of Manifold. The card's
+          completion callback arrives late while every Manifold DeckLink thread waits on the driver (`BUGS.md`, the card
+          completion-callback stall entry, Runs A–E). **Still failing the gate:** any card drop while
+          playing, and any drop at an output start other than the frame #0 start drop above. 1.0 shipped under this rule (rc100c and
+          rc100d: 0 drops while playing; 1 and 8 in a pause).
+          - **The report does not implement this yet.** Until it does, `rc-soak-report.py`'s 0.9.5 GATE line still fails such a block,
+            and the night is read by hand with the soak's `stall.report` (`stall-report.py` in `~/Code/_scratch/manifold-rc100d`: phase
+            per drop, an output start = the first 10 pulls after one). To do later, in `scripts/decklink-loopback/rc-soak-report.py`:
+            - `:65-67`, the header's gate item 3: state the new rule.
+            - `:218-222`, where a `DeckLink D3: !! Dropped` line is recorded: add to each drop the transport phase (`playing`, kept at
+              `:154-167`), the time since the last seek (`seeks`, `:165`, against the latest pull's host) and whether it is in an output
+              start (`comps`, counted from `StartScheduledPlayback`, `:223`).
+            - `:362-365`, `gate095_block`: fail only on drops that are none of the frame #0 start drop, in a pause, or within 2 s after
+              a seek; print the pause and post-seek drops as their own "reported, allowed" item.
+            - `:670-671`, the `== 0.9.5 GATE` summary line: its "card drops only the frame #0 start drop" text.
+          - **Desktop Video tested for 1.0:** 16.4 for every 1.0 soak (rc100–rc100d, `Desktop Video 16.4.0` in each block log); 16.6
+            (driver extensions 16.6/0035.7915) for the stall repro, Run E, 2026-12-18, which behaved the same as 16.4.
         - **Added 2026-11-21 (Robbie): the edge-start exception, at most one per night.** 0.9.5 ships today's pull code; the fix,
           the sticky would-repeat band, was for 0.9.6 and is now deferred past 1.0 (Robbie, 2026-11-27; `CARD_PULL_MARGIN.md` §21.6),
           and the 1.0 gate keeps this exception unchanged (Robbie, 2026-11-27). As `rc-soak-report.py` implements it

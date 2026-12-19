@@ -7,11 +7,21 @@ A FIXED entry stays here, marked, until the fix has been through a real session 
 what makes a regression recognizable, and deleting it the day the patch lands is how the same bug
 gets rediscovered from scratch.
 
-The file opens with the **release scope** for 1.0, then a **pre-ship checklist** — work that is
+The file opens with a short **release record** and the **release scope** for 1.0, then a **pre-ship checklist** — work that is
 required before public launch but is not a defect — then a **post-release list** of decided work
 held back until after release, and the numbered defect entries follow.
 
 ---
+
+## Release record
+
+- **1.0 build 35, published 2026-12-18.** Soaks rc100, rc100b, rc100c and rc100d (`~/Code/_scratch/manifold-rc100*`), all on
+  Desktop Video 16.4; rc100d soaked the exact release binary (Developer ID, notarized, Xcode 27.3). `--verify-relocatable` passed.
+  Shipped by the pre-agreed rule in the card completion-callback stall entry (post-release list): 0 card drops while playing, the drops
+  in a pause stated as a known limitation in the release notes.
+- **1.0 build 36, published 2026-12-18, docs only:** the guide footage credit to Iron Butterfly Media (`5634799`, PDFs `ecc8f00`,
+  version `4c69775`). Code identical to build 35: `f5b12d1..4c69775` changes only docs and the build number in `project.yml`. The website
+  credit and its links were checked in Help.
 
 ## Release scope — 1.0
 
@@ -3855,10 +3865,12 @@ motion. Scopes, SDI/HDMI output and Export Frame read the offscreen at source re
 - **Risks:** about twice the GPU work at 4K while the window is visible; paused priming and seek renders; live clocks on
   the card's thread; the scopes must keep reading the window's ring; the shared frame queue.
 
-## ☐ POST-RELEASE (1.1): on audio-only files, the card's completion callbacks stall in pauses and seeks, and one stall dropped a frame (found 2026-12-16)
+## ☐ POST-RELEASE (1.1): the card's completion callbacks come late in pauses and after seeks, and a long stall drops card frames (found 2026-12-16; upstream of Manifold)
 
-**Status: OPEN, cause not established. Seen since at least 0.9.5.** A stall here is how late a callback is: the gap between two
-completion callbacks, less one frame.
+**Status: OPEN, upstream of Manifold (the Desktop Video driver extension, or how macOS schedules it). Reported to Blackmagic on
+2026-12-18; awaiting a reply. Stated as a known limitation in the 1.0 release notes (`docs/release-notes/1.0.md:57-58`). Seen since at
+least 0.9.5, on audio-only and video files.** A stall here is how late a callback is: the gap between two completion callbacks, less
+one frame. The findings are under *After the rc100c rerun*, at the end of this entry.
 
 **The drop.** The 1.0 build 35 soak, `rc100b-ao48-sdi-1` (`~/Code/_scratch/manifold-rc100b`), 2026-12-16 12:23:49:
 - 0.79 s into a pause, 61.6 ms passed between the callbacks for frames 215030 and 215031 (16.7 ms expected, so 44.9 ms late). The late
@@ -3890,6 +3902,91 @@ and driver logging added:
 - If an `ao48` block drops a card frame again during a pause, there are no more reruns: 1.0 ships, the gate logs pause-time drops
   separately instead of failing on them, and this entry carries the pattern into 1.1.
 - Any drop, hold or skip during playback blocks 1.0.
+
+### After the rc100c rerun (2026-12-17 – 2026-12-18)
+
+**rc100c (`~/Code/_scratch/manifold-rc100c`, `stall.report`, `soak.report`): one drop, in a video block, in a pause.** GATE PASS (0
+freezes, 0 holds, 0 skips); 0.9.5 GATE FAIL on that drop alone. `rc100c-5994-sdi-2` (1080p59.94), 2026-12-17 05:23:52: a callback came
+59.8 ms late (gap 76.5 ms), paused, 1.33 s after a seek, and the card reported `!! Dropped at frame 18120`. The hourly Contacts sync was
+running (`AddressBookSourceSync` and `contactsd` in the CPU log at 05:23:51); no driver log line within 2 s. Both `ao48` blocks were
+clean. So the stall is not specific to audio-only files. By the decision rule above, a pause-time drop: no more reruns.
+
+**The stall repro, Runs A–E (`~/Code/_scratch/manifold-stallrepro`, `runA/` … `runE/`, each with `app.log`, `video.tsv`, `audio.tsv`,
+`snaps.txt`, `notes.txt`; tables from `gaps.py` and `dumps.py`).** One guarded launch of a Profile build carrying the stall probe (below),
+`w1c-5994-1920s.mov` to SDI at 1080p59.94, a scripted loop of Play 5 s, Pause 3 s, seek, Pause 2 s, and a Contacts sync about every 45 s
+(`repro.py`). Late = a callback more than 12 ms after its frame was due.
+
+| Run | Desktop Video | What changed | Syncs (into pauses / playback) | Playing | Paused | Up to 2 s after a seek | Card dropped / late |
+|---|---|---|---|---|---|---|---|
+| A, 20 min | 16.4 | nothing (as shipped) | 25 (17 / 8) | 0 late, worst 0.4 ms | 4 late, worst 44 ms | 1 late, 118 ms | 5 / 1 |
+| B, 20 min | 16.4 | the SDK's own threads raised to Mach real-time | 26 (18 / 8) | 0 late, worst 1.2 ms | 2 late, worst 20 ms | 5 late, worst 127 ms | 14 / 4 |
+| C, 20 min | 16.4 | none; the throttle state and `pmset -g assertions` recorded | 26 (18 / 8) | 0 late, worst 6.3 ms | 5 late, worst 40 ms | 2 late, worst 148 ms | 7 / 1 |
+| D, 10 min | 16.4 | the output pacer kept running through pauses | 13 (9 / 4) | 0 late, worst 1.5 ms | 4 late, worst 46 ms | 2 late, worst 125 ms | 8 / 1 |
+| E, 20 min | 16.6 | Run A repeated on the new driver | 26 | 0 late, worst 2.5 ms | 5 late, worst 45 ms | 3 late, worst 88 ms | 7 / 1 |
+
+- **None while playing, in any run,** including the 8 syncs aimed at playback in each 20-minute run. Every stall came about 0.1 s or
+  11.5–13.3 s after a sync started.
+- **B: raising the SDK's threads to real time did not help.** The video callback has no thread of its own: it arrives on the SDK's
+  dispatch queue `AsyncNotificationQueue`, served by system worker threads at default priority (about 4,400 different threads in
+  2 minutes), so there was no callback thread to raise. B raised the SDK's 14 dedicated threads to priority 97 instead; no change.
+- **C: Manifold is not throttled.** It already holds a `[.userInitiated, .idleDisplaySleepDisabled, .latencyCritical]` `ProcessInfo`
+  activity while output runs (`DeckLinkService.updateOutputActivity`, `App/DeckLink/DeckLinkService.swift:131-142`, since `afce63d`;
+  `[POWER] DeckLink output running … App Nap off` in every run). All 21 `pmset` samples show it held; all 252 throttle-state readings,
+  including the 7 at the start of a stall, show a foreground application, not suppressed (App Nap) and not background.
+  `NSAppSleepDisabled` is set nowhere. The activity is correct and stays.
+- **D: keeping the pacer running through pauses did not help** (1,199 ticks in every 10 s, pauses included; 6 stalls in 10 min, no
+  better than A or C). So it is the pause or seek state, not an idle process.
+- **The card is on time; the callback is late.** In every late callback the card's own completion stamp
+  (`GetFrameCompletionReferenceTimestamp`) is on schedule, and the time from that stamp to the callback starting equals the lateness
+  (148 ms late: 148 ms from completion to callback). Manifold's callback code then ran 0.5–2.5 ms, stalled or not; every stall fell
+  before the callback started.
+- **During every stall, all of Manifold's DeckLink threads were blocked waiting for the driver** (WaitForEvent, Notification,
+  DriverNotification, the run loop, AudioProducer, AudioIRQ: a condition variable or a Mach message, 0 µs of CPU), at priority 31 in A and
+  97 in B. None was runnable and kept off a core. Nothing else in Manifold was blocked: the main thread, the pacer and the log thread
+  carried on, and no stack showed a stdout write, a lock or a Metal wait.
+- **So the delay is upstream of Manifold:** in the Desktop Video driver extension, or in how macOS schedules it. Which of the two is not
+  established.
+- **E: Desktop Video 16.6 behaves the same as 16.4.** 16.6 installed 2026-12-18: the package, Desktop Video Setup and the driver-extension
+  app read 16.6; the three driver extensions (BlackmagicIO.DExt, Network.DExt, CameraExtension) are 16.6/0035.7915, active and enabled;
+  Manifold logs `Desktop Video 16.6.0`. The card's firmware is current for 16.6 (`DesktopVideoUpdateTool --list`), its number UNKNOWN
+  (the tool prints none when current).
+- **The spindumps were inconclusive** (`sync-16.6*.spindump`, `holdE/`, `holdE2/`; a held pause stalled on 1 sync in 7, against 8 in 26
+  in Run E's cycling). Five `sudo spindump -notarget` captures: the first started 22 s late and missed the one stall; three 20 s
+  captures, each started together with a sync (`watch_spindump.py`), caught no stall; the 100 s capture with three syncs
+  (`watch_multi.py`) was throttled by spindump ("Unable to process samples fast enough") and, without a timeline, its aggregate counts
+  cannot be tied to a 30 ms stall. In it the driver extension's queues run at priority 63. **For any retry:** Run E's cycling, not a held
+  pause, and `sudo spindump -notarget 100 1 -timeline -noThrottle -file …`.
+- **Trigger on demand:** `launchctl kickstart -p gui/$(id -u)/com.apple.AddressBook.SourceSync` starts a Contacts sync. Stalls follow in
+  about one paused sync in three.
+
+**The stall probe, preserved as a patch: `~/Code/_scratch/manifold-stallrepro/stall-probe.patch`. MEASUREMENT ONLY; never commit it.**
+`App/DeckLink/CallbackStallProbe.h` (new), its hooks in `App/DeckLink/DeckLinkBridge.mm` (+10 lines) and the
+`MANIFOLD_STALL_PROBE_HOLD_PACER` switch in `App/MetalVideoRenderer.swift` (+8), all under `#if DEBUG`. Reconstructed on 2026-12-19 from
+the session record by replaying Run E's edit sequence on HEAD `c96bd0a`. The header matches the hash Run E recorded and the diffstat
+matches Run E's. `git apply --check` passes. The patch's preamble lists the switches (`MANIFOLD_STALL_PROBE=<dir>`, `…_RAISE=1`,
+`…_HOLD_PACER=1`) and how to remove it; the driver is `repro.py` in the same folder.
+
+**rc100d, the exact release binary (`~/Code/_scratch/manifold-rc100d`; 1.0 (35) as `release-mac.sh` exported it: Developer ID,
+notarized, Xcode 27.3; Desktop Video 16.4).** GATE PASS (0 freezes, 0 holds, 0 skips); 0.9.5 GATE FAIL on `rc100d-ao48-sdi-2` alone.
+- **0 card drops while playing; 8 in a pause, all in `rc100d-ao48-sdi-2`:** frame 610 at 07:24:46 (paused, before the block's first
+  transport line, a 48.0 ms stall) and frames 700–707 but 705 at 07:24:48 (0.68 s after a seek, a 155.2 ms stall, the longest seen in a
+  soak). A Contacts sync was running (`AddressBookSourc`, `contactsd` in the CPU log).
+- **3 stalls over 30 ms, all in a pause** (8 over 12 ms): the two above and one of 51.2 ms in `rc100d-2398-cmp-2` (paused, nothing
+  dropped, at 23.98).
+- **By the decision rule above (case 2, a card drop only during a pause), 1.0 shipped.** Build 35 was published 2026-12-18 (see
+  *Release record* at the top of this file).
+
+**Reported to Blackmagic on 2026-12-18**, through Developer Support and the Blackmagic Forum (Software Development and OEM Integration).
+Awaiting a reply.
+
+**Next steps for 1.1:**
+1. Blackmagic's answer.
+2. **Mitigation idea: queue more frames only while paused.** Latency does not matter in a pause, so a deeper card queue there could cover
+   the longest stall seen (155 ms; the queue now holds about 50 ms) without the SDI delay a deeper queue would add in playback. It touches
+   the card-clock code (the pull, the pause and seek priming, the queue depth at Play) and needs its own plan, measured on the soak.
+3. Still untested from the list above: the card in another slot or Mac (it is in a Sonnet Echo III Thunderbolt chassis).
+4. The gate change decided 2026-12-17 (`docs/Manifold-BUILD.md`, the 0.9.5 gate, *Card drops in a pause or after a seek*) still needs its
+   matching change in `rc-soak-report.py`.
 
 ## ☐ POST-RELEASE: verify the Mac's sound against the SDI picture, absolute, by an independent method
 
