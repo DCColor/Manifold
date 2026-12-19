@@ -60,6 +60,23 @@ client has none.
 - Server and protocol: Graviton_Licenses `LICENSING_SYSTEM.md`
 - Client behaviour: Graviton-Releases `shared/SHARED_README.md` § license.js
 
+## When raising the minimum macOS
+
+Release manifests carry `"minOS": {"mac-arm64": "<version>"}` (Graviton-Releases
+`docs/DISTRIBUTION.md` § Minimum macOS). `upload-release.sh` takes it from `RELEASE_MIN_OS_MAC`
+if set, otherwise from the built app's `LSMinimumSystemVersion`, and refuses the upload if the
+two differ. `App/UpdateChecker.swift` ignores the key today, which is safe while the deployment
+target stays at 15.0 (`project.yml`).
+
+When the deployment target is next raised, add the same rule as Graviton-Releases
+`shared/updater.js` in the same change:
+
+- If `minOS["mac-arm64"]` is newer than `ProcessInfo.operatingSystemVersion`, don't offer the update.
+- On a menu check, say "This update needs macOS N or later. … Your current version keeps
+  working." (wording from `updater.js`). At launch, log only.
+- An absent or unreadable value offers the update.
+- Port the `minOS:` cases from Graviton-Releases `tests/updater.test.js`.
+
 ## Test environment
 
 - Device-level audio measurement is **Audio Hijack + the OBS recorder instance only**. There is no
