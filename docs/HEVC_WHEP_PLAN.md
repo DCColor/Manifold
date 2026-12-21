@@ -1,0 +1,247 @@
+# HEVC over WHEP: Stage 0 findings and plan
+
+**Date:** 2026-12-21. **Tree:** `main` at `fb3bad1` plus the uncommitted Stage 0 probe
+(`~/Code/_scratch/manifold-hevcprobe/hevc-probe.patch`). **Roadmap:** `ROADMAP_IDEAS.md`, "HEVC over WHEP".
+
+**Why:** 10-bit (and HDR) over WebRTC. WHEP is H.264-only today, and OBS's H.264 is 8-bit,
+so HDR bands (`COLOR_MANAGEMENT_FINDINGS.md` §6.9, *The OBS re-check*).
+
+---
+
+## 1. The Stage 0 probe
+
+A DEBUG-only probe, behind `MANIFOLD_WHEP_PROBE_HEVC=1`. Without the variable the offer and the receive path are
+byte-identical to `main`.
+
+- **Offer:** H265 Main 10 (pt 100, `profile-id=2`), H265 Main (pt 101, `profile-id=1`), then today's H264 (pt 96), each
+  with `level-id=180;tier-flag=0;tx-mode=SRST` (`DataChannelBridge.m`, `kManifoldWHEPVideoMSectionHEVCProbe`).
+- **Receive:** RTP on a negotiated H265 payload type goes to a minimal RFC 7798 reassembler instead of the H.264
+  depacketizer: single NAL unit packets, aggregation packets, fragmentation units, DONL only if the answer declares
+  `sprop-max-don-diff`. It keeps the first VPS, SPS and PPS and counts everything else (`ManifoldHEVCProbeSubmit`). It
+  sends its own PLI, because `-requestKeyframe` names the SSRC the H.264 depacketizer latched.
+- **Report:** `WHEPHEVCProbeReport` (`WHEPClient.swift`) logs the SPS's profile_tier_level bytes (tier, level),
+  `HEVCSPSColor.format` (profile, chroma, bit depths), `HEVCSPSColor.ordering` (new, below), `HEVCSPSColor.parse` and
+  `timing` (VUI color and rate), and CoreMedia's format description from the same three sets as a cross-check. Nothing
+  is decoded. Then it disconnects.
+- **Dial:** `MANIFOLD_DEBUG_DIAL_BOOKMARK=<name>` (`ContentView.swift`, `DebugDial`) dials a saved stream by name,
+  resolving its URL from the Keychain inside the app, so the URL never enters the environment or a log.
+- **Parser:** `HEVCSPSColor.ordering(nal:)` → `HEVCSPSOrdering` (ManifoldCore, kept): `sps_temporal_id_nesting_flag` and
+  the highest sub-layer's `max_dec_pic_buffering_minus1`, `max_num_reorder_pics`, `max_latency_increase_plus1`, read by
+  the existing walk. Tested against FFmpeg's `trace_headers` reading of four encodes (`HEVCSPSColorTests`,
+  `testOrderingMatchesFFmpegsReading`). Its first production caller is Stage 1 (§4).
+
+**Known probe flaw:** it decides "H265 chosen" from the answer. Run A showed the answer cannot say that (F1), so with an
+H.264 publisher the probe ran its 25 s parameter-set timeout instead of its 8 s fallback window. The result is still
+readable from the H.264 path's own lines. Not fixed: the probe is not the product, and Stage 4 replaces the rule.
+
+## 2. Runs
+
+All against the same Cloudflare live input (bookmark "DC Color Live - WHEP"), OBS 32.2.2 publishing over WHIP. OBS
+profiles: `OBS_TEST_PROFILES.md`. Each OBS encoder block was read from OBS's log before or after the run.
+
+| Run | When | OBS profile | Sent | Keyframe | Result |
+|---|---|---|---|---|---|
+| 0 | 2026-12-21 00:04 (OBS stream from 2026-12-20 23:55) | **WHIP Cloudflare edited in place**: these settings are now the **WHIP Cloudflare HEVC** profile (`OBS_TEST_PROFILES.md`) | VT HEVC `main10`, P010, Rec. 709, Limited, CBR 6000, no B-frames | **2 s** (not stored; OBS default) | Parameter sets read 1.66 s after the probe started, 0.21 s after its first PLI |
+| A | 2026-12-21 00:36 | WHIP Cloudflare (row 40, restored) | VT H.264 Main, NV12, Rec. 709, CBR 6000 | 1 s | H.264 arrived on pt 96 and decoded: 593 frames in 25.9 s, 26 keyframes, 0 loss, 0 errors |
+| B | 2026-12-21 00:38 | WHIP Cloudflare HEVC PQ | VT HEVC `main10`, P010, Rec. 2100 PQ, Limited, CBR 6000 | 1 s | Parameter sets read 1.62 s after the probe started, 0.42 s after its first PLI |
+| C | deferred to Stage 4 | MediaMTX | | | §4, Stage 4 |
+
+### 2.1 What the SPS says (runs 0 and B)
+
+| Field | Run 0 (SDR) | Run B (PQ) |
+|---|---|---|
+| general_profile_idc | **2 (Main 10)**; compatibility flags: only 2 | **2 (Main 10)**; only 2 |
+| Tier, level | Main tier, general_level_idc 120 (**4.0**) | the same |
+| Chroma, bit depth | **4:2:0, luma 10, chroma 10** | the same |
+| Resolution | 1920x1080 (CoreMedia agrees) | the same |
+| VUI primaries / transfer / matrix | 1 / 1 / 1 (BT.709) | **9 / 16 / 9** (BT.2020, PQ, BT.2020 NCL) |
+| video_full_range_flag | 0 (limited) | 0 (limited) |
+| CoreMedia's reading | ITU_R_709_2 ×3, FullRange 0, BitsPerComponent 10 | ITU_R_2020, SMPTE_ST_2084_PQ, ITU_R_2020, FullRange 0, BitsPerComponent 10 |
+| Sub-layer ordering | not yet exposed at run 0 | nesting 1, one sub-layer, `max_dec_pic_buffering_minus1` 4, **`max_num_reorder_pics` 0**, `max_latency_increase_plus1` 0 |
+| VUI / VPS timing | none declared | none declared |
+| VPS / SPS / PPS bytes | 24 / 42 / 7 | 24 / 42 / 8 |
+
+### 2.2 How it was packetized (runs 0 and B)
+
+Fragmentation units carry almost everything: 130 of 133 packets (run 0), 288 of 291 (run B). VPS, SPS and PPS came as
+three single NAL unit packets. No aggregation packets, no PACI, no DONL. The first NALs seen were TRAIL_R (type 1: 5 in run 0,
+10 in run B), before the sets: the session joined mid-GOP. No sequence gaps.
+
+## 3. Findings
+
+**F1. Cloudflare's answer is the same whatever the publisher sends, so it cannot tell the receiver which codec will
+arrive.** In all three runs the answer's video section was:
+
+```
+m=video 9 UDP/TLS/RTP/SAVPF 101 96
+a=rtpmap:101 H265/90000
+a=fmtp:101 level-id=180;profile-id=1;tier-flag=0;tx-mode=SRST
+a=rtcp-fb:101 nack
+a=rtcp-fb:101 nack pli
+a=rtpmap:96 H264/90000
+a=fmtp:96 profile-level-id=42e01f;packetization-mode=1;level-asymmetry-allowed=1
+a=rtcp-fb:96 nack
+a=rtcp-fb:96 nack pli
+```
+
+The Main 10 offer (pt 100, `profile-id=2`) was dropped every time. With OBS sending H.264 (run A) the media came on
+pt 96; with HEVC (runs 0 and B) on pt 101. **The codec in use is known only from the payload type of the RTP that
+arrives.** The H264 fmtp is our own offer echoed (`42e01f`, Constrained Baseline), while OBS sent Main: the answer's
+H.264 fmtp says nothing about the stream either.
+
+**F2. The SDP's `profile-id=1` (Main) is wrong for this stream.** The SPS is Main 10, 10-bit, with only the Main 10
+compatibility flag set, in both SDR and PQ. Whether OBS's WHIP offer or Cloudflare writes the 1 is UNKNOWN (Cloudflare
+answers the same for an H.264 publisher, so it may be Cloudflare's static capability line). CoreMedia built a 10-bit format description from
+the sets regardless; decoding them is Stage 3.
+
+**F3. Rule: decide from the SPS, never from the SDP's profile.**
+- Offer `profile-id=1`. Offered only Main 10, Cloudflare would most likely drop H265 altogether: it dropped pt 100
+  every time.
+- Gate playback on the SPS, as the SRT path does (`SPSFormat.neutral.verdict`: chroma format and bit depth, not the
+  profile name), plus `HEVCSPSOrdering.maxNumReorderPics` (Stage 1).
+- Keep the answer's H265 line only as "the server can forward H265", never as "this stream is Main".
+
+**F4. Defect in today's H.264 path: `rtcGetTrackDescription` after the answer returns OUR OFFER, not the answer.**
+Logged evidence:
+- The negotiated video description still lists pt 100, which the answer dropped.
+- The negotiated audio description reads `a=recvonly`, our offer's direction; the answer says `a=sendonly`.
+
+`-configureDepacketizerFromNegotiatedDescription` (`DataChannelBridge.m:1180-1210` at `main`) reads its H.264 payload
+type and its `nack`/`nack pli` agreement from that description, so both come from our own offer:
+- NACK is armed whatever the server answered, which defeats the "arm only if the server agreed" rule written above it.
+- A server that answered H.264 on another payload type would have its video discarded.
+
+Against Cloudflare both are right by coincidence: it answers pt 96 with `nack`. Recorded in `BUGS.md` ("WHEP reads
+its own offer as the negotiated answer"). The source of libdatachannel v0.24.5 is not on this machine, so why it does
+this is UNKNOWN; the behavior is measured. **Fix before Stage 4**, by parsing the raw answer, as `WHEPClient` already
+does for its log line.
+
+**F5. The stream needs no reordering.** `max_num_reorder_pics` 0, no B-frames (OBS profile), decode order equals output
+order. That is the assumption today's WHEP path makes for H.264 (`dts: .invalid`).
+
+**F6. No timing in the VPS or SPS VUI.** The router's first frame-rate rung (`WHEPFrameRouter.noteParameterSets`,
+H.264's `ManifoldH264ParseSPSTiming`) will find nothing; HEVC falls through to measurement, as Run A's H.264 SPS did
+("SPS carries no VUI timing info — falling through to measurement").
+
+**F7. PLI: no verdict.** The parameter sets arrived 209 ms (run 0) and 420 ms (run B) after the probe's first PLI. At
+2 s and 1 s keyframe intervals a scheduled keyframe lands that soon often enough that time pairing cannot tell an
+answered PLI from a scheduled IDR. `BUGS.md` "Keyframe requests (PLI) are not honored…" stands.
+
+## 4. Plan
+
+Five stages. Each ends with its gate met and a commit block; none changes the H.264 path's behavior except Stage 4's
+F4 fix, which is deliberate. Every live gate runs on Cloudflare **and** a non-Cloudflare server (CLAUDE.md, *server
+agnostic*).
+
+### Stage 1 — The depacketizer: an RTP core and two payload formats. ~2 sessions
+
+- **1a. Split `H264Depacketizer.c` (1,210 lines).** The codec-neutral half becomes the RTP core:
+  - header geometry; payload type and SSRC latching
+  - sequence and loss accounting, and the loss reconciliation identity
+  - the NACK requester and its control arm
+  - reception data for receiver reports
+  - the access-unit boundary (marker bit, timestamp change)
+  - the AU COMPLETENESS rule (`:150`, `:1012`)
+
+  The H.264 half is the RFC 6184 payload format: STAP-A (`:716`), FU-A (`:728`), single NAL, into
+  `H264AccessUnitBuilder`.
+- **1b. RFC 7798 payload format** into `HEVCAccessUnitBuilder`:
+  - single NAL unit packets, aggregation packets, fragmentation units
+  - DONL/DOND when `sprop-max-don-diff` > 0
+  - PACI counted and dropped
+  - NAL header rebuilt for FUs; `nuh_layer_id` > 0 dropped, as the builder already does
+
+  The probe's reassembler is the starting point.
+- **The SPS gate**, a pure function in ManifoldCore: `HEVCSPSFormat` + `HEVCSPSOrdering` → play, or refuse with a
+  reason. It is the first production caller of `HEVCSPSColor.ordering`. Until Stage 5 has measured a reordering sender,
+  `max_num_reorder_pics` > 0 is refused with a banner, not played wrong.
+- Sizing: a copy of the 1,200 lines for HEVC was rejected. Two loss implementations would drift, and the NACK
+  measurements (`WHEP_LOADED_NETWORK_FINDINGS.md` §12) would no longer describe both codecs.
+- **Gate:**
+  - C harness (`scripts/ctest`) cases for both payload formats: fragments, aggregation, loss mid-fragment, DONL.
+  - The H.264 counters unchanged on a recorded session replay (the same numbers before and after the split).
+  - The SPS gate tested on the `HEVCSPSColorTests` fixtures and the four ordering encodes.
+
+### Stage 2 — The HEVC builder's push path, with the skip-incomplete-AU rule. ~1 session
+
+- `HEVCAccessUnitBuilder.h:10` says "SRT ONLY TODAY": it has only the accessor path. Add the handler path the
+  depacketizer needs: an access unit out at each boundary, with VPS, SPS, every PPS, the random-access type and the
+  RASL flag.
+- **The H.264 rule, unchanged:** an access unit whose packets are not one unbroken run is skipped, never submitted, and
+  the tearing that follows is accepted (`WHEP_LOADED_NETWORK_FINDINGS.md` §13). The damage marking moves to the
+  HEVC builder as it exists in the H.264 one (`MarkAccessUnitDamaged`).
+- **The reference census for HEVC NAL types.** Sub-layer non-reference pictures are the even VCL types 0–14; all
+  else is reference. Runs 0 and B showed only TRAIL_R, the same as H.264's "no disposable pictures", so the census is
+  expected to confirm §13, not reopen it.
+- The keyframe stamp for PLI pairing becomes "any IRAP" (16–23).
+- **Gate:** C harness:
+  - complete, interior-loss, head-loss and tail-loss AUs
+  - a CRA with RASL (the existing `ManifoldHEVCRandomAccessGate` skips them)
+  - census counts on a synthetic GOP
+
+### Stage 3 — Wiring. ~1 session
+
+- **Bridge:** an HEVC access-unit callback beside `onVideoAccessUnit`, carrying VPS, the PPS list, the random-access
+  type and the RASL flag.
+- **Decoder:** `LiveVideoDecoder(logTag:codec:)` with `.hevc`. Its HEVC path exists: format description from VPS, SPS
+  and all PPS (`makeHEVCFormatDescription`); the random-access gate; SPS color to the router (`case .hevc`).
+- **Router:** frame-rate rung 1 learns HEVC (`HEVCSPSColor.timing`, then `vpsTiming`); F6 says this stream falls
+  through to measurement, which must be verified. HDR10 SEI (payloads 137, 144) is already read by the builder, log only.
+- **Color:** picture and source codes reach the renderer through `setSourceColorSpace` as every transport's do
+  (CLAUDE.md); native 4:2:0 10-bit to `x420`.
+- **Gate:** Run B's stream plays:
+  - correct scope headers (BT.2020, PQ, limited)
+  - the SDR stream reads BT.709
+  - `[WHEP-DECODE]` at the stream rate with 0 errors for 10 minutes
+  - the PQ check on the LG, the byte checks on the ASUS (CLAUDE.md, *Displays*)
+
+### Stage 4 — Negotiation and H.264 fallback. ~1 session plus Run C
+
+- **Fix F4 first:** take payload types and `rtcp-fb` from the raw answer, not from `rtcGetTrackDescription`. This
+  changes today's H.264 path: NACK then arms only on a real agreement.
+- **Offer:** H265 `profile-id=1`, H265 `profile-id=2`, then H264, keeping today's VP8 and VP9 lines.
+- **Decide the codec from the first video RTP packet's payload type, not from the answer** (F1). The depacketizer and
+  decoder for that codec are built then. A later change of payload type mid-session is logged and ends the session
+  with a message to reconnect (v1); no live switch.
+- **Fallback:** an H.264-only answer, or H.264 arriving under a dual answer, runs today's path unchanged (Run A).
+- **Run C, the non-Cloudflare server:** MediaMTX (`fixtures/mediamtx`, v1.21.1, `scripts/soak/mediamtx-soak.yml`,
+  WHEP at 127.0.0.1:8889). It needs an HEVC publisher; neither exists yet:
+  1. **Preferred: a duplicated "MediaMTX Local HEVC" OBS profile** (from MediaMTX Local, VT HEVC `main10`, P010,
+     1 s keyframes, no B-frames), with its row added to `OBS_TEST_PROFILES.md` before first use. It keeps WHIP ingest,
+     so the server's WebRTC-to-WebRTC path is what is tested, as on Cloudflare.
+  2. **Fallback: ffmpeg (present, no install)** sending HEVC Main 10 over RTSP or SRT to MediaMTX, read over WHEP. Ingest
+     is then not WHIP, so MediaMTX repacketizes; a weaker test of the same receive path.
+
+  Run the probe against it first (its answer's fmtp), then the full path. Also an H.264 publisher to MediaMTX for the
+  fallback.
+- **Gate:**
+  - HEVC and H.264 publishers each play on Cloudflare and on MediaMTX.
+  - NACK arming follows each server's actual answer (logged).
+  - No server name appears in any branch.
+
+### Stage 5 — Loss and latency verification. ~1 session
+
+- **Loss:** the Run C Wi-Fi method (`WHEP_LOADED_NETWORK_FINDINGS.md` §8), HEVC and H.264 at the same 6 Mbps, same
+  path. Compare skipped AUs, recovered packets, NACK control arm, frames to screen. Fragment exposure per frame should
+  be close to H.264's (both are FU-dominant).
+- **Latency:** the §7 method against a browser, HEVC vs H.264 at the same cushion. Expected parity: no reordering (F5), the
+  same 90 kHz timeline, 10-bit decodes straight to `x420` (no 8-bit promote).
+- **A reordering sender** (`max_num_reorder_pics` > 0), to decide whether Stage 1's refusal can become play. Today's
+  WHEP path assumes decode order is output order for H.264 too; Cloudflare broke on B-frames before (§13.4).
+- **Gate:** written findings; the refusal kept or lifted by decision.
+
+**Total: about 6 sessions plus attended runs.**
+
+## 5. Not established
+
+- **Who writes `profile-id=1`:** OBS's WHIP offer or Cloudflare (F2).
+- **Whether OBS sends HDR10 SEI** (mastering display, content light level) on the PQ stream. The probe does not read
+  SEI; Stage 3's builder logs it.
+- **Whether Cloudflare forwards PLI to OBS, or OBS acts on it** (F7). A long-keyframe run settles it, as in `BUGS.md`'s
+  PLI entry.
+- **Cloudflare with a reordering HEVC publisher.** B-frames broke its H.264 path in the past (§13.4).
+- **Other servers' answers:** MediaMTX (Run C), others.
+- **Why libdatachannel returns the local description after `setRemoteDescription`** (F4). Measured, not read in source.
+- **4:2:2 HEVC over WHEP:** VideoToolbox decodes it (`HEVC SRT 422`), but no WHIP publisher was tried.
+- **The first probe ran at 2 s keyframes**, not the 1 s the profiles now use (`OBS_TEST_PROFILES.md`, keyframe history).
+  Nothing in §2.1 depends on it.

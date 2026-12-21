@@ -2524,6 +2524,36 @@ and was not measured.
 
 ---
 
+## ☐ OPEN 2026-12-21 — LATENT, PRE-EXISTING — WHEP reads its own offer as the negotiated answer: the H.264 payload type and the NACK agreement come from our offer, not the server
+
+**Found** by the HEVC over WHEP Stage 0 probe (`docs/HEVC_WHEP_PLAN.md` F4). Not seen as a symptom: against Cloudflare the
+offer and the answer agree on both values, so the path is right by coincidence.
+
+**What is wrong.** After `rtcSetRemoteDescription` with the answer, libdatachannel v0.24.5's `rtcGetTrackDescription` returns the
+track's **local** (offer) media description, not the answer's. `-configureDepacketizerFromNegotiatedDescription`
+(`DataChannelBridge.m:1180-1210` at `fb3bad1`) reads it (`:1183`) and takes from it:
+- the H.264 payload type (`ManifoldH264DepacketizerSetPayloadType`, `:1210`);
+- whether the server agreed to `nack` and `nack pli` (`ManifoldWHEPParseVideoFeedback`, `:214`; `_nackArmed = feedback.acceptsNack`,
+  `:1204`).
+
+**Evidence** (Stage 0 logs, 2026-12-21, Cloudflare):
+- The audio "NEGOTIATED description" dump (`:1171`) reads `a=recvonly`, our offer's direction. The answer says `a=sendonly`.
+- The video description still lists pt 100 (the probe's H265 Main 10), which the answer dropped
+  (`m=video 9 UDP/TLS/RTP/SAVPF 101 96`).
+
+**Consequences**, none reached yet:
+- NACK is armed whatever the server answered, which defeats the "arm only if the server agreed" rule the method states.
+- A server that answers H.264 on a payload type other than the first one we offered would have its video discarded as the wrong
+  payload type.
+
+**Why libdatachannel does this:** UNKNOWN. Its source is not on this machine; the behavior is measured, not read.
+
+**Fix:** take the payload type and `rtcp-fb` from the raw answer SDP, which `WHEPClient` already holds and parses for its log
+line (`WHEPClient.swift`, the `h264PT` parse). This changes the shipping path's NACK arming, so verify it on Cloudflare and on
+MediaMTX. Scheduled as the first step of HEVC over WHEP Stage 4 (`docs/HEVC_WHEP_PLAN.md` §4), or sooner on its own.
+
+---
+
 ## ☐ OPEN — NEW 2026-12-11, UNVERIFIED — a full-range 10-bit HEVC file lands at about codes 64–943 on the waveform, not 0–1023
 
 Seen during the scope-combing work on an ffmpeg/x265 fixture tagged full range (pc). Its trace spanned about 64–943 rather than

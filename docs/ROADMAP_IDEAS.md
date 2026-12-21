@@ -230,7 +230,7 @@ Depends on: the sub-device mapping test (item above) for the recommendation; the
 Size guess: a session.
 
 ## HEVC over WHEP
-Status: idea (2026-10-07)
+Status: planned (Stage 0 probe run 2026-12-21; idea 2026-10-07). Plan: docs/HEVC_WHEP_PLAN.md
 Version: ?
 
 What: Negotiate and decode HEVC on WHEP, alongside H.264.
@@ -238,12 +238,16 @@ What: Negotiate and decode HEVC on WHEP, alongside H.264.
 Why: 10-bit HDR over WebRTC. WHEP is H.264-only today, and OBS's H.264 HDR is 8-bit, so it bands
 (COLOR_MANAGEMENT_FINDINGS.md §6.9, *The OBS re-check*).
 
-Open questions:
-- Browser and server HEVC support is uneven (MediaMTX, Cloudflare).
-- Negotiation, and falling back to H.264 when the server won't offer HEVC.
+Stage 0 (2026-12-21): Cloudflare forwards OBS's HEVC Main 10 (SDR and Rec. 2100 PQ, 4:2:0 10-bit, no reordering)
+under an answer that says `profile-id=1` (Main), and gives the same answer to an H.264 publisher. So the codec is
+decided per arriving payload type and the stream is judged by its SPS, not the SDP (plan §3).
 
-Depends on: HEVC over SRT (shared parser/decoder work).
-Size guess: ?
+Open questions (plan §5):
+- Other servers' answers (MediaMTX: Stage 4, Run C).
+- Whether OBS sends HDR10 SEI over WHIP; whether PLI is honored.
+
+Depends on: HEVC over SRT (shared parser/decoder work, built).
+Size guess: about 6 sessions in five stages, plus attended runs (plan §4).
 
 ## Timecoded markers with EDL export
 Status: built in markers v1 (v1 complete, Robbie, 2026-11-15; idea 2026-10-06). Plan: docs/MARKERS_PLAN.md

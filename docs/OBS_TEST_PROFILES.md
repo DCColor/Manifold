@@ -25,7 +25,7 @@ Record any difference in the session's findings.
 
 Shared by every profile below unless stated otherwise:
 - Canvas and output: **1920×1080, 23.976 (24000/1001)**.
-- Video color: **NV12 / Rec. 709 / Limited ("Partial")**, except HEVC SRT and HEVC SRT 422. SDR white level 300 and HDR
+- Video color: **NV12 / Rec. 709 / Limited ("Partial")**, except HEVC SRT, HEVC SRT 422 and the two WHIP Cloudflare HEVC profiles. SDR white level 300 and HDR
   nominal peak 1000 are stored, but unused at Rec. 709.
 - Audio: **48 kHz stereo**.
 - Output mode: Advanced.
@@ -39,6 +39,8 @@ Shared by every profile below unless stated otherwise:
 | **HEVC SRT 422** | §6.10 Stage 3b **S5** (the OBS 4:2:2 customer pass). Created 2026-10-11 17:01:50 as a duplicate of HEVC SRT; added here 2026-10-11 ~17:40, before its first session | Custom; SRT **caller** to local MediaMTX, `publish` stream id: `service.json` **byte-identical to HEVC SRT's** (the same path as HEVC SRT and SRT Local 2: never stream two at once) | **Apple VT HEVC Hardware; profile `main42210` (Main 4:2:2 10); bitrate 10000** (rate control not stored: CBR by default); keyframe **1 s**; **B-frames off** | **P216 / Rec. 2100 (PQ) / Limited**; SDR white **203**, HDR peak **1000** | 23.976 | CoreAudio AAC, **320**, 48 kHz | SYNC; **HDR wedge**; **Lines 422** (below) |
 | **WHIP Cloudflare** | Cloudflare over WHIP (WHEP tests) | WHIP to Cloudflare | Apple VT H.264 Hardware; keyframe **1 s**; Main; **B-frames off**; bitrate not stored (logged **CBR 6000** on 2026-10-06) | NV12 / 709 / Limited | 23.976 | **FFmpeg Opus, 256**, 48 kHz | SYNC |
 | **MediaMTX Local** | WHIP to the local MediaMTX (WHEP tests) | WHIP to local MediaMTX | **Apple VT H.264 Hardware**; keyframe **1 s**; Main; **B-frames off**; bitrate not stored. ⚠️ Flag 3 | NV12 / 709 / Limited | 23.976 | **FFmpeg Opus, 160**, 48 kHz | SYNC |
+| **WHIP Cloudflare HEVC** | HEVC over WHEP, Stage 0 probe (`docs/HEVC_WHEP_PLAN.md`). **The first probe (2026-12-21 00:04, in the OBS stream started 2026-12-20 23:55:00) ran on these settings while they were in WHIP Cloudflare itself**; this copy was made 2026-12-21 00:17 to hold them | WHIP to Cloudflare (a separate live input from WHIP Cloudflare: UNKNOWN, `service.json` not read) | **Apple VT HEVC Hardware; `main10`; B-frames off; keyframe 1 s** (`keyint_sec 1` stored **2026-12-21 00:47:51**; before that it was not stored, and every stream on these settings logged OBS's default **keyint 2 s**, CBR 6000: 2026-12-20 23:47 and 23:55, **the 23:55 stream, which carried the first probe at 00:04, included**); bitrate not stored | **P010 / 709 / Limited** | 23.976 | **FFmpeg Opus, 256**, 48 kHz | SYNC |
+| **WHIP Cloudflare HEVC PQ** | HEVC over WHEP, Stage 0 Run B: HDR (PQ) over WHEP. Created 2026-12-21 00:18 | WHIP to Cloudflare (as WHIP Cloudflare HEVC) | **Apple VT HEVC Hardware; `main10`; B-frames off; keyframe 1 s** (`keyint_sec 1` stored 2026-12-21 00:31; logged keyint 1 s, CBR 6000 at 00:37:51, Run B); bitrate not stored | **P010 / Rec. 2100 (PQ) / Limited**; SDR white **300**, HDR peak **1000** (OBS defaults; HEVC SRT uses 203) | 23.976 | **FFmpeg Opus, 256**, 48 kHz | SYNC |
 | **NDI Bars (P2)** | §6.10 Stage 3b S1, P2: NDI chroma siting (attended 2026-10-10 21:44–21:47). **Sends NDI, not a stream.** Added 2026-10-10 after the session; verified ~22:10 (below) | **Nothing streamed:** the WHIP service it inherited (type `whip_custom`) was not started. The test path is DistroAV's **NDI Main Output "OBS PGM"**, which is global to OBS (`user.ini [NDIPlugin]`), not part of the profile | Inherited, unused: Apple VT H.264 Hardware; keyframe 1 s; Main; B-frames off; bitrate not stored | NV12 / 709 / Limited (the NDI output's own conversion is not established; Manifold received UYVY, 4:2:2) | 23.976 | Inherited, unused: FFmpeg Opus 256 | **Bars** (one Image source "Image": `build/chroma-fixtures/p2-bars.png`) |
 | **Recorder** | The Audio Hijack / device-measurement recorder instance (CLAUDE.md, *Test environment*; AV_SYNC_FINDINGS.md §1.2) | **Simple** mode, recording only | x264 veryfast, 6000 (Simple mode, recording quality "same as stream"), output **1280×720** | NV12 / 709 / Limited | 23.976 (⚠️ the profile file reads **60**, `FPSCommon=60`, read 2026-11-02; §1.2 requires 60. This cell is stale or the file was changed: UNKNOWN which) | AAC 160, 48 kHz | **AV Capture** (collection "AV Capture") |
 
@@ -88,6 +90,28 @@ shows `rate_control: CBR`. WHIP Cloudflare stored no bitrate and logged `bitrate
    gone: SRT Local 2 was left at P010 / Rec. 2100 PQ after the §6.9 re-check (2026-10-07 12:50) until
    2026-10-08 18:21, when OBS refused to start it with the H.264 encoder and it was set back. No session
    streamed with it in that state.
+
+## HEVC over WHEP probe: WHIP Cloudflare edited in place, then split (2026-12-20 → 12-21)
+
+**Keyframe intervals as OBS actually logged them** (all 10 retained logs, 2026-12-01 → 12-21; older ones are rotated out):
+WHIP Cloudflare sent **1 s** H.264 Main on 2026-12-09 16:37, then **2 s** on every stream from 2026-12-20 23:36 to
+2026-12-21 00:23 (the in-place edit left no `keyint_sec`, and OBS's VT default is 2 s), then 1 s again from 00:36. SRT
+Local sent 1 s on 2026-12-09 (profile inferred: OBS logs no startup profile; its last switch was to SRT Local). No other
+profile streamed in the retained logs.
+
+**The rule was broken again, the same way as on 2026-10-09.** The first HEVC-over-WHEP probe (2026-12-21 00:04, in the OBS stream started 2026-12-20 23:55,
+`docs/HEVC_WHEP_PLAN.md` §2) ran on **WHIP Cloudflare** switched in place to Apple VT HEVC `main10`, P010, 709, Limited.
+On 2026-12-21 Robbie duplicated those settings as **WHIP Cloudflare HEVC** and **WHIP Cloudflare HEVC PQ** (rows above)
+and set WHIP Cloudflare back. Read-only at ~00:25 (`basic.ini`, `streamEncoder.json`, `recordEncoder.json`; no
+`service.json`):
+
+| Profile | Files saved | Against its row |
+|---|---|---|
+| **WHIP Cloudflare** | `basic.ini` 00:19:55, `streamEncoder.json` 00:19:29, then **00:24:10** (12-21) | At 00:19 it held only `{"bframes":false}`, and the restored profile streamed **H.264 High, keyint 2 s** (OBS log 00:22:16, 00:23:03: OBS's defaults). Robbie set Main and 1 s at 00:24: `{"bframes":false,"profile":"main","keyint_sec":1}`, logged **Main, keyint 1 s, CBR 6000** at 00:36:11 (Run A). **Matches its row again from 00:24.** |
+| **WHIP Cloudflare HEVC** | 00:17:46–00:20:20 | Differs from WHIP Cloudflare only in name, encoder (`ave.hevc`), `ColorFormat=P010` and `FFExtension=mp4` (unused). Its `streamEncoder.json.bak` reads `main42210`: the profile was set to `main10` at its last save. ⚠️ **Keyframe interval not stored** (read again 00:40): it streamed at OBS's 2 s, unlike its two siblings. **2026-12-21 00:47:51: `keyint_sec 1` stored** (`{"bframes":false,"profile":"main10","keyint_sec":1}`), re-read and matching. Robbie corrected a misspelling in its name (2026-12-21); OBS renamed its folder too (`WHIP_Cloudflare_HEVC`, files resaved 00:50:51, settings unchanged). |
+| **WHIP Cloudflare HEVC PQ** | 00:18:23–00:20:09; `streamEncoder.json` 00:31:44 | Differs from WHIP Cloudflare HEVC in name, `ColorSpace=2100PQ` and `keyint_sec 1` (set 00:31). SDR white 300 / peak 1000. Run B's log block matched its row. |
+| **HEVC SRT** | `basic.ini` **2026-12-20 23:34:27**; `streamEncoder.json` 2026-10-11 | **Match** (Apple VT HEVC, `main10`, 10000, keyframe 1 s, B-frames off; P010 / 2100PQ / Partial; 203 / 1000; CoreAudio AAC 320). What the 23:34 save changed cannot be told from the files: there is no `basic.ini.bak`. |
+| **SRT Cloudflare** | `streamEncoder.json` **2026-12-20 23:34:46**, `basic.ini` **23:36:01** | ⚠️ **Does NOT match.** Encoder is **Apple VT HEVC** (`ave.hevc`); the row says H.264. `streamEncoder.json` is **empty** (`{}`); its `.bak` (2026-10-09) holds the row's `main`, B-frames off, keyframe 1 s. Color NV12 / 709 / Partial and CoreAudio AAC 160 match. This is Flag 1's failure again. Do not use SRT Cloudflare for a session until it is set back to its row and re-read. **Still so at 00:40 (read again):** encoder `ave.hevc`, `streamEncoder.json` `{}` unchanged since 23:34:46. **2026-12-21 00:46:47: set back to its row** (`basic.ini` 00:47:19): Apple VT H.264 (`ave.avc`), `{"profile":"main","keyint_sec":1,"bframes":false}`, NV12 / 709 / Partial, CoreAudio AAC 160. Re-read; **matches its row.** |
 
 ## Change of plan: SRT Cloudflare unified with the other profiles (Robbie, 2026-10-09)
 
