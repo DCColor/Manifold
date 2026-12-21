@@ -90,6 +90,23 @@ public enum HEVCSPSColor {
                              bitDepthChroma: all.walk.bitDepthChromaMinus8 + 8)
     }
 
+    // MARK: - Sub-layer ordering (HEVC over WHEP, Stage 0)
+
+    /// The SPS's sub-layer ordering for its HIGHEST sub-layer (H.265 §7.4.3.2.1): how many pictures the
+    /// decoder may hold, and how many may precede another in decode order yet follow it in output order.
+    /// `maxNumReorderPics` 0 means decode order is output order. Read by the same walk as the colour, so
+    /// it is checked against the same bounds. nil when the SPS ends, or is out of range, before it.
+    public static func ordering<Bytes: Collection>(nal: Bytes) -> HEVCSPSOrdering? where Bytes.Element == UInt8 {
+        let all = walkAll(nal: nal, mutant: nil)
+        guard all.shape.orderingRead else { return nil }
+        return HEVCSPSOrdering(maxSubLayersMinus1: all.walk.maxSubLayersMinus1,
+                               temporalIdNesting: all.shape.temporalIdNesting,
+                               orderingInfoPresent: all.shape.orderingInfoPresent,
+                               maxDecPicBufferingMinus1: all.shape.maxDecPicBufferingMinus1,
+                               maxNumReorderPics: all.shape.maxNumReorderPics,
+                               maxLatencyIncreasePlus1: all.shape.maxLatencyIncreasePlus1)
+    }
+
     // MARK: - Timing (§6.10, Stage 4)
 
     /// The SPS VUI's `vui_timing_info`, or nil when the SPS declares none or cannot be read that far.
@@ -197,6 +214,14 @@ public enum HEVCSPSColor {
         var bitDepthsRead = false
         var progressiveSource = false                   // general_progressive_source_flag (interlaced I1)
         var interlacedSource = false                    // general_interlaced_source_flag
+        // Sub-layer ordering (HEVC over WHEP Stage 0): the HIGHEST sub-layer's triple, which the loop in
+        // readSPS writes last, and the nesting flag before profile_tier_level.
+        var temporalIdNesting = false                   // sps_temporal_id_nesting_flag
+        var orderingInfoPresent = false                 // sps_sub_layer_ordering_info_present_flag
+        var maxDecPicBufferingMinus1 = 0
+        var maxNumReorderPics = 0
+        var maxLatencyIncreasePlus1 = 0
+        var orderingRead = false
     }
 
     private static func walkAll<Bytes: Collection>(nal: Bytes, mutant: Mutant?)
@@ -231,7 +256,7 @@ public enum HEVCSPSColor {
         let maxSubLayersMinus1 = r.bits(3)              // sps_max_sub_layers_minus1
         guard maxSubLayersMinus1 <= 6 else { return malformed }   // 7 is not allowed
         w.maxSubLayersMinus1 = maxSubLayersMinus1
-        _ = r.bit()                                     // sps_temporal_id_nesting_flag
+        shape.temporalIdNesting = r.bit() == 1          // sps_temporal_id_nesting_flag
         guard skipProfileTierLevel(&r, maxSubLayersMinus1: maxSubLayersMinus1, shape: &shape) else { return malformed }
 
         guard r.ue() <= 15 else { return malformed }    // sps_seq_parameter_set_id
@@ -254,14 +279,19 @@ public enum HEVCSPSColor {
 
         // Sub-layer ordering: one triple per sub-layer, or only the highest one's.
         let orderingInfoPresent = r.bit()
+        shape.orderingInfoPresent = orderingInfoPresent == 1
         var maxDecPicBufferingMinus1 = 0
         for _ in (orderingInfoPresent == 1 ? 0 : maxSubLayersMinus1)...maxSubLayersMinus1 {
             maxDecPicBufferingMinus1 = r.ue()           // sps_max_dec_pic_buffering_minus1
             let reorder = r.ue()                        // sps_max_num_reorder_pics
-            _ = r.ue()                                  // sps_max_latency_increase_plus1
+            let latency = r.ue()                        // sps_max_latency_increase_plus1
             // MaxDpbSize is at most 16 (§A.4.2), and reordering cannot exceed the buffer.
             guard maxDecPicBufferingMinus1 <= 15, reorder <= maxDecPicBufferingMinus1 else { return malformed }
+            shape.maxDecPicBufferingMinus1 = maxDecPicBufferingMinus1
+            shape.maxNumReorderPics = reorder
+            shape.maxLatencyIncreasePlus1 = latency
         }
+        shape.orderingRead = !r.overrun
 
         // Block sizes (§7.4.3.2.1): CTB 16…64, transform blocks nested inside the coding blocks.
         let minCbLog2 = r.ue() + 3                      // log2_min_luma_coding_block_size_minus3
@@ -431,6 +461,30 @@ public enum HEVCSPSColor {
             _ = r.bit()                                 // used_by_curr_pic_s0/s1_flag
         }
         return r.overrun ? nil : negative + positive
+    }
+}
+
+// MARK: - The sub-layer ordering an HEVC SPS declares
+
+/// `sps_temporal_id_nesting_flag` and the highest sub-layer's ordering triple (H.265 §7.3.2.2.1), as coded.
+public struct HEVCSPSOrdering: Equatable, Sendable {
+    public let maxSubLayersMinus1: Int
+    public let temporalIdNesting: Bool
+    /// `sps_sub_layer_ordering_info_present_flag`: 0 means one triple, stated for the highest sub-layer only.
+    public let orderingInfoPresent: Bool
+    public let maxDecPicBufferingMinus1: Int
+    public let maxNumReorderPics: Int
+    /// `sps_max_latency_increase_plus1`: 0 means no limit is stated.
+    public let maxLatencyIncreasePlus1: Int
+
+    public init(maxSubLayersMinus1: Int, temporalIdNesting: Bool, orderingInfoPresent: Bool,
+                maxDecPicBufferingMinus1: Int, maxNumReorderPics: Int, maxLatencyIncreasePlus1: Int) {
+        self.maxSubLayersMinus1 = maxSubLayersMinus1
+        self.temporalIdNesting = temporalIdNesting
+        self.orderingInfoPresent = orderingInfoPresent
+        self.maxDecPicBufferingMinus1 = maxDecPicBufferingMinus1
+        self.maxNumReorderPics = maxNumReorderPics
+        self.maxLatencyIncreasePlus1 = maxLatencyIncreasePlus1
     }
 }
 

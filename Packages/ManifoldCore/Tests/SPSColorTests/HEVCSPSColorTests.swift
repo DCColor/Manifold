@@ -408,6 +408,48 @@ final class HEVCSPSColorTests: XCTestCase {
         XCTAssertNil(HEVCSPSColor.format(nal: [0x44, 0x01] + fixture("x265_pq").sps.dropFirst(2)))
     }
 
+    // MARK: Sub-layer ordering (HEVC over WHEP, Stage 0)
+
+    /// SPS from four fresh encodes of `testsrc2` 320x184 (2026-12-21, system ffmpeg 8.1.1): hevc_videotoolbox Main 10
+    /// (P010), libx265 with bframes=0 and with its default 4, and libx265 temporal-layers=3. EVERY EXPECTED VALUE IS
+    /// FFMPEG'S `trace_headers` READING; for the three sub-layers it is the highest one's (all three are equal).
+    func testOrderingMatchesFFmpegsReading() {
+        let cases: [(name: String, hex: String, expected: HEVCSPSOrdering)] = [
+            ("vt_main10", "420101022000000300b0000003000003003ca00a080c1f2b6202fb916452ffcb9fc4feb016a040404010",
+             HEVCSPSOrdering(maxSubLayersMinus1: 0, temporalIdNesting: true, orderingInfoPresent: false,
+                             maxDecPicBufferingMinus1: 10, maxNumReorderPics: 0, maxLatencyIncreasePlus1: 0)),
+            ("x265_b0", "42010101600000030090000003000003003ca00a080b96592a4932bc05a02000000300200000030321",
+             HEVCSPSOrdering(maxSubLayersMinus1: 0, temporalIdNesting: true, orderingInfoPresent: true,
+                             maxDecPicBufferingMinus1: 3, maxNumReorderPics: 0, maxLatencyIncreasePlus1: 1)),
+            ("x265_b4", "42010101600000030090000003000003003ca00a080b965959a4932bc05a020000030002000003003210",
+             HEVCSPSOrdering(maxSubLayersMinus1: 0, temporalIdNesting: true, orderingInfoPresent: true,
+                             maxDecPicBufferingMinus1: 4, maxNumReorderPics: 2, maxLatencyIncreasePlus1: 5)),
+            ("x265_tl3", "42010401600000030090000003000003003c0000a00a080b9659594aca565924caf0168080000003008000000c84",
+             HEVCSPSOrdering(maxSubLayersMinus1: 2, temporalIdNesting: false, orderingInfoPresent: true,
+                             maxDecPicBufferingMinus1: 4, maxNumReorderPics: 2, maxLatencyIncreasePlus1: 4)),
+        ]
+        for c in cases {
+            var bytes: [UInt8] = []
+            var i = c.hex.startIndex
+            while i < c.hex.endIndex {
+                let j = c.hex.index(i, offsetBy: 2)
+                bytes.append(UInt8(c.hex[i..<j], radix: 16)!)
+                i = j
+            }
+            XCTAssertEqual(HEVCSPSColor.ordering(nal: bytes), c.expected, c.name)
+        }
+    }
+
+    /// Every fixture whose format reads has an ordering too (it comes later in the walk only by the ordering
+    /// triples), and a reorder count never exceeds the buffer.
+    func testOrderingIsReadOnEveryFixture() {
+        for f in fixtures where f.reach != .malformed && f.reach != .notAnSPS {
+            guard let ordering = HEVCSPSColor.ordering(nal: f.sps) else { XCTFail("\(f.name): no ordering"); continue }
+            XCTAssertEqual(ordering.maxSubLayersMinus1, f.walk.maxSubLayersMinus1, f.name)
+            XCTAssertLessThanOrEqual(ordering.maxNumReorderPics, ordering.maxDecPicBufferingMinus1, f.name)
+        }
+    }
+
     func testBothReadersReturnTheSameType() {
         // An H.264 SPS and an HEVC SPS declaring the same colour read as equal values.
         let h264 = H264SPSColor.parse(nal: [UInt8]([0x67, 0x64, 0x00, 0x0c, 0xac, 0xb2, 0x02, 0x83, 0x3f, 0x3e, 0x02, 0xd4, 0x24, 0x40, 0x25,
