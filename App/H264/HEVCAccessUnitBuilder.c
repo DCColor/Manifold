@@ -24,6 +24,7 @@
 #define MD_HEVC_RADL_R        7
 #define MD_HEVC_RASL_N        8
 #define MD_HEVC_RASL_R        9
+#define MD_HEVC_LAST_SUBLAYER_NONREF 14   // the even types 0–14 (Table 7-1)
 #define MD_HEVC_BLA_W_LP     16
 #define MD_HEVC_BLA_N_LP     18
 #define MD_HEVC_IDR_W_RADL   19
@@ -58,7 +59,15 @@ struct ManifoldHEVCAccessUnitBuilder {
     bool    accessUnitOverflowed;
     uint8_t accessUnitRandomAccessType;
     bool    accessUnitRASL;
+    bool    accessUnitReference;      // some slice is not a sub-layer non-reference type (census only)
+    uint32_t accessUnitTimestamp;     // of the NAL unit that opened it
+    /// Set by the transport, which is the only one that can know; possibly BEFORE the access unit opens.
+    bool    accessUnitDamaged;
+    ManifoldH264AccessUnitDamage accessUnitDamage;
     bool    parameterSetsChanged;     // sticky until an access unit is EMITTED
+
+    ManifoldHEVCAccessUnitHandler handler;
+    void                         *handlerContext;
 
     MDHEVCParameterSet vps;
     MDHEVCParameterSet sps;
@@ -234,9 +243,12 @@ malformed:
 
 // ── Access unit assembly ───────────────────────────────────────────────────────────────────
 
-static void MDHEVCOpenIfNeeded(ManifoldHEVCAccessUnitBuilder *ab) {
+static void MDHEVCOpenIfNeeded(ManifoldHEVCAccessUnitBuilder *ab, uint32_t timestamp) {
     if (ab->accessUnitActive) return;
+    // `accessUnitDamaged` is deliberately NOT reset: the hole may have been found before this opened.
     ab->accessUnitActive = true;
+    ab->accessUnitTimestamp = timestamp;
+    ab->accessUnitReference = false;
     ab->accessUnitHasVCL = false;
     ab->accessUnitOverflowed = false;
     ab->accessUnitRandomAccessType = 0;
@@ -256,6 +268,26 @@ static void MDHEVCAppendToAccessUnit(ManifoldHEVCAccessUnitBuilder *ab, const ui
     }
 }
 
+/// The ONE definition of an access unit worth handing out, shared by the push and accessor paths.
+/// NO PICTURE, NO ACCESS UNIT: a packet of SEI alone is not something to decode.
+static bool MDHEVCIsWorthEmitting(const ManifoldHEVCAccessUnitBuilder *ab) {
+    return ab->accessUnitActive && ab->accessUnitHasVCL && !ab->accessUnitOverflowed &&
+           !ab->accessUnitDamaged && ab->accessUnit.size != 0;
+}
+
+static void MDHEVCCountIncomplete(ManifoldHEVCAccessUnitBuilder *ab) {
+    ab->stats.accessUnitsIncomplete++;
+    switch (ab->accessUnitDamage) {
+        case ManifoldH264AccessUnitDamageInterior: ab->stats.accessUnitsIncompleteInterior++; break;
+        case ManifoldH264AccessUnitDamageHead:     ab->stats.accessUnitsIncompleteHead++;     break;
+        case ManifoldH264AccessUnitDamageTail:     ab->stats.accessUnitsIncompleteTail++;     break;
+    }
+    if (ab->accessUnitRandomAccessType) ab->stats.randomAccessUnitsIncomplete++;
+    if (!ab->accessUnitHasVCL)        ab->stats.accessUnitsIncompleteRefUnknown++;
+    else if (ab->accessUnitReference) ab->stats.accessUnitsIncompleteReference++;
+    else                              ab->stats.accessUnitsIncompleteDisposable++;
+}
+
 // ── Public API ─────────────────────────────────────────────────────────────────────────────
 
 ManifoldHEVCAccessUnitBuilder *ManifoldHEVCAccessUnitBuilderCreate(void) {
@@ -269,8 +301,22 @@ void ManifoldHEVCAccessUnitBuilderDestroy(ManifoldHEVCAccessUnitBuilder *ab) {
     free(ab);
 }
 
+void ManifoldHEVCAccessUnitBuilderSetHandler(ManifoldHEVCAccessUnitBuilder *ab,
+                                             ManifoldHEVCAccessUnitHandler handler, void *context) {
+    if (!ab) return;
+    ab->handler        = handler;
+    ab->handlerContext = context;
+}
+
+void ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ManifoldHEVCAccessUnitBuilder *ab,
+                                                        ManifoldH264AccessUnitDamage where) {
+    if (!ab || ab->accessUnitDamaged) return;   // the first reason is the one kept
+    ab->accessUnitDamaged = true;
+    ab->accessUnitDamage  = where;
+}
+
 void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *ab,
-                                            const uint8_t *nal, size_t size) {
+                                            const uint8_t *nal, size_t size, uint32_t timestamp) {
     if (!ab || !nal) return;
     if (size == 0) { ab->stats.nalEmpty++; return; }
     // The header is two bytes, and a NAL with forbidden_zero_bit set is not a NAL (§7.4.2.2).
@@ -327,7 +373,7 @@ void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *ab,
         case MD_HEVC_EOS:
         case MD_HEVC_EOB:
             ab->stats.nalOther++;
-            MDHEVCOpenIfNeeded(ab);
+            MDHEVCOpenIfNeeded(ab, timestamp);
             MDHEVCAppendToAccessUnit(ab, nal, size);
             return;
         case MD_HEVC_SEI_PREFIX:
@@ -335,13 +381,13 @@ void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *ab,
             // VideoToolbox drops MDCV and CLL anyway (§6.10, the audit).
             MDHEVCReadPrefixSEI(ab, nal, size);
             ab->stats.nalSEI++;
-            MDHEVCOpenIfNeeded(ab);
+            MDHEVCOpenIfNeeded(ab, timestamp);
             MDHEVCAppendToAccessUnit(ab, nal, size);
             return;
         case MD_HEVC_SEI_SUFFIX:
             // Passed through unchanged. 137 and 144 are prefix SEI (H.265 D.2.1), so it is not read.
             ab->stats.nalSEI++;
-            MDHEVCOpenIfNeeded(ab);
+            MDHEVCOpenIfNeeded(ab, timestamp);
             MDHEVCAppendToAccessUnit(ab, nal, size);
             return;
         default:
@@ -367,8 +413,9 @@ void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *ab,
         ab->stats.nalTrailing++;
     }
 
-    MDHEVCOpenIfNeeded(ab);
+    MDHEVCOpenIfNeeded(ab, timestamp);
     ab->accessUnitHasVCL = true;
+    if (type > MD_HEVC_LAST_SUBLAYER_NONREF || (type & 1u)) ab->accessUnitReference = true;
     // Every slice of a picture has the same type (§7.4.2.2), so the first one decides; the first
     // random-access one is kept in case a non-conforming stream disagrees with itself.
     if (type >= MD_HEVC_BLA_W_LP && type <= MD_HEVC_RSV_IRAP_23 && !ab->accessUnitRandomAccessType) {
@@ -385,9 +432,7 @@ bool ManifoldHEVCAccessUnitBuilderIsAccessUnitOpen(const ManifoldHEVCAccessUnitB
 bool ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(const ManifoldHEVCAccessUnitBuilder *cab,
                                                          ManifoldHEVCAccessUnitContents *out) {
     if (!cab || !out) return false;
-    // NO PICTURE, NO ACCESS UNIT. A packet of SEI alone is not something to decode.
-    if (!cab->accessUnitActive || !cab->accessUnitHasVCL || cab->accessUnitOverflowed ||
-        cab->accessUnit.size == 0) return false;
+    if (!MDHEVCIsWorthEmitting(cab)) return false;
 
     // The packed PPS list is a cache of the table; refreshing it does not change what the builder
     // holds, so the accessor stays logically const.
@@ -411,11 +456,25 @@ bool ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(const ManifoldHEVCAcces
 }
 
 void ManifoldHEVCAccessUnitBuilderFlush(ManifoldHEVCAccessUnitBuilder *ab) {
-    if (!ab || !ab->accessUnitActive) return;
+    if (!ab) return;
+    // Cleared on EVERY close, including one that closes nothing: a run of packets holding only parameter
+    // sets can arm it, and the next, whole access unit must not inherit it.
+    if (!ab->accessUnitActive) { ab->accessUnitDamaged = false; return; }
     if (ab->accessUnitOverflowed) {
         ab->stats.accessUnitsOversize++;
-    } else if (ab->accessUnitHasVCL && ab->accessUnit.size) {
+    } else if (ab->accessUnitDamaged) {
+        MDHEVCCountIncomplete(ab);
+    } else if (MDHEVCIsWorthEmitting(ab)) {
+        if (ab->handler) {
+            ManifoldHEVCAccessUnit au;
+            ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(ab, &au.contents);
+            au.rtpTimestamp = ab->accessUnitTimestamp;
+            au.keyframe     = au.contents.randomAccessType != 0;
+            ab->handler(&au, ab->handlerContext);
+        }
         ab->stats.accessUnits++;
+        if (ab->accessUnitReference) ab->stats.accessUnitsReference++;
+        else                         ab->stats.accessUnitsDisposable++;
         if (ab->accessUnitRandomAccessType) ab->stats.randomAccessUnits++;
         if (ab->accessUnitRASL) ab->stats.raslAccessUnits++;
         // Delivered: the decoder has now seen these parameter sets. NOT cleared on the discard
@@ -426,6 +485,7 @@ void ManifoldHEVCAccessUnitBuilderFlush(ManifoldHEVCAccessUnitBuilder *ab) {
     ab->accessUnitActive = false;
     ab->accessUnitHasVCL = false;
     ab->accessUnitOverflowed = false;
+    ab->accessUnitDamaged = false;
     ab->accessUnitRandomAccessType = 0;
     ab->accessUnitRASL = false;
 }

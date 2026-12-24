@@ -40,9 +40,6 @@ struct ManifoldHEVCDepacketizer {
     ManifoldRTPReceiver           *rtp;
     ManifoldHEVCAccessUnitBuilder *builder;
 
-    ManifoldHEVCRTPAccessUnitHandler handler;
-    void                            *handlerContext;
-
     ManifoldH264Buffer fragment;
     bool               fragmentActive;
 
@@ -54,10 +51,6 @@ struct ManifoldHEVCDepacketizer {
     bool     haveDON;
     uint16_t lastDON;
 
-    uint32_t timestamp;                // of the last payload, so of the open access unit
-    bool              damaged;         // armed before the access unit opens, cleared when it closes
-    ManifoldRTPDamage damage;
-
     uint64_t payloadsMalformed;
     ManifoldHEVCDepacketizerStats stats;   // this file's own counters; CopyStats fills in the rest
 };
@@ -68,9 +61,13 @@ static uint16_t MDReadBE16(const uint8_t *p) {
 
 static void MDMarkAccessUnitDamaged(void *context, ManifoldRTPDamage where) {
     ManifoldHEVCDepacketizer *dp = context;
-    if (dp->damaged) return;           // the first reason is the one kept
-    dp->damaged = true;
-    dp->damage  = where;
+    ManifoldH264AccessUnitDamage damage = ManifoldH264AccessUnitDamageInterior;
+    switch (where) {
+        case ManifoldRTPDamageInterior: damage = ManifoldH264AccessUnitDamageInterior; break;
+        case ManifoldRTPDamageHead:     damage = ManifoldH264AccessUnitDamageHead;     break;
+        case ManifoldRTPDamageTail:     damage = ManifoldH264AccessUnitDamageTail;     break;
+    }
+    ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(dp->builder, damage);
 }
 
 /// A payload that does not parse. Whatever NAL units it held are gone.
@@ -103,10 +100,10 @@ static void MDNoteDON(ManifoldHEVCDepacketizer *dp, uint16_t don) {
 
 /// §4.4.1: [NAL header][DONL, conditional][NAL payload]. The DONL is INSIDE the NAL unit, so removing it
 /// takes a copy.
-static void MDHandleSingleNAL(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, size_t size) {
+static void MDHandleSingleNAL(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, size_t size, uint32_t timestamp) {
     dp->stats.singleNALPackets++;
     if (!dp->donPresent) {
-        ManifoldHEVCAccessUnitBuilderAppendNAL(dp->builder, payload, size);
+        ManifoldHEVCAccessUnitBuilderAppendNAL(dp->builder, payload, size, timestamp);
         return;
     }
     const size_t rest = MD_HEVC_HEADER_BYTES + MD_HEVC_DONL_BYTES;
@@ -118,11 +115,11 @@ static void MDHandleSingleNAL(ManifoldHEVCDepacketizer *dp, const uint8_t *paylo
         MDMarkAccessUnitDamaged(dp, ManifoldRTPDamageInterior);
         return;
     }
-    ManifoldHEVCAccessUnitBuilderAppendNAL(dp->builder, dp->unwrapped.data, dp->unwrapped.size);
+    ManifoldHEVCAccessUnitBuilderAppendNAL(dp->builder, dp->unwrapped.data, dp->unwrapped.size, timestamp);
 }
 
 /// §4.4.2: [payload header]([DONL first, DOND after][len16][NAL])…
-static void MDHandleAP(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, size_t size) {
+static void MDHandleAP(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, size_t size, uint32_t timestamp) {
     dp->stats.aggregationPackets++;
     size_t offset = MD_HEVC_HEADER_BYTES;
     uint16_t don = 0;
@@ -138,7 +135,7 @@ static void MDHandleAP(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, siz
         offset += 2;
         if (nalSize == 0 || offset + nalSize > size) { MDRejectPayload(dp); return; }
         if (dp->donPresent) MDNoteDON(dp, don);
-        ManifoldHEVCAccessUnitBuilderAppendNAL(dp->builder, payload + offset, nalSize);
+        ManifoldHEVCAccessUnitBuilderAppendNAL(dp->builder, payload + offset, nalSize, timestamp);
         offset += nalSize;
         first = false;
     } while (offset < size);
@@ -147,7 +144,7 @@ static void MDHandleAP(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, siz
 /// §4.4.3: [payload header][FU header: S E type6][DONL, conditional, on the START fragment only][fragment].
 /// The NAL unit header is the payload header with its type replaced by the FU header's: F, the layer id
 /// and the temporal id are kept.
-static void MDHandleFU(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, size_t size) {
+static void MDHandleFU(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, size_t size, uint32_t timestamp) {
     dp->stats.fuPackets++;
     size_t offset = MD_HEVC_HEADER_BYTES + 1u;
     if (size < offset) { MDRejectPayload(dp); return; }
@@ -183,7 +180,7 @@ static void MDHandleFU(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, siz
         return;
     }
     if (end) {
-        ManifoldHEVCAccessUnitBuilderAppendNAL(dp->builder, dp->fragment.data, dp->fragment.size);
+        ManifoldHEVCAccessUnitBuilderAppendNAL(dp->builder, dp->fragment.data, dp->fragment.size, timestamp);
         dp->stats.fuReassembled++;
         dp->fragmentActive = false;
         dp->fragment.size  = 0;
@@ -194,15 +191,14 @@ static void MDHandleFU(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, siz
 
 static void MDHandlePayload(void *context, const uint8_t *payload, size_t size, uint32_t timestamp) {
     ManifoldHEVCDepacketizer *dp = context;
-    dp->timestamp = timestamp;
     if (size < MD_HEVC_HEADER_BYTES) { MDRejectPayload(dp); return; }
     const uint8_t type = (payload[0] >> 1) & 0x3Fu;
     if (type < MD_HEVC_PKT_AP) {
-        MDHandleSingleNAL(dp, payload, size);
+        MDHandleSingleNAL(dp, payload, size, timestamp);
     } else if (type == MD_HEVC_PKT_AP) {
-        MDHandleAP(dp, payload, size);
+        MDHandleAP(dp, payload, size, timestamp);
     } else if (type == MD_HEVC_PKT_FU) {
-        MDHandleFU(dp, payload, size);
+        MDHandleFU(dp, payload, size, timestamp);
     } else if (type == MD_HEVC_PKT_PACI) {
         dp->stats.paciDropped++;
         MDMarkAccessUnitDamaged(dp, ManifoldRTPDamageInterior);
@@ -219,17 +215,7 @@ static bool MDIsAccessUnitOpen(void *context) {
 static void MDCloseAccessUnit(void *context) {
     ManifoldHEVCDepacketizer *dp = context;
     if (dp->fragmentActive) MDLoseFragment(dp);   // the access unit is over and its last NAL unit is not
-    ManifoldHEVCRTPAccessUnit au;
-    if (ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(dp->builder, &au.contents)) {
-        au.rtpTimestamp = dp->timestamp;
-        au.damaged      = dp->damaged;
-        au.damage       = dp->damage;
-        if (au.damaged) dp->stats.accessUnitsDamaged++;
-        if (dp->handler) dp->handler(&au, dp->handlerContext);
-    }
     ManifoldHEVCAccessUnitBuilderFlush(dp->builder);
-    dp->damaged = false;
-    dp->damage  = ManifoldRTPDamageInterior;
 }
 
 static const ManifoldRTPPayloadFormat kMDHEVCPayloadFormat = {
@@ -269,10 +255,8 @@ void ManifoldHEVCDepacketizerSetMaxDONDiff(ManifoldHEVCDepacketizer *dp, unsigne
 }
 
 void ManifoldHEVCDepacketizerSetAccessUnitHandler(ManifoldHEVCDepacketizer *dp,
-                                                  ManifoldHEVCRTPAccessUnitHandler handler, void *context) {
-    if (!dp) return;
-    dp->handler        = handler;
-    dp->handlerContext = context;
+                                                  ManifoldHEVCAccessUnitHandler handler, void *context) {
+    if (dp) ManifoldHEVCAccessUnitBuilderSetHandler(dp->builder, handler, context);
 }
 
 void ManifoldHEVCDepacketizerCopyStats(const ManifoldHEVCDepacketizer *dp,

@@ -7,10 +7,13 @@
 //  one: a TWO-byte NAL header with the type in bits 1–6 of the first byte, VPS/SPS/PPS at 32/33/34,
 //  and random access spread across eight types (16–23) instead of H.264's one IDR.
 //
-//  ACCESSOR PATH ONLY: a transport appends one access unit's NAL units, reads it back with
-//  CopyAccessUnitContents, dispatches its own type, then flushes. SRT does (SRTAccessUnitReader.c),
-//  and so does the RFC 7798 payload format (HEVCDepacketizer.c), which nothing in the app creates
-//  yet. The skip-incomplete rule comes with HEVC_WHEP_PLAN.md §4, Stage 2.
+//  TWO WAYS OUT, as on H.264:
+//    * the ACCESSOR path (SRT, SRTAccessUnitReader.c): append one access unit's NAL units, read it back
+//      with CopyAccessUnitContents, dispatch your own type, then Flush.
+//    * the PUSH path (WHEP, HEVCDepacketizer.c, which nothing in the app creates yet): install a
+//      handler, and Flush hands it each finished access unit with the timestamp it opened on.
+//  Both share one definition of an access unit worth handing out, and one skip rule: an access unit
+//  the transport marked damaged is counted and never handed out (HEVC_WHEP_PLAN.md §4, Stage 2).
 //
 //  ── WHAT IT DOES TO EACH NAL (docs/COLOR_MANAGEMENT_FINDINGS.md §6.10, Stage 3) ──────────
 //
@@ -104,6 +107,18 @@ typedef struct {
     const ManifoldHEVCHDR10SEI *hdr10SEI;
 } ManifoldHEVCAccessUnitContents;
 
+/// A finished access unit on the push path.
+typedef struct {
+    ManifoldHEVCAccessUnitContents contents;   ///< Borrowed: valid ONLY for the duration of the callback.
+    uint32_t rtpTimestamp;                     ///< 90 kHz sender clock. Raw: it wraps.
+    /// Holds ANY random-access picture (16–23), not only an IDR: the keyframe a PLI is paired with. A
+    /// sender may answer a PLI with a CRA. Where decoding may BEGIN is ManifoldHEVCRandomAccessGate's.
+    bool     keyframe;
+} ManifoldHEVCAccessUnit;
+
+/// Fires on the PRODUCER thread, inline, once per access unit. Copy anything you keep.
+typedef void (*ManifoldHEVCAccessUnitHandler)(const ManifoldHEVCAccessUnit *accessUnit, void *context);
+
 typedef struct ManifoldHEVCAccessUnitBuilder ManifoldHEVCAccessUnitBuilder;
 
 /// Counters. Monotonic; snapshot and diff for rates.
@@ -139,6 +154,33 @@ typedef struct {
     uint64_t raslAccessUnits;          ///< AUs holding a RASL picture.
     uint64_t accessUnitsOversize;      ///< Blew the 8 MB cap; discarded.
 
+    // ── Access units SKIPPED: the transport marked them damaged ──────────────
+    // Never handed out, so NOT decode errors. Exact:
+    //     accessUnitsIncomplete == …Interior + …Head + …Tail
+    //                           == …IncompleteReference + …IncompleteDisposable + …IncompleteRefUnknown
+    uint64_t accessUnitsIncomplete;
+    uint64_t accessUnitsIncompleteInterior;
+    uint64_t accessUnitsIncompleteHead;
+    uint64_t accessUnitsIncompleteTail;
+    uint64_t randomAccessUnitsIncomplete;  ///< Of those, the ones holding an IRAP slice. The transport should re-ask.
+
+    // ── Reference census: MEASUREMENT ONLY, nothing branches on it ───────────
+    // Why it exists: H264AccessUnitBuilder.h, at the same counters, and
+    // docs/WHEP_LOADED_NETWORK_FINDINGS.md §13. HEVC has no nal_ref_idc; the TYPE says it: the even VCL
+    // types 0–14 are sub-layer non-reference pictures (H.265 Table 7-1), everything else is reference.
+    // One slice of a reference type makes the access unit a reference.
+    //
+    // ⚠️ "DISPOSABLE" IS AN UPPER BOUND IN A STREAM WITH TEMPORAL SUB-LAYERS: a sub-layer non-reference
+    // picture may still be referenced from a HIGHER sub-layer. With one sub-layer it is exact.
+    //
+    // Exact: accessUnits == accessUnitsReference + accessUnitsDisposable. There is no "unknown" for an
+    // emitted access unit, unlike H.264: one without a slice is never emitted here.
+    uint64_t accessUnitsReference;
+    uint64_t accessUnitsDisposable;
+    uint64_t accessUnitsIncompleteReference;
+    uint64_t accessUnitsIncompleteDisposable;
+    uint64_t accessUnitsIncompleteRefUnknown;  ///< SKIPPED with no surviving slice to ask.
+
     // ── Parameter sets held ──────────────────────────────────────────────────
     uint64_t spsChanges;               ///< SPS byte changes after the first (a format change, or a second SPS)
     uint32_t ppsIdsHeld;               ///< Distinct PPS ids held now
@@ -150,23 +192,38 @@ typedef struct {
 ManifoldHEVCAccessUnitBuilder *ManifoldHEVCAccessUnitBuilderCreate(void);
 void ManifoldHEVCAccessUnitBuilderDestroy(ManifoldHEVCAccessUnitBuilder *builder);
 
+/// Installs the push path's sink. Counters advance whether or not one is set.
+void ManifoldHEVCAccessUnitBuilderSetHandler(ManifoldHEVCAccessUnitBuilder *builder,
+                                             ManifoldHEVCAccessUnitHandler handler, void *context);
+
 /// Feeds ONE complete NAL unit: the 2-byte header first, NO start code, NO length prefix,
 /// emulation prevention still present. Never blocks, never logs.
+///
+/// `timestamp` is kept when this NAL unit OPENS an access unit, and ignored for one that joins it: the
+/// transport decides where access units end, by calling Flush. The accessor path passes 0.
 void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *builder,
-                                            const uint8_t *nal, size_t size);
+                                            const uint8_t *nal, size_t size, uint32_t timestamp);
+
+/// The access unit being built, OR THE NEXT ONE if none is open yet, is missing something: Flush will
+/// count it and hand nothing out, and CopyAccessUnitContents returns false. The first reason is the one
+/// kept. Cleared by Flush. The rule, and why skipping beats submitting, are H.264's:
+/// ManifoldH264AccessUnitBuilderMarkAccessUnitDamaged.
+void ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ManifoldHEVCAccessUnitBuilder *builder,
+                                                        ManifoldH264AccessUnitDamage where);
 
 /// True when an access unit is under construction: some NAL unit that is not a parameter set, AUD or
 /// other dropped type has been appended since the last Flush.
 bool ManifoldHEVCAccessUnitBuilderIsAccessUnitOpen(const ManifoldHEVCAccessUnitBuilder *builder);
 
-/// Reads the OPEN access unit without closing it. False when none is open, it is empty, or it blew
-/// the size cap — the cases there is nothing to decode.
+/// Reads the OPEN access unit without closing it. False when none is open, it is empty, it blew the
+/// size cap, or it was marked damaged — exactly the cases the handler does not fire for.
 bool ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(const ManifoldHEVCAccessUnitBuilder *builder,
                                                          ManifoldHEVCAccessUnitContents *outContents);
 
-/// Closes the open access unit: counts it, resets the buffer. A no-op when none is open, so the
-/// sticky parameterSetsChanged survives a packet of parameter sets alone. Clears
-/// parameterSetsChanged only when an access unit was actually emitted.
+/// Closes the open access unit: counts it, hands it to the handler if there is one, resets the buffer.
+/// When none is open it only clears the damage mark, so the sticky parameterSetsChanged survives a
+/// packet of parameter sets alone. Clears parameterSetsChanged only when an access unit was actually
+/// emitted: a change that came with a skipped one is still news to the decoder.
 void ManifoldHEVCAccessUnitBuilderFlush(ManifoldHEVCAccessUnitBuilder *builder);
 
 void ManifoldHEVCAccessUnitBuilderCopyStats(const ManifoldHEVCAccessUnitBuilder *builder,

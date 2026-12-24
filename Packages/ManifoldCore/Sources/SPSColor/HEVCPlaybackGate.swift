@@ -23,17 +23,18 @@ public enum HEVCPlaybackGate: Equatable, Sendable {
         /// this would play wrong. Refused until a reordering sender has been measured (Stage 5).
         case reordering(pictures: Int)
 
-        /// For the log and the banner.
+        /// For the log and the banner. Wording approved by Robbie, 2026-12-23.
         public var message: String {
             switch self {
             case .unreadableSPS:
-                return "The stream's HEVC format could not be read."
+                return "That stream's HEVC format can't be read. Restart the stream in the encoder, then connect again."
             case let .bitDepth(luma, chroma):
                 let depth = luma == chroma ? "\(luma)-bit" : "\(luma)/\(chroma)-bit"
-                return "The stream is \(depth) HEVC. Manifold plays up to \(SPSFormat.maximumBitDepth)-bit."
+                return "That stream is \(depth) HEVC — Manifold plays up to \(SPSFormat.maximumBitDepth)-bit. "
+                    + "Set the sender to \(SPSFormat.maximumBitDepth)-bit or less, then connect again."
             case .reordering:
-                return "The stream uses B-frames, which Manifold can't play over WHEP with HEVC. "
-                    + "Turn off B-frames in the encoder."
+                return "That stream uses B-frames — Manifold can't play HEVC with B-frames over WHEP. "
+                    + "Turn off B-frames in the encoder, then connect again."
             }
         }
     }

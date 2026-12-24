@@ -112,9 +112,13 @@ type and its `nack`/`nack pli` agreement from that description, so both come fro
 - A server that answered H.264 on another payload type would have its video discarded.
 
 Against Cloudflare both are right by coincidence: it answers pt 96 with `nack`. Recorded in `BUGS.md` ("WHEP reads
-its own offer as the negotiated answer"). The source of libdatachannel v0.24.5 is not on this machine, so why it does
-this is UNKNOWN; the behavior is measured. **Fix before Stage 4**, by parsing the raw answer, as `WHEPClient` already
+its own offer as the negotiated answer"). **Fix before Stage 4**, by parsing the raw answer, as `WHEPClient` already
 does for its log line.
+
+**Cause (read in the v0.24.5 source, 2026-12-23):** libdatachannel never copies an answer into a track the application created. `processRemoteDescription`
+(`src/impl/peerconnection.cpp:1113`) skips every media section whose `mid` already has a track (`:1120`), and
+`rtcGetTrackDescription` (`src/capi.cpp:1154`) returns the track's own stored description, which is still our offer.
+It is the library's design, not a timing problem.
 
 **F5. The stream needs no reordering.** `max_num_reorder_pics` 0, no B-frames (OBS profile), decode order equals output
 order. That is the assumption today's WHEP path makes for H.264 (`dts: .invalid`).
@@ -193,7 +197,7 @@ agnostic*).
 - DONL and DOND are removed but NAL units are not reordered by them. `donOutOfOrder` counts when that was wrong.
 - The builder gained one accessor, `ManifoldHEVCAccessUnitBuilderIsAccessUnitOpen`.
 - **A damaged access unit is handed out marked `damaged`, not skipped.** The skip rule is Stage 2's, and it must be in
-  place before Stage 3 wires a decoder.
+  place before Stage 3 wires a decoder. (Done: Stage 2 results.)
 
 **Checked against a real encoder** (x265 Main 10, 720p30, four slices, no B-frames, through MediaMTX's WHEP; 10,369 packets):
 
@@ -208,7 +212,8 @@ part of Run C's question; its answer to the dual offer is still to be read.
 
 **1c. The SPS gate** (`HEVCPlaybackGate.judge(format:ordering:)`, `Packages/ManifoldCore/Sources/SPSColor/`): play, or
 refuse for bit depth over 10, for `max_num_reorder_pics` > 0, or because the SPS could not be read. Bit depth is named
-first when both apply. Each refusal has its banner text; Robbie has not reviewed the wording.
+first when both apply. Each refusal has its banner text (reworded and approved by Robbie, 2026-12-23; in the code since
+Stage 2).
 
 **Gates:**
 - `scripts/ctest/run.sh`: the new `rtp_depacketizer_test` 232 checks, the builder's 265, 0 failed. `-Wall -Wextra -Werror`,
@@ -216,7 +221,7 @@ first when both apply. Each refusal has its banner text; Robbie has not reviewed
 - `swift test`: 0 failures, with 5 new gate tests: every `HEVCSPSColorTests` fixture, the four ordering encodes,
   "Main 10 Intra" and 12-bit.
 - Profile build succeeded, no warning in any file this stage touched. `check-us-spelling` and `check-log-gates` clean.
-- Not done: no app launch and no live session.
+- No app launch and no live session in Stage 1. The live check ran on 2026-12-24 (Stage 2 results).
 
 ### Stage 2 — The HEVC builder's push path, with the skip-incomplete-AU rule. ~1 session
 
@@ -235,8 +240,90 @@ first when both apply. Each refusal has its banner text; Robbie has not reviewed
   - a CRA with RASL (the existing `ManifoldHEVCRandomAccessGate` skips them)
   - census counts on a synthetic GOP
 
+#### Stage 2 results (2026-12-24, on `652f5aa`, uncommitted)
+
+**Status: done, every Stage 2 gate met.** Nothing in the app creates the HEVC depacketizer yet.
+
+**Live check of Stage 1 (2026-12-24, H.264, OBS profile WHIP Cloudflare, target 0.300 s): Stage 1 is cleared.** A first
+10-minute run of `652f5aa` did not look like the October sessions, so the build from before the receive-code split
+(2026-12-21, `fb3bad1` plus the Stage 0 probe patch, run without its variable) was alternated with it, 5 minutes each, on
+one unbroken OBS stream:
+
+| | Oct 28, 2 sessions at 0.300 s | First run, `652f5aa` | 1: Dec 21 | 2: `652f5aa` | 3: Dec 21 | 4: `652f5aa` |
+|---|---|---|---|---|---|---|
+| Packets/s, average | 678 | 664 | 663 | 664 | 662 | 664 |
+| Packets/s, standard deviation | 10–12 | 151 | 132 | 128 | 127 | 129 |
+| Packets/s, peak | 712–713 | 1,794 | 1,223 | 1,215 | 1,101 | 1,193 |
+| Seconds over 850 packets | 0 | 6.1% | 5.8% | 5.4% | 7.1% | 6.1% |
+| Lowest buffer depth, s | 0.255–0.258 | 0.000 | 0.203 | 0.159 | 0.191 | 0.183 |
+| Seconds more than 50 ms under target | 0 | 22 | 7 | 14 | 13 | 6 |
+| Packets lost / never recovered | 7–9 / 5–6 | 968 / 660 | 12 / 1 | 7 / 0 | 2 / 0 | 6 / 0 |
+| NACKs | 18–22 | 176 | 5 | 6 | 2 | 6 |
+| Frames skipped | 7–10 | 28 | 6 | 2 | 2 | 5 |
+| Audio sequence gaps | 1–2 | 7 | 1 | 1 | 0 | 0 |
+| Decode errors | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- **Packet rate:** uneven to the same degree in both builds, so it comes from upstream of Manifold. **The sender's
+  conditions differed from October's:** the same logged encoder settings and nearly the same average rate, but a rate
+  that varies about ten times as much. The video had also been repositioned in the OBS scene that day. Whether the layout,
+  the encoder or Cloudflare causes the variation is UNKNOWN. The buffer runs lower on such a stream; it never ran empty in
+  the four alternated runs.
+- **Loss:** the same small amount in both builds. The first run's loss was one burst, 12:51:38 to 12:51:43, that hit audio
+  and video together and emptied the buffer. It did not recur in the 20 minutes that followed. Its cause is UNKNOWN; loss
+  on both streams at once points to the connection or the server.
+- **OBS's log for the first run** (stream 12:39:39 to 12:53:12) shows no rendering lag and no disconnect: 19,478 frames,
+  the full 23.976 fps. It cannot show dropped frames or congestion, because OBS's WHIP output reports neither (OBS source,
+  `whip-output.cpp`, `master`, not the installed 33.0.3). Encoder lag is not in the log.
+- **Still open:** Stage 1's receive code has run live against Cloudflare only. CLAUDE.md asks for a non-Cloudflare server
+  as well before a streaming fix is committed.
+
+**The builder's push path** (`HEVCAccessUnitBuilder`):
+- A handler receives each finished access unit: VPS, SPS, every PPS, the random-access type, the RASL flag, the timestamp
+  it opened on, and `keyframe`, which is **any IRAP** (16–23). Stage 3 stamps PLI pairing from it.
+- **The skip rule is H.264's.** The transport marks an access unit damaged; it is counted by where the hole was
+  (interior, head, tail) and never handed out, on the push or the accessor path. A parameter-set change that came with a
+  skipped access unit is announced with the next one.
+- SRT keeps the accessor path and never marks damage, so its output is unchanged.
+- `ManifoldHEVCRTPAccessUnit`, the "marked damaged" type of Stage 1, is gone.
+
+**The reference census:** even VCL types 0–14 count as disposable, everything else as reference. With temporal
+sub-layers "disposable" is an upper bound, because a higher sub-layer may still reference such a picture. The x265
+recording: 450 of 450 reference, as §13 expects of a sender with no B-frames.
+
+**The Stage 1 recording with packets removed** (10,369 packets, 450 frames; 40 lossy runs, single losses and bursts up to 12). Judged from the
+packets themselves and the encoder's bytes, not from Manifold's counters:
+
+| Loss | Frames | Damaged | Damaged but submitted | Whole | Whole but skipped | Submitted but wrong |
+|---|---|---|---|---|---|---|
+| None | 450 | 0 | 0 | 450 | 0 | 0 |
+| 0.2% single, 8 runs | 3,600 | 164 | 0 | 3,436 | 0 | 0 |
+| 1% single, 8 runs | 3,600 | 739 | 0 | 2,861 | 0 | 0 |
+| 5% single, 8 runs | 3,600 | 2,456 | 0 | 1,144 | 2 | 0 |
+| Bursts, 0.2% start, 8 runs | 3,600 | 195 | 0 | 3,405 | 9 | 0 |
+| Bursts, 1% start, 8 runs | 3,600 | 875 | 0 | 2,725 | 26 | 0 |
+
+**Not every whole frame is submitted:** the 37 skipped all follow two or more lost packets just before them. The lost packets might have been that
+frame's start, so `RTPReceiver.c` skips it too (AU COMPLETENESS, deliberate, and the same for H.264).
+
+**A lost keyframe can go uncounted, on both codecs.** `randomAccessUnitsIncomplete` (H.264: `keyframesIncomplete`) needs a
+surviving slice. A keyframe sent as **one** slice that loses a fragment leaves none, so it is never submitted, but the
+bridge's "keyframe skipped, ask again" PLI does not fire. Stage 3 decides whether to read the type from the fragments
+that did arrive.
+
+**Gates:**
+- `scripts/ctest/run.sh`: builder 376 checks, depacketizer 373, 0 failed; warnings as errors, ASan and UBSan clean. With
+  the skip rule taken out, 37 and 72 of them fail.
+- H.264 replay: identical to the pre-split baseline in all three modes, plain and under both sanitizers.
+- `swift test`: 1,656 tests, 0 failed, 3 skipped (they need a file list in an environment variable).
+- Profile build succeeded, with no warning that the Stage 1 build did not have. `check-us-spelling` and `check-log-gates`
+  clean.
+
 ### Stage 3 — Wiring. ~1 session
 
+- **First, keep native chroma in the WHEP router.** `WHEPFrameRouter.promoteIfNeeded` converts every decoded format except
+  `x420`, `xf20` and `420v` to `x420`, which is 4:2:0. The SPS gate plays 4:2:2 and 4:4:4 up to 10-bit, as SRT does, so an
+  HEVC 4:2:2 or 4:4:4 stream would be silently reduced. That breaks the native-chroma rule (CLAUDE.md). Pass through every
+  format the renderer samples, as the SRT router does, **before** HEVC is connected.
 - **Bridge:** an HEVC access-unit callback beside `onVideoAccessUnit`, carrying VPS, the PPS list, the random-access
   type and the RASL flag.
 - **Decoder:** `LiveVideoDecoder(logTag:codec:)` with `.hevc`. Its HEVC path exists: format description from VPS, SPS
@@ -297,7 +384,6 @@ first when both apply. Each refusal has its banner text; Robbie has not reviewed
   PLI entry.
 - **Cloudflare with a reordering HEVC publisher.** B-frames broke its H.264 path in the past (§13.4).
 - **Other servers' answers:** MediaMTX (Run C), others.
-- **Why libdatachannel returns the local description after `setRemoteDescription`** (F4). Measured, not read in source.
 - **4:2:2 HEVC over WHEP:** VideoToolbox decodes it (`HEVC SRT 422`), but no WHIP publisher was tried.
 - **The first probe ran at 2 s keyframes**, not the 1 s the profiles now use (`OBS_TEST_PROFILES.md`, keyframe history).
   Nothing in §2.1 depends on it.

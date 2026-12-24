@@ -37,11 +37,11 @@ static void MDAppendScannedNAL(const uint8_t *nal, size_t size, void *context) {
     ManifoldH264AccessUnitBuilderAppendNAL(reader->builder, nal, size, 0);
 }
 
-/// The HEVC builder takes no timestamp at all: it has only the accessor path, where the packet is
-/// the boundary and the reader stamps the AU.
+/// The HEVC builder's timestamp is its push path's (WHEP). Here the packet is the boundary and the
+/// reader stamps the AU, so 0, as for H.264.
 static void MDAppendScannedHEVCNAL(const uint8_t *nal, size_t size, void *context) {
     ManifoldSRTAccessUnitReader *reader = (ManifoldSRTAccessUnitReader *)context;
-    ManifoldHEVCAccessUnitBuilderAppendNAL(reader->hevcBuilder, nal, size);
+    ManifoldHEVCAccessUnitBuilderAppendNAL(reader->hevcBuilder, nal, size, 0);
 }
 
 ManifoldSRTAccessUnitReader *ManifoldSRTAccessUnitReaderCreate(ManifoldSRTVideoCodec codec) {

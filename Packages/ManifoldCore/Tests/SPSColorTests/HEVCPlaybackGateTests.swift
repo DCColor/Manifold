@@ -65,9 +65,14 @@ final class HEVCPlaybackGateTests: XCTestCase {
     }
 
     func testMessages() {
+        XCTAssertEqual(HEVCPlaybackGate.Refusal.unreadableSPS.message,
+                       "That stream's HEVC format can't be read. Restart the stream in the encoder, then connect again.")
         XCTAssertEqual(HEVCPlaybackGate.Refusal.bitDepth(luma: 12, chroma: 12).message,
-                       "The stream is 12-bit HEVC. Manifold plays up to 10-bit.")
-        XCTAssertTrue(HEVCPlaybackGate.Refusal.bitDepth(luma: 10, chroma: 12).message.contains("10/12-bit"))
-        XCTAssertTrue(HEVCPlaybackGate.Refusal.reordering(pictures: 2).message.contains("B-frames"))
+                       "That stream is 12-bit HEVC — Manifold plays up to 10-bit. Set the sender to 10-bit or less, then connect again.")
+        XCTAssertEqual(HEVCPlaybackGate.Refusal.bitDepth(luma: 10, chroma: 12).message,
+                       "That stream is 10/12-bit HEVC — Manifold plays up to 10-bit. Set the sender to 10-bit or less, then connect again.")
+        XCTAssertEqual(HEVCPlaybackGate.Refusal.reordering(pictures: 2).message,
+                       "That stream uses B-frames — Manifold can't play HEVC with B-frames over WHEP. "
+                       + "Turn off B-frames in the encoder, then connect again.")
     }
 }

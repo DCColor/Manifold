@@ -2546,11 +2546,46 @@ track's **local** (offer) media description, not the answer's. `-configureDepack
 - A server that answers H.264 on a payload type other than the first one we offered would have its video discarded as the wrong
   payload type.
 
-**Why libdatachannel does this:** UNKNOWN. Its source is not on this machine; the behavior is measured, not read.
+**Why libdatachannel does this** (read in the v0.24.5 source, 2026-12-23): it never copies an answer into a track the application created. `processRemoteDescription`
+(`src/impl/peerconnection.cpp:1113`) skips every media section whose `mid` already has a track (`:1120`), and
+`rtcGetTrackDescription` (`src/capi.cpp:1154`) returns the track's own stored description, which is still our offer.
 
 **Fix:** take the payload type and `rtcp-fb` from the raw answer SDP, which `WHEPClient` already holds and parses for its log
 line (`WHEPClient.swift`, the `h264PT` parse). This changes the shipping path's NACK arming, so verify it on Cloudflare and on
 MediaMTX. Scheduled as the first step of HEVC over WHEP Stage 4 (`docs/HEVC_WHEP_PLAN.md` §4), or sooner on its own.
+
+---
+
+## ☐ OPEN — NEW 2026-12-24 — LATENT, PRE-EXISTING — WHEP H.264: a frame whose fragment is left unfinished with no sequence gap is not marked damaged
+
+**Found** by reading, during HEVC over WHEP Stage 1. Never seen as a symptom.
+
+**What is wrong.** The rule that skips an incomplete frame works from sequence numbers (`RTPReceiver.c`, AU COMPLETENESS). A
+NAL unit can also be lost with every packet present, and `H264Depacketizer.c` then drops the fragment without marking the
+frame, so the frame goes to the decoder short of a slice:
+- a new FU-A start before the last one ended (`MDHandleFUA`: counted in `fuaDropped`, not marked);
+- the marker bit, or a new timestamp, on a fragment that has not ended (`MDCloseAccessUnit` does not look);
+- a middle or end fragment with no start (`MDHandleFUA` returns silently);
+- a fragment over the 4 MB cap, or a STAP-A or FU-A payload that does not parse.
+
+`HEVCDepacketizer.c` marks the frame in each of these cases.
+
+**Can a real sender cause it?**
+- **An RFC 6184 sender, received directly: no,** not mid-stream. It ends every fragment it starts, so a missing end means a
+  missing packet, which leaves a gap.
+- **At the join: yes.** A session that starts mid-frame gets fragments with no start and no earlier sequence number to compare.
+  It is harmless unless that frame is a keyframe of several slices: any other frame is dropped while the decoder waits for its
+  first keyframe.
+- **Through a server that renumbers packets after losing some upstream: possible,** because the renumbering would hide the
+  gap. Whether Cloudflare or any other server does this is UNKNOWN.
+- **Evidence:** 79 recorded WHEP logs hold 13,692 one-second `[WHEP-RTP]` lines, and none shows a dropped fragment without
+  a sequence gap in the same second. They cannot show the join case, which is not counted.
+
+**Related, on both codecs:** a keyframe sent as one slice that loses a fragment is never submitted, but is not counted in
+`keyframesIncomplete` either, so no replacement keyframe is asked for (`docs/HEVC_WHEP_PLAN.md` §4, Stage 2 results).
+
+**Fix, not made:** mark the frame in those places, as `HEVCDepacketizer.c` does (`MDLoseFragment`, `MDRejectPayload`). It
+changes the shipping path, so it needs the H.264 replay and a live check.
 
 ---
 

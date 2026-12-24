@@ -5,8 +5,8 @@
 //  RFC 7798 H.265 RTP depacketizer: the HEVC payload format for RTPReceiver.h, producing access units
 //  through HEVCAccessUnitBuilder. The sibling of H264Depacketizer.h.
 //
-//  NOT WIRED TO THE APP YET. Nothing creates one: docs/HEVC_WHEP_PLAN.md §4, Stage 1b. Stage 3 wires
-//  it to the bridge.
+//  NOT WIRED TO THE APP YET. Nothing creates one: docs/HEVC_WHEP_PLAN.md §4, Stages 1b and 2. Stage 3
+//  wires it to the bridge.
 //
 //  Everything about RTP itself — payload type, loss, NACK, Receiver Report figures, submitting a packet —
 //  is done on the receiver underneath: see ManifoldHEVCDepacketizerReceiver.
@@ -30,24 +30,12 @@ extern "C" {
 
 typedef struct ManifoldHEVCDepacketizer ManifoldHEVCDepacketizer;
 
-/// One access unit as it came off RTP.
-typedef struct {
-    ManifoldHEVCAccessUnitContents contents;   ///< Borrowed: valid ONLY for the duration of the callback.
-    uint32_t rtpTimestamp;                     ///< 90 kHz sender clock. Raw: it wraps.
-    /// ⚠️ PART OF THIS ACCESS UNIT IS MISSING: IT MUST NOT BE DECODED. Handed out marked, rather than
-    /// skipped, until the skip rule moves into HEVCAccessUnitBuilder as it is for H.264 (Stage 2).
-    bool damaged;
-    ManifoldRTPDamage damage;                  ///< The first hole found. Meaningful only when `damaged`.
-} ManifoldHEVCRTPAccessUnit;
-
-/// Fires on the PRODUCER thread, inline, once per access unit. Copy anything you keep.
-typedef void (*ManifoldHEVCRTPAccessUnitHandler)(const ManifoldHEVCRTPAccessUnit *accessUnit, void *context);
-
 /// Monotonic; snapshot and diff for rates.
 typedef struct {
     /// The transport's counters. `packetsMalformed` there also counts the payloads this file rejects.
     ManifoldRTPReceiverStats rtp;
-    /// The builder's counters: NAL units by type, layers dropped, parameter sets.
+    /// The builder's counters: NAL units by type, layers dropped, parameter sets, access units emitted and
+    /// SKIPPED (`accessUnitsIncomplete`), the reference census.
     ManifoldHEVCAccessUnitBuilderStats builder;
 
     uint64_t singleNALPackets;         ///< RFC 7798 §4.4.1
@@ -61,7 +49,6 @@ typedef struct {
     /// are NOT put back in decoding order, so a non-zero count (with no loss or reordering) means the
     /// sender interleaves and its pictures are being assembled wrongly.
     uint64_t donOutOfOrder;
-    uint64_t accessUnitsDamaged;       ///< Handed out marked `damaged`.
 } ManifoldHEVCDepacketizerStats;
 
 /// NULL only on allocation failure.
@@ -76,8 +63,9 @@ ManifoldRTPReceiver *ManifoldHEVCDepacketizerReceiver(ManifoldHEVCDepacketizer *
 /// every packet carries decoding order numbers that must be removed. Set it before the first packet.
 void ManifoldHEVCDepacketizerSetMaxDONDiff(ManifoldHEVCDepacketizer *depacketizer, unsigned int maxDONDiff);
 
+/// Called with each COMPLETE access unit. One that is missing any part is skipped and counted.
 void ManifoldHEVCDepacketizerSetAccessUnitHandler(ManifoldHEVCDepacketizer *depacketizer,
-                                                  ManifoldHEVCRTPAccessUnitHandler handler, void *context);
+                                                  ManifoldHEVCAccessUnitHandler handler, void *context);
 
 /// Caller must serialize against the producer thread.
 void ManifoldHEVCDepacketizerCopyStats(const ManifoldHEVCDepacketizer *depacketizer,

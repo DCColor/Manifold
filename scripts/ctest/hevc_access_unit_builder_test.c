@@ -7,7 +7,7 @@
 //  Synthetic NAL units, built header-first, so every case states exactly what it feeds. Everything
 //  goes through the path the app uses: Annex-B bytes → ManifoldSRTAccessUnitReaderSubmitPacket →
 //  the HEVC builder → the reader's access unit. The random-access gate is the C state machine the
-//  decoder calls.
+//  decoder calls. The push path, which only WHEP uses, is fed directly.
 //
 
 #include "SRTAccessUnitReader.h"
@@ -434,10 +434,10 @@ static void testMalformedAndDropped(void) {
     Sink s; ManifoldSRTAccessUnitReader *r = make(&s);
     ManifoldHEVCAccessUnitBuilder *direct = ManifoldHEVCAccessUnitBuilderCreate();
     const uint8_t one[1] = { 0x02 };
-    ManifoldHEVCAccessUnitBuilderAppendNAL(direct, one, 1);                     // 1-byte header
+    ManifoldHEVCAccessUnitBuilderAppendNAL(direct, one, 1, 0);                     // 1-byte header
     const uint8_t forbidden[4] = { 0x82, 0x01, 0xAF, 0x00 };
-    ManifoldHEVCAccessUnitBuilderAppendNAL(direct, forbidden, 4);               // forbidden_zero_bit
-    ManifoldHEVCAccessUnitBuilderAppendNAL(direct, one, 0);                     // empty
+    ManifoldHEVCAccessUnitBuilderAppendNAL(direct, forbidden, 4, 0);               // forbidden_zero_bit
+    ManifoldHEVCAccessUnitBuilderAppendNAL(direct, one, 0, 0);                     // empty
     ManifoldHEVCAccessUnitContents contents;
     CHECK(!ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(direct, &contents), "malformed opens no AU");
     ManifoldHEVCAccessUnitBuilderStats st; ManifoldHEVCAccessUnitBuilderCopyStats(direct, &st);
@@ -467,11 +467,11 @@ static void testOversize(void) {
     const size_t big = 3u * 1024u * 1024u;
     uint8_t *slice = calloc(1, big);
     slice[0] = 0x02; slice[1] = 0x01; slice[2] = 0xAF;
-    for (int i = 0; i < 3; i++) ManifoldHEVCAccessUnitBuilderAppendNAL(ab, slice, big);   // 9 MB
+    for (int i = 0; i < 3; i++) ManifoldHEVCAccessUnitBuilderAppendNAL(ab, slice, big, 0);   // 9 MB
     ManifoldHEVCAccessUnitContents c;
     CHECK(!ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(ab, &c), "oversize: no contents");
     ManifoldHEVCAccessUnitBuilderFlush(ab);
-    ManifoldHEVCAccessUnitBuilderAppendNAL(ab, slice, 64);
+    ManifoldHEVCAccessUnitBuilderAppendNAL(ab, slice, 64, 0);
     CHECK(ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(ab, &c) && c.size == 68, "next AU fine");
     ManifoldHEVCAccessUnitBuilderFlush(ab);
     ManifoldHEVCAccessUnitBuilderStats st; ManifoldHEVCAccessUnitBuilderCopyStats(ab, &st);
@@ -529,6 +529,162 @@ static void testGate(void) {
           "names");
 }
 
+// ── The push path, the skip rule and the census (HEVC_WHEP_PLAN.md §4, Stage 2) ────────────
+
+typedef struct {
+    int count; uint32_t ts; bool keyframe, rasl, changed; uint8_t irap, dataFirst; size_t size, vps, sps, ppsList; unsigned pps;
+    ManifoldHEVCRandomAccessGate gate; int decoded, raslDropped, waiting;
+} Pushed;
+
+static void onPush(const ManifoldHEVCAccessUnit *au, void *context) {
+    Pushed *p = context;
+    p->count++; p->ts = au->rtpTimestamp; p->keyframe = au->keyframe;
+    p->rasl = au->contents.rasl; p->changed = au->contents.parameterSetsChanged; p->irap = au->contents.randomAccessType;
+    p->size = au->contents.size; p->dataFirst = au->contents.data[4];
+    p->vps = au->contents.vpsSize; p->sps = au->contents.spsSize; p->pps = au->contents.ppsCount; p->ppsList = au->contents.ppsListSize;
+    switch (ManifoldHEVCRandomAccessGateAdmit(&p->gate, au->contents.randomAccessType, au->contents.rasl)) {
+        case ManifoldHEVCGateDecode:   p->decoded++; break;
+        case ManifoldHEVCGateDropRASL: p->raslDropped++; break;
+        default:                       p->waiting++; break;
+    }
+}
+
+static ManifoldHEVCAccessUnitBuilder *makePush(Pushed *p) {
+    memset(p, 0, sizeof *p);
+    ManifoldHEVCAccessUnitBuilder *ab = ManifoldHEVCAccessUnitBuilderCreate();
+    ManifoldHEVCAccessUnitBuilderSetHandler(ab, onPush, p);
+    return ab;
+}
+
+static void add(ManifoldHEVCAccessUnitBuilder *ab, uint8_t type, const uint8_t *payload, size_t n, uint32_t ts) {
+    uint8_t *exact = malloc(n + 2);                                  // an overread is an ASan failure
+    exact[0] = (uint8_t)(type << 1); exact[1] = 1; memcpy(exact + 2, payload, n);
+    ManifoldHEVCAccessUnitBuilderAppendNAL(ab, exact, n + 2, ts);
+    free(exact);
+}
+static void slice(ManifoldHEVCAccessUnitBuilder *ab, uint8_t type, uint32_t ts) { add(ab, type, SLICE, sizeof SLICE, ts); }
+static ManifoldHEVCAccessUnitBuilderStats pushStats(const ManifoldHEVCAccessUnitBuilder *ab) {
+    ManifoldHEVCAccessUnitBuilderStats st; ManifoldHEVCAccessUnitBuilderCopyStats(ab, &st); return st;
+}
+
+static void testPush(void) {
+    Pushed p; ManifoldHEVCAccessUnitBuilder *ab = makePush(&p);
+    // VPS, SPS, every PPS, the random-access type; the timestamp is the opening NAL unit's.
+    add(ab, 32, VPS_A, sizeof VPS_A, 1); add(ab, 33, SPS_A, sizeof SPS_A, 2);
+    add(ab, 34, PPS_0, sizeof PPS_0, 3); add(ab, 34, PPS_5, sizeof PPS_5, 4);
+    ManifoldHEVCAccessUnitBuilderFlush(ab);
+    CHECK(p.count == 0, "parameter sets alone are no access unit");
+    slice(ab, 21, 9000); slice(ab, 21, 9999);
+    CHECK(p.count == 0, "nothing before the boundary");
+    ManifoldHEVCAccessUnitBuilderFlush(ab);
+    CHECK(p.count == 1 && p.ts == 9000 && p.irap == 21 && p.keyframe && !p.rasl && p.changed, "a CRA is a keyframe");
+    CHECK(p.vps == sizeof VPS_A + 2 && p.sps == sizeof SPS_A + 2 && p.pps == 2 &&
+          p.ppsList == 8 + 4 + sizeof PPS_0 + sizeof PPS_5, "VPS, SPS and both PPS");
+    CHECK(p.size == 2 * (4 + 2 + sizeof SLICE), "both slices, no parameter sets");
+    ManifoldHEVCAccessUnitBuilderFlush(ab);
+    CHECK(p.count == 1, "closing twice emits once");
+    slice(ab, 8, 12000); ManifoldHEVCAccessUnitBuilderFlush(ab);
+    CHECK(p.count == 2 && p.rasl && !p.keyframe && !p.changed, "a RASL picture; the change was delivered");
+    add(ab, 39, SEI, sizeof SEI, 15000); ManifoldHEVCAccessUnitBuilderFlush(ab);
+    CHECK(p.count == 2, "SEI alone is not pushed");
+    for (uint8_t type = 0; type <= 31; type++) {                     // the keyframe stamp is any IRAP
+        slice(ab, type, type); ManifoldHEVCAccessUnitBuilderFlush(ab);
+        CHECK(p.keyframe == (type >= 16 && type <= 23) && p.ts == type, "keyframe stamp, type %u", type);
+    }
+    ManifoldHEVCAccessUnitBuilderDestroy(ab);
+}
+
+static void testSkipDamaged(void) {
+    const ManifoldH264AccessUnitDamage where[] = { ManifoldH264AccessUnitDamageInterior, ManifoldH264AccessUnitDamageHead,
+                                                   ManifoldH264AccessUnitDamageTail };
+    for (int w = 0; w < 3; w++) for (int before = 0; before <= 1; before++) {
+        Pushed p; ManifoldHEVCAccessUnitBuilder *ab = makePush(&p);
+        slice(ab, 1, 1); ManifoldHEVCAccessUnitBuilderFlush(ab);
+        // Marked before the access unit opens, or once it has. The second reason is ignored. It also holds a
+        // new SPS and PPS, which must still be announced with the next access unit that gets through.
+        if (before) ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ab, where[w]);
+        add(ab, 33, SPS_B, sizeof SPS_B, 2); add(ab, 34, PPS_1, sizeof PPS_1, 2);
+        slice(ab, 19, 2);
+        if (!before) ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ab, where[w]);
+        ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ab, where[(w + 1) % 3]);
+        ManifoldHEVCAccessUnitContents c;
+        CHECK(!ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(ab, &c), "the accessor path skips it too");
+        ManifoldHEVCAccessUnitBuilderFlush(ab);
+        CHECK(p.count == 1, "skipped");
+        slice(ab, 1, 3); ManifoldHEVCAccessUnitBuilderFlush(ab);
+        CHECK(p.count == 2 && p.ts == 3 && p.changed && p.pps == 1, "the next one is not, and carries the change");
+        const ManifoldHEVCAccessUnitBuilderStats st = pushStats(ab);
+        CHECK(st.accessUnits == 2 && st.accessUnitsIncomplete == 1 && st.randomAccessUnitsIncomplete == 1 &&
+              st.randomAccessUnits == 0 && st.accessUnitsIncompleteReference == 1, "counted once, as a keyframe");
+        CHECK(st.accessUnitsIncompleteInterior == (w == 0) && st.accessUnitsIncompleteHead == (w == 1) &&
+              st.accessUnitsIncompleteTail == (w == 2), "under the first reason");
+        ManifoldHEVCAccessUnitBuilderDestroy(ab);
+    }
+    Pushed p; ManifoldHEVCAccessUnitBuilder *ab = makePush(&p);
+    // Damage in packets that open nothing is forgotten at the boundary.
+    ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ab, ManifoldH264AccessUnitDamageHead);
+    add(ab, 34, PPS_0, sizeof PPS_0, 1); ManifoldHEVCAccessUnitBuilderFlush(ab);
+    slice(ab, 1, 2); ManifoldHEVCAccessUnitBuilderFlush(ab);
+    CHECK(p.count == 1 && pushStats(ab).accessUnitsIncomplete == 0, "not inherited");
+    // Every slice lost, the SEI kept: skipped, and what it was is unknown.
+    add(ab, 39, SEI, sizeof SEI, 3); ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ab, ManifoldH264AccessUnitDamageTail);
+    ManifoldHEVCAccessUnitBuilderFlush(ab);
+    CHECK(p.count == 1 && pushStats(ab).accessUnitsIncompleteRefUnknown == 1, "no slice to ask");
+    ManifoldHEVCAccessUnitBuilderDestroy(ab);
+}
+
+/// Joined at a CRA, through the push path into the gate the decoder uses. `lose` skips that access unit.
+static void testPushIntoGate(void) {
+    static const uint8_t gop[] = { 1, 21, 8, 9, 1, 21, 8, 9, 1 };    // joined mid-GOP; CRA, 2 RASL, trailing; again
+    static const struct { int lose, decoded, rasl, waiting; } cases[] = {
+        { -1, 6, 2, 1 },    // the first CRA's RASL are dropped, the second's decode
+        {  1, 2, 2, 4 },    // the first CRA is lost: wait for the second, whose RASL are then the undecodable ones
+        {  2, 6, 1, 1 },    // a lost RASL costs itself
+        {  5, 3, 4, 1 },    // the second is lost: the gate stays open (§13), and that CRA's RASL are still dropped
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        Pushed p; ManifoldHEVCAccessUnitBuilder *ab = makePush(&p);
+        for (int k = 0; k < (int)sizeof gop; k++) {
+            slice(ab, gop[k], (uint32_t)k);
+            if (k == cases[i].lose) ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ab, ManifoldH264AccessUnitDamageInterior);
+            ManifoldHEVCAccessUnitBuilderFlush(ab);
+        }
+        CHECK(p.decoded == cases[i].decoded && p.raslDropped == cases[i].rasl && p.waiting == cases[i].waiting,
+              "losing %d: decoded %d, RASL dropped %d, waiting %d", cases[i].lose, p.decoded, p.raslDropped, p.waiting);
+        ManifoldHEVCAccessUnitBuilderDestroy(ab);
+    }
+}
+
+/// Every VCL type, then a hierarchical-B GOP with one picture of each kind skipped.
+static void testReferenceCensus(void) {
+    for (uint8_t type = 0; type <= 31; type++) {
+        Pushed p; ManifoldHEVCAccessUnitBuilder *ab = makePush(&p);
+        slice(ab, type, 0); ManifoldHEVCAccessUnitBuilderFlush(ab);
+        const bool disposable = type <= 14 && type % 2 == 0;
+        const ManifoldHEVCAccessUnitBuilderStats st = pushStats(ab);
+        CHECK(st.accessUnitsDisposable == disposable && st.accessUnitsReference == !disposable, "type %u", type);
+        ManifoldHEVCAccessUnitBuilderDestroy(ab);
+    }
+    static const uint8_t gop[] = { 19, 1, 1, 0, 0, 1, 1, 0, 0, 21, 9, 8, 8 };
+    Pushed p; ManifoldHEVCAccessUnitBuilder *ab = makePush(&p);
+    for (int k = 0; k < (int)sizeof gop; k++) {
+        slice(ab, gop[k], (uint32_t)k); slice(ab, gop[k], (uint32_t)k);
+        if (k == 2 || k == 3 || k == 9) ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ab, ManifoldH264AccessUnitDamageInterior);
+        ManifoldHEVCAccessUnitBuilderFlush(ab);
+    }
+    ManifoldHEVCAccessUnitBuilderStats st = pushStats(ab);
+    CHECK(st.accessUnitsReference == 5 && st.accessUnitsDisposable == 5, "emitted: %llu reference, %llu disposable",
+          st.accessUnitsReference, st.accessUnitsDisposable);
+    CHECK(st.accessUnitsIncompleteReference == 2 && st.accessUnitsIncompleteDisposable == 1 &&
+          st.accessUnitsIncompleteRefUnknown == 0 && st.randomAccessUnitsIncomplete == 1, "skipped, by kind");
+    // A picture whose slices disagree is read the safe way, whichever comes first.
+    slice(ab, 0, 90); slice(ab, 1, 90); ManifoldHEVCAccessUnitBuilderFlush(ab);
+    slice(ab, 1, 91); slice(ab, 0, 91); ManifoldHEVCAccessUnitBuilderFlush(ab);
+    st = pushStats(ab);
+    CHECK(st.accessUnitsReference == 7 && st.accessUnitsDisposable == 5, "any reference slice makes it a reference");
+    ManifoldHEVCAccessUnitBuilderDestroy(ab);
+}
+
 /// The H.264 reader is unchanged: one IDR access unit through a reader created for H.264.
 static void testH264Unchanged(void) {
     Sink s; memset(&s, 0, sizeof s);
@@ -555,6 +711,10 @@ int main(void) {
     testMalformedAndDropped();
     testOversize();
     testGate();
+    testPush();
+    testSkipDamaged();
+    testPushIntoGate();
+    testReferenceCensus();
     testH264Unchanged();
     testHDR10RealX265();
     testHDR10Values();
