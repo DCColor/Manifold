@@ -278,8 +278,17 @@ one unbroken OBS stream:
 - **OBS's Stats window** (read by Robbie just after the last stream stopped): 0 of 55,555 frames skipped to encoding lag,
   0 of 93,377 missed to rendering lag. The first count matches the stream of the four alternated runs alone (12:54:11 to
   13:32:48, 55,552 frames in OBS's log), so encoder lag is ruled out for those runs and UNKNOWN for the first one.
-- **Still open:** Stage 1's receive code has run live against Cloudflare only. CLAUDE.md asks for a non-Cloudflare server
-  as well before a streaming fix is committed.
+- **Non-Cloudflare check, done 2026-12-24:** 10 minutes of H.264 over WHEP from a local MediaMTX (1.21.1), target 0.300 s, on
+  `3026935` plus the full-range stream fix, which does not touch the receive code. Packets/s average 668, standard deviation
+  8, peak 698; 0 seconds over 850; lowest buffer depth 0.273 s, 0 seconds more than 50 ms under target; 0 packets lost,
+  0 NACKs, 0 frames skipped, 0 audio sequence gaps, 0 decode errors, 14,898 frames.
+  - The sender was ffmpeg over WHIP, not OBS (VideoToolbox H.264 Main, 6 Mb/s, a keyframe every 23 frames, flash-and-beep
+    clip). On this machine nothing is lost, so the run does **not** exercise loss recovery.
+- **HEVC over SRT** plays after the split too (`SRTAccessUnitReader.c` changed): 8 known-code streams at the right levels,
+  and 60 s of moving 1080p 10-bit.
+- **The heavy seconds are not keyframes.** Every second carries a keyframe, heavy or not (one per 22.9 to 23.1 frames,
+  the same as the Oct 28 sessions' 23.0). They repeat every 30 s, which fits looping content; the source was not
+  identified.
 
 **The builder's push path** (`HEVCAccessUnitBuilder`):
 - A handler receives each finished access unit: VPS, SPS, every PPS, the random-access type, the RASL flag, the timestamp

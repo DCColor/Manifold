@@ -116,7 +116,10 @@ final class LiveVideoDecoder {
     /// Here and not in each transport because both have the SPS in hand only on its way into this
     /// decoder, and the byte comparison that says "this is a new SPS" already lives here. The decoder
     /// does not act on the answer: colour is the transport's to state.
-    var onSPSColor: ((SPSColor) -> Void)?
+    ///
+    /// The second value: whether pictures under this SPS are ASKED FOR at full range (`requestedPixelFormat`), which is
+    /// what a transport states before it has a picture to read the range from.
+    var onSPSColor: ((SPSColor, _ asksFullRange: Bool) -> Void)?
 
     /// Fires on the decode queue when the decoder needs an IDR it does not have: no format
     /// description yet, or a decode error forced a resync. The client turns this into a PLI.
@@ -169,9 +172,15 @@ final class LiveVideoDecoder {
     // the decoder's own chroma (measured, docs/BUGS.md, *8-bit H.264 / HEVC streams lose vertical chroma detail in the
     // decode*). The renderer samples it through its 8-bit path, exactly ×4, and both promotes pass it through. The
     // block above is about x420 and stays true for every other stream. HEVC is not covered (unchanged, not run live).
+    //
+    // A FULL-RANGE STREAM IS ASKED FOR AT FULL RANGE (docs/BUGS.md, *SRT and WHEP: a full-range stream has
+    // wrong levels*). VideoToolbox converts to the range of the format asked for, going by the SPS, and at 10-bit 4:2:2
+    // it converts wrongly (512 → 576, highlights clipped). A range change mid-stream changes this answer, so it builds
+    // a new session (`sessionRequestedPixelFormat`).
     private var requestedPixelFormat: OSType {
         ChromaSubsampling.liveDecodeRequest(chromaFormatIdc: spsChromaFormatIdc,
                                             eightBit: codec == .h264 && spsEightBit,
+                                            fullRange: spsFullRange,
                                             force420: MetalVideoRenderer.forceChroma420)
     }
 
@@ -182,6 +191,9 @@ final class LiveVideoDecoder {
     /// is never a guess. Decode queue; decode is synchronous, so a picture is flagged by the SPS it was
     /// decoded under.
     private var spsEightBit = false
+    /// The current SPS's `video_full_range_flag`. False until an SPS is read, and for one that does not carry it: limited
+    /// is the standard's own default. Decode queue.
+    private var spsFullRange = false
 
     // MARK: - DEBUG: software decode (pre-ship list, docs/BUGS.md)
 
@@ -429,14 +441,18 @@ final class LiveVideoDecoder {
                 spsEightBit = H264SPSColor.format(nal: sps).map {
                     SourceBitDepth.isEightBit(luma: $0.bitDepthLuma, chroma: $0.bitDepthChroma)
                 } ?? false
-                onSPSColor?(H264SPSColor.parse(nal: sps))
+                let color = H264SPSColor.parse(nal: sps)
+                spsFullRange = color.videoFullRangeFlag == true
+                onSPSColor?(color, ChromaSubsampling.isFullRangeTwin(requestedPixelFormat))
             case .hevc:
                 let format = HEVCSPSColor.format(nal: sps)
                 spsChromaFormatIdc = format?.chromaFormatIdc
                 spsEightBit = format.map {
                     SourceBitDepth.isEightBit(luma: $0.bitDepthLuma, chroma: $0.bitDepthChroma)
                 } ?? false
-                onSPSColor?(HEVCSPSColor.parse(nal: sps))
+                let color = HEVCSPSColor.parse(nal: sps)
+                spsFullRange = color.videoFullRangeFlag == true
+                onSPSColor?(color, ChromaSubsampling.isFullRangeTwin(requestedPixelFormat))
             }
         }
 
@@ -687,7 +703,7 @@ final class LiveVideoDecoder {
         usingHardwareDecoder = nil
         let preferred = requestedPixelFormat
         let preferredName = ChromaReadout.fourCC(preferred)
-        let chromaLabel = ChromaSubsampling(sampledFormat: preferred)?.label ?? "?"
+        let chromaLabel = ChromaSubsampling(rendererFormat: preferred)?.label ?? "?"
         let spsChroma = spsChromaFormatIdc.flatMap(ChromaSubsampling.init(chromaFormatIdc:))
         let forcedNote = MetalVideoRenderer.forceChroma420 && (spsChroma ?? .c420) > .c420
             ? " — the SPS says \(spsChroma?.label ?? "?"); \(MetalVideoRenderer.forceChroma420Reason)" : ""
@@ -858,8 +874,8 @@ final class LiveVideoDecoder {
         if !reportedEightBitFallback,
            let banner = ChromaSubsampling.liveEightBitFallback(requested: sessionRequestedPixelFormat, delivered: format) {
             reportedEightBitFallback = true
-            NSLog("[\(logTag)] 8-BIT FALLBACK — asked for 420v, VideoToolbox delivered %@; banner: %@",
-                  ChromaReadout.fourCC(format), banner)
+            NSLog("[\(logTag)] 8-BIT FALLBACK — asked for %@, VideoToolbox delivered %@; banner: %@",
+                  ChromaReadout.fourCC(sessionRequestedPixelFormat), ChromaReadout.fourCC(format), banner)
             onEightBitFallback?(banner)
         }
 

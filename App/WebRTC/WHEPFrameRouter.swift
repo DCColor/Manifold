@@ -519,9 +519,9 @@ final class WHEPFrameRouter {
             // this at the first picture's presentation (`deliver`). An untagged stream's SPS reads as
             // this same value, so nothing changes for it.
             //
-            // Range is pinned rather than read from the file transport's override, which describes
-            // a file that may not even be loaded — again exactly as NDI does. The SPS's
-            // `video_full_range_flag` is logged against it and not acted on.
+            // Range starts limited rather than on the file transport's override, which describes a file
+            // that may not even be loaded — again exactly as NDI does. The SPS's
+            // `video_full_range_flag` then sets it, through what the decoder delivers (2026-12-24).
             //
             // ⚠️ CORRECTED 2026-10-07. This used to say WHEP could not read the colour because the
             // depacketizer does not parse the VUI (true, and still true — the decoder now does), and
@@ -554,8 +554,8 @@ final class WHEPFrameRouter {
 
     /// What the stream's SPS declares, for the buffer tags. DECODE QUEUE ONLY: written by
     /// `noteSPSColor` (the decoder's `onSPSColor`, before the access unit carrying the SPS is
-    /// decoded) and read by `deliver` and the promote. Range is WHEP's pinned limited.
-    private var colorimetry = StreamColorimetry.undeclared(isFullRange: false, rangeDeclared: false)
+    /// decoded) and read by `deliver` and the promote.
+    private var colorimetry = StreamColorimetry.undeclared
     /// Whether this stream has had an SPS read yet — so the first reading is logged even when it says
     /// what the default already says.
     private var haveSPSColor = false
@@ -567,7 +567,7 @@ final class WHEPFrameRouter {
     private var announcedReading: StreamColorimetry?
     /// The colour the frame being delivered is tagged with: the SPS reading with the user's override
     /// applied (Stage C). Decode queue only; set in `deliver` before the promote, which tags with it.
-    private var frameColorimetry = StreamColorimetry.undeclared(isFullRange: false, rangeDeclared: false)
+    private var frameColorimetry = StreamColorimetry.undeclared
     /// The user's colour override (§6.9 Stage C, the SRT pattern of Stage B). Under `stateLock`: main
     /// writes it (`setColorimetryOverride`, from the window's `LiveColorOverrideModel`), the decode
     /// queue reads it once per frame in `deliver`. Reset to `.auto` at every connect by that model.
@@ -582,6 +582,8 @@ final class WHEPFrameRouter {
     private var transferSession: VTPixelTransferSession?
     private var pixelBufferPool: CVPixelBufferPool?
     private var poolSize: (width: Int, height: Int) = (0, 0)
+    /// The pool's format (x420, or xf20 for a full-range stream): a range change rebuilds it.
+    private var poolFormat: OSType = 0
     /// One line the first time a frame is promoted (or found already 10-bit), then silence.
     private var reportedPromote = false
 
@@ -790,7 +792,7 @@ final class WHEPFrameRouter {
 
         NSLog("[WHEP] display route ACTIVE — LiveClock target=%.3fs, maxQueued=30, colorimetry assumed 709 SDR until the stream's SPS is read",
               Self.targetDepth)
-        WHEPClient.shared.noteColorimetry(.undeclared(isFullRange: false, rangeDeclared: false))
+        WHEPClient.shared.noteColorimetry(.undeclared)
         publishBufferReadout(clock: clock)
     }
 
@@ -809,8 +811,8 @@ final class WHEPFrameRouter {
     /// A new SPS has been read. DECODE QUEUE, from the decoder, before its access unit decodes — so
     /// the frames that follow are tagged with what they were encoded as. Logged once per change; the
     /// renderer hears about it from `deliver`, when the first frame decoded under it is due.
-    func noteSPSColor(_ sps: SPSColor) {
-        let next = StreamColorimetry(sps: sps, isFullRange: false, rangeDeclared: false)
+    func noteSPSColor(_ sps: SPSColor, asksFullRange: Bool) {
+        let next = StreamColorimetry(sps: sps, isFullRange: asksFullRange)
         guard !haveSPSColor || next != colorimetry else { return }
         haveSPSColor = true
         colorimetry = next
@@ -896,9 +898,10 @@ final class WHEPFrameRouter {
         transferSession = nil
         pixelBufferPool = nil
         poolSize = (0, 0)
+        poolFormat = 0
         reportedPromote = false
         // Per-STREAM colour: the next connection activates on assumed 709 again and reads its own SPS.
-        colorimetry = .undeclared(isFullRange: false, rangeDeclared: false)
+        colorimetry = .undeclared
         haveSPSColor = false
         announcedColorimetry = .assumedRec709SDR
         announcedReading = nil
@@ -1041,6 +1044,17 @@ final class WHEPFrameRouter {
         // the arrival instant rather than after a conversion.
         let presentationPTS = clock.registerFrame(senderPTS: senderPTS)
 
+        guard let promoted = promoteIfNeeded(decoded) else {
+            promoteFailures += 1
+            logFlowIfDue()
+            return
+        }
+        // THE RANGE THIS FRAME IS DRAWN AT: what its codes ARE, read off the buffer the renderer gets (SRT's rule). The
+        // shader reads it from the frame, so frames either side of a mid-stream range change are each drawn right.
+        let fullRange = ChromaSubsampling.isFullRangeDelivery(CVPixelBufferGetPixelFormatType(promoted))
+        frameColorimetry = frameColorimetry.carried(fullRange: fullRange)
+        StreamRange.mark(promoted, fullRange: fullRange)
+
         // A COLOUR CHANGE REACHES THE RENDERER WHEN ITS FIRST FRAME IS DUE — the first SPS's reading
         // included, since activation stated an assumption. The frames still queued ahead of this one
         // were decoded under the old SPS; timing the hop for this frame's presentation keeps the
@@ -1063,11 +1077,6 @@ final class WHEPFrameRouter {
             }
         }
 
-        guard let promoted = promoteIfNeeded(decoded) else {
-            promoteFailures += 1
-            logFlowIfDue()
-            return
-        }
         // Tag the buffer every downstream consumer actually reads (shader matrix, layer colorspace,
         // scopes, EDR gate). A pooled buffer starts untagged and VT's attachment propagation is
         // measured behavior rather than a documented contract, so tagging the OUTPUT last is the
@@ -1112,7 +1121,8 @@ final class WHEPFrameRouter {
         let sourceFormat = CVPixelBufferGetPixelFormatType(source)
         if sourceFormat == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
             || sourceFormat == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
-            || sourceFormat == ChromaSubsampling.eightBitCarrier420 {
+            || sourceFormat == ChromaSubsampling.eightBitCarrier420
+            || sourceFormat == ChromaSubsampling.eightBitFullCarrier420 {
             if !reportedPromote {
                 reportedPromote = true
                 NSLog("[WHEP] decoded as %@ — a format the renderer samples (%d-bit), no promote needed",
@@ -1136,9 +1146,11 @@ final class WHEPFrameRouter {
         }
         guard let transferSession else { return nil }
 
-        if pixelBufferPool == nil || poolSize != (width, height) {
+        // x420, or xf20 for a full-range picture: 4:2:0 as this promote always wrote, at the range it was given.
+        let destinationFormat = ChromaSubsampling.livePromoteFormat(delivered: sourceFormat, at420: true)
+        if pixelBufferPool == nil || poolSize != (width, height) || poolFormat != destinationFormat {
             let attrs: [CFString: Any] = [
-                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+                kCVPixelBufferPixelFormatTypeKey: destinationFormat,
                 kCVPixelBufferWidthKey: width,
                 kCVPixelBufferHeightKey: height,
                 kCVPixelBufferMetalCompatibilityKey: true,
@@ -1157,6 +1169,7 @@ final class WHEPFrameRouter {
             }
             pixelBufferPool = pool
             poolSize = (width, height)
+            poolFormat = destinationFormat
         }
         guard let pixelBufferPool else { return nil }
 
@@ -1178,8 +1191,8 @@ final class WHEPFrameRouter {
 
         if !reportedPromote {
             reportedPromote = true
-            NSLog("[WHEP] promoting %@ → 'x420' (10-bit 4:2:0) at %dx%d — the shader's sample domain",
-                  LiveVideoDecoder.formatName(sourceFormat), width, height)
+            NSLog("[WHEP] promoting %@ → '%@' (10-bit 4:2:0) at %dx%d — the shader's sample domain",
+                  LiveVideoDecoder.formatName(sourceFormat), ChromaReadout.fourCC(destinationFormat), width, height)
         }
         return destination
     }

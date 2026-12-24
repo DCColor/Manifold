@@ -2647,23 +2647,53 @@ Evidence: `~/Code/_scratch/manifold-fullrange422`.
 
 ---
 
-## ☐ OPEN — NEW 2026-12-23 — SRT: a full-range 10-bit 4:2:2 stream has wrong levels
+## ✅ FIXED 2026-12-24 (uncommitted at the time of writing) — SRT and WHEP: a full-range stream has wrong levels (found 2026-12-23 on SRT)
 
-`SRTFrameRouter` asks VideoToolbox for a video-range format whatever the stream's range, the fault fixed for files above. Measured on
-SRT's own decode path (a `VTDecompressionSession` with its request, outside the app); black, mid-gray and white of a full-range stream:
+SRT and WHEP asked VideoToolbox for a video-range format whatever the stream's range, the fault fixed for files above.
 
-| Stream | Asked for | Delivered | Full-range twin |
-|---|---|---|---|
-| **10-bit 4:2:2, H.264 and HEVC** | `x422` | 64 / **576** / 940 | `xf22`: 0 / 512 / 1023 |
-| 10-bit 4:2:0 | `x420` | 64 / 504 / 943 | `xf20`: 0 / 512 / 1023 |
-| 8-bit | `420v`, `x420`, `x422` | 64 / 504 / 940 | 0 / 512 / 1020 |
+**Measured in the app on HEAD (`3026935`),** known-code streams through a local MediaMTX, Auto, black / mid-gray / white. SRT carried
+H.264 and HEVC, WHEP H.264 only. The two transports read the same, to within one code on 10-bit 4:2:2:
 
-10-bit 4:2:2 is the worst: mid-gray is wrong by 72 codes and highlights clip, so no Range setting can put it right. The other formats are
-scaled to video range and would read about 6 / 49 / 92 % on Auto. **Not read in the app:** the levels on screen are calculated.
+| Full-range stream | Scopes (%) | v210 | Worst error, codes: luma / chroma | |
+|---|---|---|---|---|
+| **10-bit 4:2:2** | 0 / **58.5** / 100 | 64 / **576** / 940 | 110–111 / 49 | wrong, plainly visible |
+| 10-bit 4:2:0 | 0 / 50.2 / 100 | 64 / 504 / 940 | 2.3 / 1.2 | just out of tolerance |
+| 8-bit 4:2:2 | 0 / 50.2 / 100 | 64 / 504 / 940 | 1.9 / 2.7 | just out of tolerance |
+| 8-bit 4:2:0, HEVC | 0 / 50.2 / 100 | 64 / 504 / 940 | 1.9 / 2.7 | just out of tolerance |
+| 8-bit 4:2:0, H.264 | 0 / 50.2 / 100 | 64 / 504 / 940 | 1.9 / 1.7 | within tolerance |
 
-**Fix:** use `ChromaFormat.fullRangeTwin(of:)` when the SPS says full range, in the session request, in the 4:2:0 fallback and in the
-8-bit marking. An SPS that changes range mid-stream needs a new session. Verify on local OBS SRT, limited and full.
-**Not examined:** WHEP and HLS with a full-range stream.
+**Correction.** This entry first said, by calculation, that the formats other than 10-bit 4:2:2 would read about 6 / 49 / 92 % on Auto.
+They don't: a stream's frames were drawn as limited, which is what VideoToolbox had converted them to, so only rounding was lost.
+
+**Fix.** When the SPS says full range, the session asks for the full-range twin (`420f`, `xf20`, `xf22`), and the frame is drawn as full
+range. Both come from the SPS:
+- **The range travels with the frame** (`StreamRange`, an attachment on the pixel buffer), taken from the format VideoToolbox delivered.
+  A frame decoded before a range change is drawn right even if it is shown after it.
+- **A range change mid-stream** changes the request, which rebuilds the session. The Source line follows.
+- Every fallback keeps the range (`xf20`, never `x420`).
+- SRT no longer takes the range from the demuxer's codec parameters, only from the SPS.
+- **Full-range chroma in a stream follows H.273 (full swing),** not the Resolve scaling (×219/224) that files default to. That scaling
+  answers how Resolve writes files; on a stream it would put color about 2 % out.
+
+**Verified in the app** (guarded Profile build; tolerance set beforehand: scopes ±0.1 point at 10-bit and ±0.3 at 8-bit, v210 ±1 and
+±2 codes, export ±0.3 and ±0.6 point).
+- All 12 full-range SRT and WHEP streams pass: 10-bit 0 / 50.0 / 100 % and 64 / 502 / 940 (WHEP 10-bit 4:2:2: 503), 8-bit 0 / 50.2 /
+  100 % and 64 / 504 / 940. Worst error 0.9 code.
+- **Range changing mid-stream,** 10-bit 4:2:2 and 8-bit 4:2:0, SRT and WHEP: every scope frame (351 to 360 per run) reads the same.
+  On HEAD the 10-bit stream jumps between 50.0 and 58.5 %.
+- **Byte-identical to HEAD:** all 12 limited-range SRT and WHEP streams (PNG, v210, float export, display readback, both histograms).
+- **The Range override** works as before on files, also after a full-range stream was shown: 2 formats, full and limited, at Auto, Full
+  and Legal, all byte-identical to HEAD. A stream has no Range override, before or after this fix.
+- `FullRangeStreamTests`: on HEAD's logic 6 of 7 fail and the control passes.
+
+**HLS: measured, not changed.** AVPlayer delivers `x420` for every stream. All 8 limited streams pass. All 8 full-range streams are just
+out of tolerance, by rounding: 10-bit luma 2.3 codes, 8-bit chroma 2.7. The large 10-bit 4:2:2 error does not occur.
+
+**Known limits.** Full-range **4:4:4** streams are still asked for as `x444`; not measured, same fix as the entry below. WHEP still
+reduces 4:2:2 to 4:2:0, as before (`HEVC_WHEP_PLAN.md`, Stage 3). The sender was ffmpeg, not OBS. The session and 4:2:0 fallbacks are
+covered by unit tests only.
+
+Evidence: `~/Code/_scratch/manifold-fullrange-live`.
 
 ---
 

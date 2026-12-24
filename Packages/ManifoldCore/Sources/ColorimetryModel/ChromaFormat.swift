@@ -59,18 +59,18 @@ public enum ChromaSubsampling: Int, Comparable, Sendable, CaseIterable {
     /// The sample depth of a format `init?(rendererFormat:)` accepts: 8 for `420v` and `420f`, 10 for the rest.
     public static func sampledBitDepth(_ pf: OSType) -> Int { pf == eightBitCarrier420 || pf == eightBitFullCarrier420 ? 8 : 10 }
 
-    // MARK: Full-range H.264 / HEVC files
+    // MARK: Full-range H.264 / HEVC files and streams
     //
     // VideoToolbox converts an H.264 / HEVC picture to the range of the format it is ASKED for: a stream whose SPS says
     // full range, asked for `x420` / `x422` / `420v`, is delivered as 64…940, not as its stored codes (10-bit 4:2:2 is
     // even wrong within that: 512 → 576). Asked for the full-range twin, it delivers the stored codes exactly, 8- and
     // 10-bit (measured 2026-12-23, docs/BUGS.md, *Full-range H.264 and HEVC files open with wrong levels*).
 
-    /// `420f`: what an 8-bit 4:2:0 FILE whose stream says full range decodes to (`420v`'s full-range twin).
+    /// `420f`: what an 8-bit 4:2:0 file or stream whose SPS says full range decodes to (`420v`'s full-range twin).
     public static let eightBitFullCarrier420: OSType = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
 
-    /// The full-range twin of a file's 4:2:0 or 4:2:2 decode format. Any other format is returned as it is: `x444` too,
-    /// because full-range 4:4:4 files are measured and open, not fixed (docs/BUGS.md).
+    /// The full-range twin of a 4:2:0 or 4:2:2 decode format. Any other format is returned as it is: `x444` too, because
+    /// full-range 4:4:4 is measured and open, not fixed (docs/BUGS.md).
     public static func fullRangeTwin(of pf: OSType) -> OSType {
         switch pf {
         case eightBitCarrier420: return eightBitFullCarrier420
@@ -86,9 +86,29 @@ public enum ChromaSubsampling: Int, Comparable, Sendable, CaseIterable {
             || pf == kCVPixelFormatType_422YpCbCr10BiPlanarFullRange
     }
 
+    /// Whether a decoder DELIVERED full-range codes: the twins, plus the formats VideoToolbox picks by itself for a
+    /// full-range stream when a request is refused (`422f`, packed `pf20` / `pf22`; measured 2026-12-24) and their kin.
+    public static func isFullRangeDelivery(_ pf: OSType) -> Bool {
+        switch pf {
+        case kCVPixelFormatType_444YpCbCr10BiPlanarFullRange, kCVPixelFormatType_420YpCbCr8PlanarFullRange,
+             kCVPixelFormatType_422YpCbCr8BiPlanarFullRange, kCVPixelFormatType_444YpCbCr8BiPlanarFullRange,
+             pf20, pf22, pf44:
+            return true
+        default:
+            return isFullRangeTwin(pf)
+        }
+    }
+
+    /// The format a live promote writes for a delivered one: the carrier of its own chroma, at its own range. nil chroma
+    /// (a format the table does not know) is carried at 4:2:0, as it always was. `at420`: WHEP's promote, which carries
+    /// 4:2:0 only (docs/HEVC_WHEP_PLAN.md, Stage 3). 4:4:4 has no full-range twin yet, so it is written at video range.
+    public static func livePromoteFormat(delivered pf: OSType, at420: Bool = false) -> OSType {
+        let carrier = (at420 ? .c420 : ChromaSubsampling(deliveredFormat: pf) ?? .c420).carrierPixelFormat
+        return isFullRangeDelivery(pf) ? fullRangeTwin(of: carrier) : carrier
+    }
+
     /// The chroma of ANY buffer the renderer draws: `init?(sampledFormat:)`'s formats and `420f`, which only a full-range
-    /// 8-bit FILE decodes to. Separate from `init?(sampledFormat:)` because SRT's promote asks that one whether a buffer
-    /// can go to the renderer as it is, and a stream delivered as `420f` must still be promoted, as it always was.
+    /// 8-bit source decodes to.
     public init?(rendererFormat pf: OSType) {
         if pf == Self.eightBitFullCarrier420 { self = .c420; return }
         self.init(sampledFormat: pf)
@@ -125,20 +145,20 @@ public enum ChromaSubsampling: Int, Comparable, Sendable, CaseIterable {
              kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,              // 420f
              kCVPixelFormatType_420YpCbCr8Planar,                         // y420
              kCVPixelFormatType_420YpCbCr8PlanarFullRange,                // f420
-             Self.p420:
+             Self.p420, Self.pf20:
             self = .c420
         case kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange,             // 422v
              kCVPixelFormatType_422YpCbCr8BiPlanarFullRange,              // 422f
              kCVPixelFormatType_422YpCbCr8,                               // 2vuy
              kCVPixelFormatType_422YpCbCr8_yuvs,                          // yuvs
              kCVPixelFormatType_422YpCbCr10,                              // v210
-             Self.p422,                                                   // VT's native HEVC 4:2:2
+             Self.p422, Self.pf22,                                        // VT's native 10-bit 4:2:2
              kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange:            // sv22
             self = .c422
         case kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange,             // 444v
              kCVPixelFormatType_444YpCbCr8BiPlanarFullRange,              // 444f
              kCVPixelFormatType_444YpCbCr10,                              // v410
-             Self.p444,
+             Self.p444, Self.pf44,
              kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange:            // sv44
             self = .c444
         default:
@@ -151,6 +171,10 @@ public enum ChromaSubsampling: Int, Comparable, Sendable, CaseIterable {
     static let p420: OSType = 0x7034_3230   // 'p420'
     static let p422: OSType = 0x7034_3232   // 'p422'
     static let p444: OSType = 0x7034_3434   // 'p444'
+    /// The same, for a full-range stream (`pf20` and `pf22` measured 2026-12-24; `pf44` by the pattern).
+    static let pf20: OSType = 0x7066_3230   // 'pf20'
+    static let pf22: OSType = 0x7066_3232   // 'pf22'
+    static let pf44: OSType = 0x7066_3434   // 'pf44'
 
     /// What a live decoder asks VideoToolbox for (Stage 3b S3/S4): the SPS's own chroma, in its 10-bit
     /// biplanar carrier. `x420` when there is no SPS chroma to go by (none yet, unreadable, or 4:0:0) —
@@ -162,27 +186,42 @@ public enum ChromaSubsampling: Int, Comparable, Sendable, CaseIterable {
     /// filters 8-bit chroma vertically by [1 6 1]/8, and so does the promote's 420v → x420 transfer (measured;
     /// docs/BUGS.md, *8-bit H.264 / HEVC streams lose vertical chroma detail in the decode*). Forcing 4:2:0 changes
     /// nothing for a 4:2:0 stream, as for a file.
-    public static func liveDecodeRequest(chromaFormatIdc idc: Int?, eightBit: Bool = false, force420: Bool) -> OSType {
-        if eightBit, idc == 1 { return eightBitCarrier420 }
-        guard !force420, let idc, let chroma = ChromaSubsampling(chromaFormatIdc: idc) else {
-            return ChromaSubsampling.c420.carrierPixelFormat
+    ///
+    /// `fullRange`: the SPS's `video_full_range_flag`. VideoToolbox converts to the range of the format asked for, so a
+    /// full-range stream is asked for at full range (`fullRangeTwin(of:)`, as a file is) and arrives as its stored codes.
+    /// The transport reads the range IN USE off what was delivered, so the request and the shader cannot disagree.
+    public static func liveDecodeRequest(chromaFormatIdc idc: Int?, eightBit: Bool = false, fullRange: Bool = false,
+                                         force420: Bool) -> OSType {
+        let limited: OSType
+        if eightBit, idc == 1 {
+            limited = eightBitCarrier420
+        } else if !force420, let idc, let chroma = ChromaSubsampling(chromaFormatIdc: idc) {
+            limited = chroma.carrierPixelFormat
+        } else {
+            limited = ChromaSubsampling.c420.carrierPixelFormat
         }
-        return chroma.carrierPixelFormat
+        return fullRange ? fullRangeTwin(of: limited) : limited
     }
 
     /// What a live decoder asks for, in order, when the session will not start at `liveDecodeRequest`'s answer:
     /// `420v` falls back to `x420` (what every 8-bit stream got before), then VideoToolbox's native format (nil),
-    /// which the transport's promote converts. Every other request goes straight to native, as it always did.
+    /// which the transport's promote converts. Every other request goes straight to native, as it always did. The range
+    /// never changes on the way down: `420f` falls back to `xf20`.
     public static func liveDecodeAttempts(_ preferred: OSType) -> [OSType?] {
-        preferred == eightBitCarrier420 ? [preferred, c420.carrierPixelFormat, nil] : [preferred, nil]
+        switch preferred {
+        case eightBitCarrier420:     return [preferred, c420.carrierPixelFormat, nil]
+        case eightBitFullCarrier420: return [preferred, fullRangeTwin(of: c420.carrierPixelFormat), nil]
+        default:                     return [preferred, nil]
+        }
     }
 
-    /// The 8-bit fallback: the decoder asked for `420v` and handed over something else, so the picture carries
+    /// The 8-bit fallback: the decoder asked for `420v` (or `420f`) and handed over something else, so the picture carries
     /// VideoToolbox's vertically filtered chroma. nil when nothing was lost. The words go in the stream's banner.
     public static func liveEightBitFallback(requested: OSType, delivered: OSType) -> String? {
-        guard requested == eightBitCarrier420, delivered != eightBitCarrier420 else { return nil }
+        guard requested == eightBitCarrier420 || requested == eightBitFullCarrier420, delivered != requested else { return nil }
+        let tenBit = requested == eightBitCarrier420 ? "x420" : "xf20"
         let reason = "VideoToolbox delivered \(ChromaReadout.fourCC(delivered)) instead of "
-            + "\(ChromaReadout.fourCC(requested)); decoded at x420, which softens vertical color detail"
+            + "\(ChromaReadout.fourCC(requested)); decoded at \(tenBit), which softens vertical color detail"
         return "This stream’s 8-bit color could not be decoded exactly (\(reason)). "
             + "The picture, scopes, SDI output and frame export carry slightly softer vertical color detail."
     }

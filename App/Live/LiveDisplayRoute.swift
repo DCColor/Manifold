@@ -250,14 +250,19 @@ final class LiveDisplayRoute {
     /// attachments, so the frames decoded under the new colour must carry it too (§6.9 finding 10).
     /// Both have to come from one value; this method is the half that cannot be done off main.
     ///
-    /// RANGE IS NOT TOUCHED: it is the transport's fixed choice, set once at activate, and no
-    /// caller changes it mid-stream. `colorimetry.isFullRange` is ignored here, on purpose.
+    /// THE RANGE TOO (2026-12-24): a stream can change range mid-stream. The shader takes a stream frame's range from the
+    /// frame (`StreamRange`), so the provider set here is what the readout says, and a frame drawn either side of this
+    /// hop is right whichever has happened first.
     ///
     /// Applied to the renderer this route TOOK THE DISPLAY FROM, never to whatever a caller holds —
     /// the same rule as `deactivate`. A route that is not active does nothing.
     func updateColorimetry(_ colorimetry: Colorimetry) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard saved.isHolding, let host = saved.host else { return }
+        let rangeChanged = host.sourceIsFullRange != colorimetry.isFullRange
+        if rangeChanged { host.isFullRangeProvider = { [isFullRange = colorimetry.isFullRange] in isFullRange } }
+        // The setter below says nothing when only the range moved, and the readout's Source line names the range.
+        defer { if rangeChanged { host.sourceColorStateChanged() } }
         host.setSourceColorSpace(primaries: colorimetry.primaries,
                                  transfer: colorimetry.transfer,
                                  matrix: colorimetry.matrix,

@@ -181,13 +181,13 @@ When the deployment target is next raised, add the same rule as Graviton-Release
   byte-identical. The decoder is asked for:
   - **Video range, the default:** 4:2:0 → `x420` (`420v` for an 8-bit file), 4:2:2 → `x422`,
     4:4:4 → `x444`. ProRes always takes these, however its range is flagged: it arrives as stored.
-  - **Full range, only for an H.264 or HEVC file whose stream says so** (the SPS's
+  - **Full range, only for H.264 or HEVC, file or SRT/WHEP stream, whose SPS says so** (the SPS's
     `video_full_range_flag`, not the container's flag): 4:2:0 → `xf20` (`420f` at 8-bit), 4:2:2 at any
     bit depth → `xf22`. VideoToolbox converts H.264 and HEVC to the range of the format requested, so
     the wrong range changes the levels. A fallback keeps the range (`xf20`, never `x420`).
   - The Range override never changes the format requested; it only changes the shader's expansion.
-  - **Not done yet, open in `docs/BUGS.md`:** full-range 4:4:4 files (still `x444`; they need `xf44`),
-    and full-range SRT streams.
+  - **Not done yet, open in `docs/BUGS.md`:** full-range 4:4:4 files and streams (still `x444`; they
+    need `xf44`).
 
   Chroma is reduced only where an output requires
   it, once, at that output, with a proper filter. Today that is only the DeckLink output, which uses

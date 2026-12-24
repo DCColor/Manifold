@@ -245,9 +245,9 @@ final class SRTFrameRouter {
     // by DECODING, the vendored FFmpeg has the H.264 parser and no decoder, and every SRT stream
     // arrived undeclared on all three axes — a PQ stream was shown and scoped as SDR 709 (docs/BUGS.md,
     // "SRT colour always reads UNDECLARED"). The colour now comes from the SPS the access-unit builder
-    // already carries, through `LiveVideoDecoder.onSPSColor`. Range still comes from codecpar, which
-    // has the same defect and so reads unspecified → limited; `[SPS-COLOR]` logs the SPS's
-    // `video_full_range_flag` beside it and nothing acts on it yet.
+    // already carries, through `LiveVideoDecoder.onSPSColor`. Range comes from the SPS too since
+    // 2026-12-24 (`video_full_range_flag`, through what the decoder delivers: `StreamColorimetry`'s
+    // header); codecpar, which has the same defect, always read unspecified.
     //
     // ⚠️ AND THE OBS FINDING THIS BLOCK USED TO CITE IS SUSPECT FOR THE SAME REASON. The stage-2 spike
     // read every axis of a real OBS→SRT feed as UNSPECIFIED; it read them from codecpar, which this
@@ -374,16 +374,13 @@ final class SRTFrameRouter {
     /// `noteSPSColor` (the decoder's `onSPSColor`, before the access unit is decoded) and read by
     /// `deliver` and the promote, all on that thread. No lock, same discipline as `currentSPS` in
     /// the decoder.
-    private var colorimetry = StreamColorimetry.undeclared(isFullRange: false, rangeDeclared: false)
-    /// Range as codecpar states it, latched at `prepareDecoder`. The SPS does not set it (see the
-    /// colorimetry block).
-    private var formatRange: (isFullRange: Bool, declared: Bool) = (false, false)
+    private var colorimetry = StreamColorimetry.undeclared
     /// The user's colour override (Stage B). Under `stateLock`: main writes it, the session thread
     /// reads it once per frame in `deliver`. Reset to `.auto` at every connect by the window's model.
     private var colorOverride: ColorimetryOverride = .auto
     /// The colour the frame being delivered is tagged with: the SPS reading with the override applied.
     /// Session thread only; set in `deliver` before the promote, which tags its source with it.
-    private var frameColorimetry = StreamColorimetry.undeclared(isFullRange: false, rangeDeclared: false)
+    private var frameColorimetry = StreamColorimetry.undeclared
     /// Whether this stream has had an SPS read yet. The FIRST reading activates the route.
     private var haveSPSColor = false
     /// What the renderer has been (or is about to be) told, so `deliver` can see a change. nil until
@@ -850,10 +847,9 @@ final class SRTFrameRouter {
                         onColorimetry: @escaping (StreamColorimetry, _ first: Bool, _ delay: Double) -> Void,
                         onRefused: @escaping (String) -> Void,
                         onChromaFallback: @escaping (String) -> Void) {
-        // AVColorRange: 0 unspecified, 1 MPEG/limited, 2 JPEG/full. UNDECLARED ASSUMES LIMITED: H.264
-        // with no `video_full_range_flag` IS limited by the standard's own default.
-        formatRange = (isFullRange: format.colorRange == 2, declared: format.colorRange != 0)
-        colorimetry = .undeclared(isFullRange: formatRange.isFullRange, rangeDeclared: formatRange.declared)
+        // UNDECLARED ASSUMES LIMITED: H.264 and HEVC with no `video_full_range_flag` ARE limited, by the
+        // standards' own default.
+        colorimetry = .undeclared
         haveSPSColor = false
         announcedColorimetry = nil
         onStreamColorimetry = onColorimetry
@@ -947,7 +943,7 @@ final class SRTFrameRouter {
         // VideoToolbox cannot decode this stream at all (Stage 3b S3): refuse it as the gate does.
         decoder.onUndecodable = { [weak self] why in self?.refuseUndecodable(why) }
         // Each new SPS's colour, on this thread, before the access unit carrying it is decoded.
-        decoder.onSPSColor = { [weak self] sps in self?.noteSPSColor(sps) }
+        decoder.onSPSColor = { [weak self] sps, fullRange in self?.noteSPSColor(sps, asksFullRange: fullRange) }
         // An 8-bit 4:2:0 H.264 stream whose 420v request came back as something else: the banner, once, and the
         // stream plays on (the decoder's `onEightBitFallback`). On this thread, like `stateChroma`'s banner.
         decoder.onEightBitFallback = { [weak self] banner in self?.onChromaFallback?(banner) }
@@ -965,9 +961,8 @@ final class SRTFrameRouter {
     /// The FIRST reading activates the route, carrying this colour (see the colorimetry block). A
     /// later reading only changes the tags here; `deliver` announces it to the renderer when the
     /// first frame decoded under it is due.
-    private func noteSPSColor(_ sps: SPSColor) {
-        let next = StreamColorimetry(sps: sps, isFullRange: formatRange.isFullRange,
-                                     rangeDeclared: formatRange.declared)
+    private func noteSPSColor(_ sps: SPSColor, asksFullRange: Bool) {
+        let next = StreamColorimetry(sps: sps, isFullRange: asksFullRange)
         // Once per change. A repeat of the same SPS never reaches here (the decoder compares bytes);
         // a new SPS saying the same colour stops here.
         guard !haveSPSColor || next != colorimetry else { return }
@@ -2441,20 +2436,25 @@ final class SRTFrameRouter {
                                             arrivalHost: CACurrentMediaTime(), clock: clock)
         }
 
-        // A COLOUR CHANGE REACHES THE RENDERER WHEN ITS FIRST FRAME IS DUE. This frame was decoded
-        // under a later SPS than the renderer has been told about; the frames ahead of it in the
-        // queue were not. See the colorimetry block. An override change (Stage B) is announced the
-        // same way, from the first frame tagged with it.
-        let stated = frameColorimetry.route(undeclaredAxisCode: nil)
-        if let announced = announcedColorimetry, stated != announced {
-            announcedColorimetry = stated
-            onStreamColorimetry?(frameColorimetry, false, LiveDisplayRoute.secondsUntilDue(presentationPTS, clock))
-        }
-
         guard let promoted = promoteIfNeeded(decoded) else {
             promoteFailures += 1
             logFlowIfDue()
             return
+        }
+        // THE RANGE THIS FRAME IS DRAWN AT: what its codes ARE, read off the buffer the renderer gets, so a decoder that
+        // could not give what was asked for is still expanded correctly. The shader reads it from the frame.
+        let fullRange = ChromaSubsampling.isFullRangeDelivery(CVPixelBufferGetPixelFormatType(promoted))
+        frameColorimetry = frameColorimetry.carried(fullRange: fullRange)
+        StreamRange.mark(promoted, fullRange: fullRange)
+
+        // A COLOUR CHANGE REACHES THE RENDERER WHEN ITS FIRST FRAME IS DUE. This frame was decoded
+        // under a later SPS than the renderer has been told about; the frames ahead of it in the
+        // queue were not. See the colorimetry block. An override change (Stage B) is announced the
+        // same way, from the first frame tagged with it, and so is a range change.
+        let stated = frameColorimetry.route(undeclaredAxisCode: nil)
+        if let announced = announcedColorimetry, stated != announced {
+            announcedColorimetry = stated
+            onStreamColorimetry?(frameColorimetry, false, LiveDisplayRoute.secondsUntilDue(presentationPTS, clock))
         }
         stateChroma(carried: CVPixelBufferGetPixelFormatType(promoted), renderer: renderer)
         // Tag the buffer every downstream consumer actually reads (shader matrix, layer colorspace,
@@ -2488,8 +2488,9 @@ final class SRTFrameRouter {
     /// is carried to the output, and the shader takes it back to exactly ×4 (`SourceBitDepth`; §6.10,
     /// *8-bit sources mapped exactly ×4*).
     ///
-    /// A NO-OP for x420 / x422 / x444, and for 420v (an 8-bit 4:2:0 H.264 stream): the decoder REQUESTS the
-    /// SPS's own carrier (Stage 3b S3) and only falls back to VT's native choice if the session refuses it.
+    /// A NO-OP for x420 / x422 / x444, for 420v (an 8-bit 4:2:0 H.264 stream), and for their full-range twins: the
+    /// decoder REQUESTS the SPS's own carrier (Stage 3b S3) and only falls back to VT's native choice if the session
+    /// refuses it. That choice keeps the stream's range, and so does the format it is promoted to.
     ///
     /// Before Stage 3b S3 the destination was always x420, so a High 4:2:2 stream was resampled to
     /// 4:2:0 here, silently (docs/BUGS.md). A format whose chroma `ChromaSubsampling(deliveredFormat:)`
@@ -2499,7 +2500,7 @@ final class SRTFrameRouter {
         // `420v` too: an 8-bit 4:2:0 H.264 stream is decoded to it, and the renderer samples it ×4 through its 8-bit
         // path, as it does an 8-bit file's. Promoting it would put back the vertical chroma filter the request avoids:
         // the 420v → x420 transfer filters exactly as the decoder's x420 does (measured, docs/BUGS.md).
-        if ChromaSubsampling(sampledFormat: sourceFormat) != nil {
+        if ChromaSubsampling(rendererFormat: sourceFormat) != nil {
             if !reportedPromote {
                 reportedPromote = true
                 NSLog("[SRT] decoded as %@ — a format the renderer samples (%d-bit), no promote needed",
@@ -2511,7 +2512,7 @@ final class SRTFrameRouter {
         let width = CVPixelBufferGetWidth(source)
         let height = CVPixelBufferGetHeight(source)
         let delivered = ChromaSubsampling(deliveredFormat: sourceFormat)
-        let destinationFormat = (delivered ?? .c420).carrierPixelFormat
+        let destinationFormat = ChromaSubsampling.livePromoteFormat(delivered: sourceFormat)
 
         if transferSession == nil {
             var session: VTPixelTransferSession?
@@ -2586,7 +2587,7 @@ final class SRTFrameRouter {
         var reason: String?
         var lost: (source: ChromaSubsampling, carried: ChromaSubsampling)?
         if case .declared(let declared) = sourceChroma,
-           let carriedChroma = ChromaSubsampling(sampledFormat: carried), carriedChroma < declared {
+           let carriedChroma = ChromaSubsampling(rendererFormat: carried), carriedChroma < declared {
             lost = (declared, carriedChroma)
             reason = MetalVideoRenderer.forceChroma420
                 ? MetalVideoRenderer.forceChroma420Reason

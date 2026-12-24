@@ -40,7 +40,7 @@ private struct ColorParams {
     /// 1 = this buffer was widened from an 8-bit source (`SourceBitDepth`): the shader takes each sample
     /// to exactly ×4 (clears the two low bits) before anything else. 0 for every other buffer, which
     /// then takes the arithmetic it always did. §6.10, *8-bit sources mapped exactly ×4*.
-    /// 2 = the same, from a full-range H.264 / HEVC FILE (`ChromaSubsampling.isFullRangeTwin`): its white is 8-bit 255, which
+    /// 2 = the same, from a full-range H.264 / HEVC file or stream (`ChromaSubsampling.isFullRangeTwin`): its white is 8-bit 255, which
     /// ×4 makes 1020, so the shader's full-range branch divides by 1020 instead of 1023.
     var eightBitSource: Int32 = 0
     /// Interlaced I3: 1 = this x420 buffer is a woven interlaced picture, so the shader reconstructs each line's chroma
@@ -4356,7 +4356,7 @@ final class MetalVideoRenderer {
         // THE 8-BIT FLAG, PER FRAME, FROM THE FRAME: the producer that knew the source's bit depth set
         // it on this buffer (`SourceBitDepth`). Absent = not 8-bit = the arithmetic every 10-bit source
         // always had. An 8-bit buffer (420v, 420f) is 8-bit whatever its flag says: its r8 samples are only right through
-        // the 8-bit path. A full-range format is only ever a file's own full-range codes; 2 says so (`ColorParams`).
+        // the 8-bit path. A full-range format is only ever a file's or stream's own full-range codes; 2 says so (`ColorParams`).
         let eightBit = SourceBitDepth.isEightBit(pixelBuffer) || !is10Bit
         if eightBit { params.eightBitSource = ChromaSubsampling.isFullRangeTwin(pixelFormat) ? 2 : 1 }
         noteEightBitSource(eightBit)
@@ -6903,10 +6903,14 @@ final class MetalVideoRenderer {
         // buffer format. The buffer holds the source's stored codes, unclipped; the engine
         // decides whether the shader expands (legal/video) or passes through
         // (full). Read per-frame so an override change shows on the next frame.
-        let isFull: Int32 = (isFullRangeProvider?() ?? false) ? 1 : 0
+        //
+        // ⚠️ AN SRT OR WHEP FRAME STATES ITS OWN (`StreamRange`): the stream can change range, and the frames either side
+        // of the change are in the queue together. No other source marks its frames, so a file still takes the engine's.
+        let streamRange = StreamRange.isFullRange(pixelBuffer)
+        let isFull: Int32 = (streamRange ?? isFullRangeProvider?() ?? false) ? 1 : 0
         // Full-range chroma convention from engine state (0=full-swing, 1=Resolve).
-        // Only consulted by the full-range branch; nil defaults to Resolve.
-        let chromaConv: Int32 = chromaConventionProvider?() ?? 1
+        // Only consulted by the full-range branch; nil defaults to Resolve. A stream is H.273's full swing.
+        let chromaConv: Int32 = streamRange != nil ? 0 : chromaConventionProvider?() ?? 1
 
         return ColorParams(a: k.a, b: k.b, c: k.c, d: k.d, isFullRange: isFull, chromaConvention: chromaConv)
     }

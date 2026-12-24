@@ -251,8 +251,8 @@ final class WHEPClient: ObservableObject {
         // What each new SPS declares about colour (§6.9 Stage SPS). On session.decodeQueue, before
         // the access unit carrying the SPS is decoded, so the router tags the frames that follow
         // with it.
-        decoder.onSPSColor = { sps in
-            WHEPFrameRouter.shared.noteSPSColor(sps)
+        decoder.onSPSColor = { sps, fullRange in
+            WHEPFrameRouter.shared.noteSPSColor(sps, asksFullRange: fullRange)
         }
         // An 8-bit 4:2:0 stream whose 420v request came back as something else (the decoder's `onEightBitFallback`):
         // the banner, once, and the stream plays on, as SRT's chroma fallback does. Main for the published state,

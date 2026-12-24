@@ -33,10 +33,11 @@
 //  meets a declaration). The SPS reading underneath is kept, so `declaredTags` can still say what the
 //  stream declared while the override is in force. `.auto` changes nothing, byte for byte.
 //
-//  RANGE IS NOT READ FROM THE SPS. Each transport fixes its range as it did before (SRT from
-//  `codecpar->color_range`, WHEP pinned to limited). `video_full_range_flag` is logged beside the
-//  range in use, and whether they agree, and nothing acts on it — Stage SPS records, it does not
-//  decide.
+//  RANGE COMES FROM THE SPS, THROUGH THE DECODER (2026-12-24; docs/BUGS.md, *SRT and WHEP: a full-range
+//  stream has wrong levels*). VideoToolbox hands over codes in the range of the format it was asked for, so the range IN
+//  USE is the delivered buffer's (`carried(fullRange:)`), and the decoder asks for full range when
+//  `video_full_range_flag` says so. The two differ only where full range cannot be asked for (4:4:4): VideoToolbox
+//  converts that picture to limited, and it is drawn as limited.
 //
 
 import ColorimetryModel
@@ -61,8 +62,8 @@ struct StreamColorimetry: Equatable {
     let primaries: Axis
     let transfer: Axis
     let matrix: Axis
-    /// Range is a SEPARATE axis from colorimetry — legal/video vs full swing. The transport's own
-    /// choice, NOT the SPS's (see the header).
+    /// Range is a SEPARATE axis from colorimetry — legal/video vs full swing. The range of the codes
+    /// IN USE: what the decoder delivers, which follows the SPS (see the header).
     let isFullRange: Bool
     let rangeDeclared: Bool
     /// The SPS reading this came from, kept for the log: it holds the raw numbers (a 2, a reserved 3)
@@ -71,25 +72,28 @@ struct StreamColorimetry: Equatable {
     /// The user's assertion over the SPS reading (SRT Stage B, WHEP Stage C). `.auto` asserts nothing.
     let override: ColorimetryOverride
 
-    init(sps: SPSColor, isFullRange: Bool, rangeDeclared: Bool, override: ColorimetryOverride = .auto) {
+    /// `isFullRange`: the range the decoder asks for under this SPS. Declared exactly when the SPS carries the flag.
+    init(sps: SPSColor, isFullRange: Bool, override: ColorimetryOverride = .auto) {
         self.sps = sps
         self.override = override
         primaries = Axis(sps.primaries)
         transfer = Axis(sps.transfer)
         matrix = Axis(sps.matrix)
         self.isFullRange = isFullRange
-        self.rangeDeclared = rangeDeclared
+        rangeDeclared = sps.videoFullRangeFlag != nil
     }
 
-    /// Before any SPS has been read: every axis undeclared.
-    static func undeclared(isFullRange: Bool, rangeDeclared: Bool) -> StreamColorimetry {
-        StreamColorimetry(sps: .undeclared, isFullRange: isFullRange, rangeDeclared: rangeDeclared)
-    }
+    /// Before any SPS has been read: every axis undeclared, and limited range.
+    static let undeclared = StreamColorimetry(sps: .undeclared, isFullRange: false)
 
     /// The same SPS reading with `override` in force. The reading itself is untouched.
     func applying(_ override: ColorimetryOverride) -> StreamColorimetry {
-        StreamColorimetry(sps: sps, isFullRange: isFullRange, rangeDeclared: rangeDeclared,
-                          override: override)
+        StreamColorimetry(sps: sps, isFullRange: isFullRange, override: override)
+    }
+
+    /// The same reading, for a picture whose buffer holds full-range codes (or does not).
+    func carried(fullRange: Bool) -> StreamColorimetry {
+        fullRange == isFullRange ? self : StreamColorimetry(sps: sps, isFullRange: fullRange, override: override)
     }
 
     /// Which honesty tier this sits in, from the axes' own `declared` flags rather than the codes.
@@ -147,7 +151,8 @@ struct StreamColorimetry: Equatable {
                        : "\(label)=UNDECLARED → assuming \(name)"
         }
         let range = rangeDeclared
-            ? (isFullRange ? "range=full (declared)" : "range=limited (declared)")
+            ? (isFullRange ? "range=full (declared)"
+               : sps.videoFullRangeFlag == true ? "range=full (declared), decoded to limited" : "range=limited (declared)")
             : "range=UNDECLARED → assuming limited"
         let stream = axis("primaries", primaries, SourceColorimetry.primariesName(primaries.code)) + "  "
              + axis("transfer", transfer, SourceColorimetry.transferName(transfer.code)) + "  "
@@ -177,7 +182,7 @@ struct StreamColorimetry: Equatable {
         let inUse = isFullRange ? "full" : "limited"
         let agreement: String
         if let declaredFull = sps.videoFullRangeFlag {
-            agreement = declaredFull == isFullRange ? "agrees" : "⚠️ DISAGREES (not acted on)"
+            agreement = declaredFull == isFullRange ? "agrees" : "⚠️ DISAGREES (the decoder converts it)"
         } else {
             agreement = "nothing to compare"
         }
