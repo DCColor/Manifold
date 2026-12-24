@@ -265,15 +265,19 @@ one unbroken OBS stream:
 
 - **Packet rate:** uneven to the same degree in both builds, so it comes from upstream of Manifold. **The sender's
   conditions differed from October's:** the same logged encoder settings and nearly the same average rate, but a rate
-  that varies about ten times as much. The video had also been repositioned in the OBS scene that day. Whether the layout,
-  the encoder or Cloudflare causes the variation is UNKNOWN. The buffer runs lower on such a stream; it never ran empty in
-  the four alternated runs.
+  that varies about ten times as much. **Likely reason, not proven: the picture.** OBS was sending real UHD footage scaled
+  to fit the 1080 canvas, not the SYNC clip (Robbie, 2026-12-24); it had also been repositioned that day. Real footage
+  varies more from frame to frame, which would explain the higher packet peaks. No run was made with the SYNC clip the same
+  day to confirm it. The buffer runs lower on such a stream; it never ran empty in the four alternated runs.
 - **Loss:** the same small amount in both builds. The first run's loss was one burst, 12:51:38 to 12:51:43, that hit audio
   and video together and emptied the buffer. It did not recur in the 20 minutes that followed. Its cause is UNKNOWN; loss
   on both streams at once points to the connection or the server.
 - **OBS's log for the first run** (stream 12:39:39 to 12:53:12) shows no rendering lag and no disconnect: 19,478 frames,
   the full 23.976 fps. It cannot show dropped frames or congestion, because OBS's WHIP output reports neither (OBS source,
-  `whip-output.cpp`, `master`, not the installed 33.0.3). Encoder lag is not in the log.
+  `whip-output.cpp`, `master`, not the installed 33.0.3), and it has no line for encoder lag.
+- **OBS's Stats window** (read by Robbie just after the last stream stopped): 0 of 55,555 frames skipped to encoding lag,
+  0 of 93,377 missed to rendering lag. The first count matches the stream of the four alternated runs alone (12:54:11 to
+  13:32:48, 55,552 frames in OBS's log), so encoder lag is ruled out for those runs and UNKNOWN for the first one.
 - **Still open:** Stage 1's receive code has run live against Cloudflare only. CLAUDE.md asks for a non-Cloudflare server
   as well before a streaming fix is committed.
 
