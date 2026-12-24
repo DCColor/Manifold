@@ -91,7 +91,7 @@ enum BuildInfo {
     ///
     /// WHY THIS IS A SEPARATE PROBE AND NOT AN INFERENCE. `GCC_OPTIMIZATION_LEVEL` is a different
     /// build setting on a different compiler, and the Swift probe above is blind to it. That gap is
-    /// dangerous in THIS project specifically: `H264Depacketizer.c` receives every RTP packet and
+    /// dangerous in THIS project specifically: `RTPReceiver.c` receives every RTP packet and
     /// `DataChannelBridge.m` produces the arrival timestamps that the jitter, underrun and backlog
     /// measurements are all derived from. Swift at -O with C at -O0 would satisfy every other check
     /// on this line and still yield numbers that mean nothing.

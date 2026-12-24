@@ -229,7 +229,7 @@ typedef struct {
     uint64_t accessUnitsDisposable;           ///< Emitted; every surviving slice had nal_ref_idc == 0.
     /// Emitted, but with NO VCL NAL to read the status from — an access unit opened by an SEI
     /// whose slices were all lost. ⚠️ ITS OWN BUCKET SO THAT "WE DO NOT KNOW" HAS SOMEWHERE TO GO,
-    /// the same argument `recoveredUnattributed` makes in H264Depacketizer.h: folding it into
+    /// the same argument `recoveredUnattributed` makes in RTPReceiver.h: folding it into
     /// either real bucket would put a guess inside a number whose only job is to be counted.
     uint64_t accessUnitsRefUnknown;
     uint64_t accessUnitsIncompleteReference;  ///< SKIPPED, and something would have referenced it.
@@ -285,7 +285,7 @@ void ManifoldH264AccessUnitBuilderAppendNAL(ManifoldH264AccessUnitBuilder *build
 /// three slices, one of which was lost" — a slice header carries `first_mb_in_slice` but no
 /// count, and nothing in the NAL stream says how many were sent. Completeness is a SEQUENCE
 /// question, and sequence numbers live in the transport. See the AU-COMPLETENESS block in
-/// H264Depacketizer.c for the rule WHEP applies.
+/// RTPReceiver.c for the rule WHEP applies.
 ///
 /// ── WHY DISCARD RATHER THAN SUBMIT AND LET THE DECODER COPE ──────────────────────────────
 ///

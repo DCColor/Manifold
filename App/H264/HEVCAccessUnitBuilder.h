@@ -7,10 +7,10 @@
 //  one: a TWO-byte NAL header with the type in bits 1–6 of the first byte, VPS/SPS/PPS at 32/33/34,
 //  and random access spread across eight types (16–23) instead of H.264's one IDR.
 //
-//  SRT ONLY TODAY. WHEP's HEVC is out of scope (ROADMAP_IDEAS.md), so nothing reassembles HEVC from
-//  RTP and this builder has only the accessor path: a transport appends one demuxed packet's NAL
-//  units, reads the access unit back with CopyAccessUnitContents, dispatches its own type, then
-//  flushes. See SRTAccessUnitReader.c, which is that transport.
+//  ACCESSOR PATH ONLY: a transport appends one access unit's NAL units, reads it back with
+//  CopyAccessUnitContents, dispatches its own type, then flushes. SRT does (SRTAccessUnitReader.c),
+//  and so does the RFC 7798 payload format (HEVCDepacketizer.c), which nothing in the app creates
+//  yet. The skip-incomplete rule comes with HEVC_WHEP_PLAN.md §4, Stage 2.
 //
 //  ── WHAT IT DOES TO EACH NAL (docs/COLOR_MANAGEMENT_FINDINGS.md §6.10, Stage 3) ──────────
 //
@@ -154,6 +154,10 @@ void ManifoldHEVCAccessUnitBuilderDestroy(ManifoldHEVCAccessUnitBuilder *builder
 /// emulation prevention still present. Never blocks, never logs.
 void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *builder,
                                             const uint8_t *nal, size_t size);
+
+/// True when an access unit is under construction: some NAL unit that is not a parameter set, AUD or
+/// other dropped type has been appended since the last Flush.
+bool ManifoldHEVCAccessUnitBuilderIsAccessUnitOpen(const ManifoldHEVCAccessUnitBuilder *builder);
 
 /// Reads the OPEN access unit without closing it. False when none is open, it is empty, or it blew
 /// the size cap — the cases there is nothing to decode.

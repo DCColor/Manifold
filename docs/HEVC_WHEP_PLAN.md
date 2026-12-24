@@ -162,9 +162,65 @@ agnostic*).
   - The H.264 counters unchanged on a recorded session replay (the same numbers before and after the split).
   - The SPS gate tested on the `HEVCSPSColorTests` fixtures and the four ordering encodes.
 
+#### Stage 1 results (2026-12-23, on `f93dcfa`, uncommitted)
+
+**Status: done, every gate met.** The app's H.264 path runs on the split code; nothing in the app creates the HEVC one.
+
+**1a. The split.**
+- `App/WebRTC/RTPReceiver.{h,c}` is the RTP core. A payload format plugs in through five functions
+  (`ManifoldRTPPayloadFormat`): handle a payload, abandon a fragment, is an access unit open, mark it damaged, close it.
+- `H264Depacketizer.c` (1,210 lines, now 280) is RFC 6184 only. Its functions keep their names. The transport counters
+  moved into `stats.rtp`, so `DataChannelBridge.m` changed by renames only.
+- **Replay.** No RTP recording existed, so one was made: 40 s of WHEP from the MediaMTX fixture on loopback, received
+  through the vendored libdatachannel (x264 720p30, 30,284 packets with STAP-A, FU-A and multi-slice frames). It is a
+  local session, not a Cloudflare one. The replay runs on a virtual clock, so latency counters repeat exactly.
+
+| Replay | HEAD and split |
+|---|---|
+| As recorded | 1,200 access units, 0 lost: identical |
+| Impaired, NACK answered (loss, bursts, reordering, duplicates, a 90-packet outage, a sequence wrap, no marker bits for 3,000 packets, foreign SSRC and PT, malformed packets) | 1,057 lost, 872 recovered, 858 skipped: identical |
+| Impaired, no NACK | 1,057 lost, 149 recovered, 527 skipped: identical |
+
+  "Identical" covers every counter at the end, a digest of all counters after every packet, the Receiver Report figures,
+  and digests of every access unit's bytes and every NACK request.
+
+**1b. RFC 7798** (`App/WebRTC/HEVCDepacketizer.{h,c}`). Differences from the probe's reassembler:
+- The probe did not remove the DONL from a **single NAL unit packet** (RFC 7798 §4.4.1). Stage 0's results are not
+  affected: no DONL was negotiated.
+- **A NAL unit can be lost with no sequence gap:** a dropped PACI, a payload that does not parse, a fragment that never
+  ends or is over 4 MB, a session joined mid-fragment. Each marks the access unit damaged. The H.264 format does not do
+  this; its behavior was left alone.
+- DONL and DOND are removed but NAL units are not reordered by them. `donOutOfOrder` counts when that was wrong.
+- The builder gained one accessor, `ManifoldHEVCAccessUnitBuilderIsAccessUnitOpen`.
+- **A damaged access unit is handed out marked `damaged`, not skipped.** The skip rule is Stage 2's, and it must be in
+  place before Stage 3 wires a decoder.
+
+**Checked against a real encoder** (x265 Main 10, 720p30, four slices, no B-frames, through MediaMTX's WHEP; 10,369 packets):
+
+| Session | Access units | Undamaged, byte-identical to the encoder's | Undamaged but wrong | Marked damaged |
+|---|---|---|---|---|
+| As recorded | 450 | 450 | 0 | 0 |
+| The same with DONL and DOND inserted | 450 | 450 | 0 | 0 |
+| 1% of packets removed, with and without DONL | 450 | 362 | 0 | 88 |
+
+MediaMTX v1.21.1, offered only H265 pt 101 `profile-id=2`, answered with that same line, `nack` and `nack pli`. That is
+part of Run C's question; its answer to the dual offer is still to be read.
+
+**1c. The SPS gate** (`HEVCPlaybackGate.judge(format:ordering:)`, `Packages/ManifoldCore/Sources/SPSColor/`): play, or
+refuse for bit depth over 10, for `max_num_reorder_pics` > 0, or because the SPS could not be read. Bit depth is named
+first when both apply. Each refusal has its banner text; Robbie has not reviewed the wording.
+
+**Gates:**
+- `scripts/ctest/run.sh`: the new `rtp_depacketizer_test` 232 checks, the builder's 265, 0 failed. `-Wall -Wextra -Werror`,
+  ASan and UBSan clean. The three H.264 replays and the four HEVC ones are clean under both sanitizers too.
+- `swift test`: 0 failures, with 5 new gate tests: every `HEVCSPSColorTests` fixture, the four ordering encodes,
+  "Main 10 Intra" and 12-bit.
+- Profile build succeeded, no warning in any file this stage touched. `check-us-spelling` and `check-log-gates` clean.
+- Not done: no app launch and no live session.
+
 ### Stage 2 — The HEVC builder's push path, with the skip-incomplete-AU rule. ~1 session
 
-- `HEVCAccessUnitBuilder.h:10` says "SRT ONLY TODAY": it has only the accessor path. Add the handler path the
+- `HEVCAccessUnitBuilder` has only the accessor path. Add the handler path the
   depacketizer needs: an access unit out at each boundary, with VPS, SPS, every PPS, the random-access type and the
   RASL flag.
 - **The H.264 rule, unchanged:** an access unit whose packets are not one unbroken run is skipped, never submitted, and

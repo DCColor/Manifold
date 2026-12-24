@@ -569,7 +569,7 @@ targets:
           - $(SRCROOT)/ThirdParty/libsrt/include
           # Bridge header, so the bridging header can #import "DataChannelBridge.h" from App/WebRTC.
           - $(SRCROOT)/App/WebRTC
-          # RTCPWire.h, for DataChannelBridge.m and H264Depacketizer.c (a plain .c cannot @import).
+          # RTCPWire.h, for DataChannelBridge.m and RTPReceiver.c (a plain .c cannot @import).
           # The package product above supplies the object code; this supplies the header.
           - $(SRCROOT)/Packages/ManifoldCore/Sources/RTCPWire/include
           # Shared H.264 bitstream code (App/H264/H264AccessUnitBuilder.h), included by BOTH
@@ -716,7 +716,7 @@ targets:
           # ever switched to debug-type again, the C-family default becomes GCC_OPTIMIZATION_LEVEL = 0
           # and this line is the only thing standing between us and -O0 C. The hottest code in the
           # WHEP path is C and ObjC:
-          # App/WebRTC/H264Depacketizer.c receives every RTP packet and App/WebRTC/DataChannelBridge.m
+          # App/WebRTC/RTPReceiver.c receives every RTP packet and App/WebRTC/DataChannelBridge.m
           # produces the arrival timestamps the entire jitter/underrun measurement rests on. At -O0
           # those numbers are not meaningful, and the Swift-side probe in BuildInfo.swift CANNOT see
           # it — assert's autoclosure observes the Swift level only. Hence the separate C probe in

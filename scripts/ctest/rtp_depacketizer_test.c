@@ -1,0 +1,465 @@
+//
+//  rtp_depacketizer_test.c
+//  Manifold — C harness for App/WebRTC's RTP receiver and its two payload formats, RFC 6184 (H.264) and
+//  RFC 7798 (HEVC). docs/HEVC_WHEP_PLAN.md §4, Stage 1. Run by scripts/ctest/run.sh under ASan and UBSan.
+//
+//  Synthetic packets, so every case states exactly what it feeds. Each payload is copied into its own
+//  heap block of exactly its size before it is submitted: an overread is an ASan failure, not luck.
+//  Time is virtual (run.sh renames clock_gettime_nsec_np), so the NACK cases do not sleep.
+//
+
+#include "H264Depacketizer.h"
+#include "HEVCDepacketizer.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static int failures = 0, checks = 0;
+#define CHECK(cond, ...) do { checks++; if (!(cond)) { failures++; \
+    fprintf(stderr, "FAIL %s:%d: ", __func__, __LINE__); fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
+#define EQ(got, want) do { const long long g_ = (long long)(got), w_ = (long long)(want); \
+    CHECK(g_ == w_, "%s: got %lld, want %lld", #got, g_, w_); } while (0)
+
+static uint64_t virtualNow = 1000000000ull;
+uint64_t ManifoldTestNow(clockid_t clock);
+uint64_t ManifoldTestNow(clockid_t clock) { (void)clock; return virtualNow; }
+
+// ── Packets ────────────────────────────────────────────────────────────────────────────────
+
+typedef struct { uint8_t bytes[8192]; size_t size; } Buf;
+
+static void put(Buf *b, const void *p, size_t n) { memcpy(b->bytes + b->size, p, n); b->size += n; }
+static void put8(Buf *b, unsigned v) { const uint8_t x = (uint8_t)v; put(b, &x, 1); }
+static void put16(Buf *b, unsigned v) { put8(b, v >> 8); put8(b, v); }
+
+enum { PT = 96, SSRC = 0x11223344 };
+
+/// Submits to either codec's receiver.
+typedef struct {
+    ManifoldH264Depacketizer *h264;
+    ManifoldHEVCDepacketizer *hevc;
+} Target;
+
+static void submitRaw(Target t, const uint8_t *packet, size_t size) {
+    uint8_t *exact = malloc(size ? size : 1);
+    memcpy(exact, packet, size);
+    if (t.h264) ManifoldH264DepacketizerSubmitRTP(t.h264, exact, size);
+    if (t.hevc) ManifoldRTPReceiverSubmit(ManifoldHEVCDepacketizerReceiver(t.hevc), exact, size);
+    free(exact);
+}
+
+static void header(Buf *b, unsigned seq, unsigned ts, bool marker) {
+    put8(b, 0x80); put8(b, (marker ? 0x80 : 0) | PT); put16(b, seq);
+    put16(b, ts >> 16); put16(b, ts); put16(b, SSRC >> 16); put16(b, SSRC & 0xFFFF);
+}
+
+static void submit(Target t, unsigned seq, unsigned ts, bool marker, const Buf *payload) {
+    Buf p = { .size = 0 };
+    header(&p, seq, ts, marker);
+    put(&p, payload->bytes, payload->size);
+    submitRaw(t, p.bytes, p.size);
+}
+
+/// `n` bytes of picture data that differ from byte to byte and from `seed` to `seed`.
+static void body(Buf *b, unsigned seed, size_t n) { for (size_t i = 0; i < n; i++) put8(b, 0x40 + (seed * 31 + i * 7) % 0xB0); }
+
+/// True when `run` (4-byte length prefixes) holds exactly these NAL units.
+static bool holds(const Buf *run, const Buf *const *nals, int count) {
+    size_t at = 0;
+    for (int i = 0; i < count; i++) {
+        if (at + 4 + nals[i]->size > run->size) return false;
+        const uint8_t *p = run->bytes + at;
+        if ((((size_t)p[0] << 24) | ((size_t)p[1] << 16) | ((size_t)p[2] << 8) | p[3]) != nals[i]->size) return false;
+        if (memcmp(p + 4, nals[i]->bytes, nals[i]->size)) return false;
+        at += 4 + nals[i]->size;
+    }
+    return at == run->size;
+}
+#define HOLDS(run, ...) holds(run, (const Buf *const[]){ __VA_ARGS__ }, \
+                              (int)(sizeof((const Buf *const[]){ __VA_ARGS__ }) / sizeof(Buf *)))
+
+// ── H.264 ──────────────────────────────────────────────────────────────────────────────────
+
+typedef struct { int count; Buf data; uint32_t ts; bool keyframe; size_t spsSize, ppsSize; } H264Sink;
+
+static void onH264(const ManifoldH264AccessUnit *au, void *context) {
+    H264Sink *s = context;
+    s->count++; s->data.size = 0; put(&s->data, au->data, au->size);
+    s->ts = au->rtpTimestamp; s->keyframe = au->keyframe; s->spsSize = au->spsSize; s->ppsSize = au->ppsSize;
+}
+
+static Target makeH264(H264Sink *sink) {
+    memset(sink, 0, sizeof *sink);
+    Target t = { ManifoldH264DepacketizerCreate(), NULL };
+    ManifoldH264DepacketizerSetPayloadType(t.h264, PT);
+    ManifoldH264DepacketizerSetAccessUnitHandler(t.h264, onH264, sink);
+    return t;
+}
+
+static ManifoldH264DepacketizerStats h264Stats(Target t) {
+    ManifoldH264DepacketizerStats s; ManifoldH264DepacketizerCopyStats(t.h264, &s); return s;
+}
+
+static Buf h264NAL(unsigned type, unsigned seed, size_t n) {
+    Buf b = { .size = 0 }; put8(&b, 0x60 | type); body(&b, seed, n); return b;
+}
+
+/// Fragment `i` of `count` of a NAL unit, as FU-A.
+static Buf h264FU(const Buf *nal, int i, int count) {
+    Buf b = { .size = 0 };
+    const size_t rest = nal->size - 1, from = rest * (size_t)i / (size_t)count, to = rest * (size_t)(i + 1) / (size_t)count;
+    put8(&b, (nal->bytes[0] & 0xE0) | 28);
+    put8(&b, (i == 0 ? 0x80 : 0) | (i == count - 1 ? 0x40 : 0) | (nal->bytes[0] & 0x1F));
+    put(&b, nal->bytes + 1 + from, to - from);
+    return b;
+}
+
+static void testH264PacketForms(void) {
+    H264Sink s; Target t = makeH264(&s);
+    const Buf sps = h264NAL(7, 1, 10), pps = h264NAL(8, 2, 4), idr = h264NAL(5, 3, 900), p = h264NAL(1, 4, 60);
+    // STAP-A(SPS, PPS), then an IDR in three FU-A.
+    Buf stap = { .size = 0 };
+    put8(&stap, 0x78); put16(&stap, (unsigned)sps.size); put(&stap, sps.bytes, sps.size);
+    put16(&stap, (unsigned)pps.size); put(&stap, pps.bytes, pps.size);
+    submit(t, 100, 9000, false, &stap);
+    for (int i = 0; i < 3; i++) { const Buf fu = h264FU(&idr, i, 3); submit(t, 101 + (unsigned)i, 9000, i == 2, &fu); }
+    EQ(s.count, 1); EQ(s.ts, 9000); EQ(s.keyframe, 1); EQ(s.spsSize, sps.size); EQ(s.ppsSize, pps.size);
+    CHECK(HOLDS(&s.data, &idr), "the IDR is rebuilt byte for byte");
+    submit(t, 104, 12000, true, &p);
+    EQ(s.count, 2); EQ(s.keyframe, 0);
+    CHECK(HOLDS(&s.data, &p), "a single NAL unit packet");
+
+    ManifoldH264DepacketizerStats st = h264Stats(t);
+    EQ(st.fuaPackets, 3); EQ(st.fuaReassembled, 1); EQ(st.fuaDropped, 0); EQ(st.nalSPS, 1); EQ(st.nalPPS, 1);
+    EQ(st.rtp.packetsReceived, 5); EQ(st.rtp.packetsAccepted, 5); EQ(st.rtp.packetsMalformed, 0); EQ(st.accessUnitsIncomplete, 0);
+
+    // A truncated STAP-A, a FU-A with no data, and types this file does not implement.
+    stap.size -= 1; submit(t, 105, 15000, false, &stap);
+    Buf bad = { .size = 0 }; put8(&bad, 0x7C); put8(&bad, 0x85); submit(t, 106, 15000, false, &bad);
+    bad.size = 0; put8(&bad, 0x7D); put16(&bad, 0); submit(t, 107, 15000, false, &bad);
+    st = h264Stats(t);
+    EQ(st.rtp.packetsMalformed, 2); EQ(st.nalUnsupported, 1); EQ(s.count, 2);
+    ManifoldH264DepacketizerDestroy(t.h264);
+}
+
+static void testH264Loss(void) {
+    H264Sink s; Target t = makeH264(&s);
+    const Buf big = h264NAL(1, 5, 1200), a = h264NAL(1, 6, 50), b = h264NAL(1, 7, 50), c = h264NAL(1, 8, 50);
+    // Mid-fragment: fragment 2 of 4 lost. The access unit is skipped, the next one is not.
+    for (int i = 0; i < 4; i++) if (i != 1) { const Buf fu = h264FU(&big, i, 4); submit(t, 10 + (unsigned)i, 1000, i == 3, &fu); }
+    ManifoldH264DepacketizerStats st = h264Stats(t);
+    EQ(s.count, 0); EQ(st.fuaDropped, 1); EQ(st.fuaReassembled, 0);
+    submit(t, 14, 4000, true, &a);
+    EQ(s.count, 1); CHECK(HOLDS(&s.data, &a), "the frame after the loss is intact");
+    // A whole slice lost between two others: nothing but the sequence number says so.
+    submit(t, 15, 7000, false, &a); submit(t, 17, 7000, true, &c);
+    EQ(s.count, 1); st = h264Stats(t); EQ(st.accessUnitsIncompleteInterior, 1);
+    // The marker's packet lost: that frame is skipped, the next one is provably whole.
+    submit(t, 18, 10000, false, &a); submit(t, 20, 13000, true, &b);
+    EQ(s.count, 2); CHECK(HOLDS(&s.data, &b), "the frame after a lost marker is intact");
+    st = h264Stats(t);
+    EQ(st.accessUnitsIncompleteTail, 1); EQ(st.rtp.accessUnitsByTimestamp, 1); EQ(st.rtp.seqGaps, 3); EQ(st.rtp.packetsLost, 3);
+    // Two or more lost across a boundary: the new frame is skipped too.
+    submit(t, 23, 16000, true, &a);
+    EQ(s.count, 2); st = h264Stats(t); EQ(st.accessUnitsIncompleteHead, 1);
+    // A sender with no marker bits: every frame closed by the next one's timestamp is complete.
+    submit(t, 24, 19000, false, &a); submit(t, 25, 22000, false, &b); submit(t, 26, 25000, false, &c);
+    EQ(s.count, 4); EQ(s.ts, 22000);
+    // End of stream: the open frame cannot be shown to be complete.
+    ManifoldH264DepacketizerFlush(t.h264);
+    EQ(s.count, 4); st = h264Stats(t);
+    EQ(st.accessUnitsIncomplete, st.accessUnitsIncompleteInterior + st.accessUnitsIncompleteHead + st.accessUnitsIncompleteTail);
+    ManifoldH264DepacketizerDestroy(t.h264);
+}
+
+// ── The receiver, through the H.264 format ─────────────────────────────────────────────────
+
+typedef struct { int calls; uint16_t seqs[64]; unsigned count; uint32_t ssrc; } NackSink;
+static void onNack(const uint16_t *seqs, unsigned int count, uint32_t ssrc, void *context) {
+    NackSink *n = context; n->calls++; n->count = count; n->ssrc = ssrc; memcpy(n->seqs, seqs, count * sizeof *seqs);
+}
+
+static void testReceiver(void) {
+    H264Sink s; Target t = makeH264(&s);
+    const Buf nal = h264NAL(1, 9, 40);
+    // CSRCs, a header extension and padding are all removed.
+    Buf p = { .size = 0 };
+    header(&p, 65534, 1000, true); p.bytes[0] = 0x80 | 0x20 | 0x10 | 2;
+    put16(&p, 1); put16(&p, 1); put16(&p, 2); put16(&p, 2);          // two CSRCs
+    put16(&p, 0xBEDE); put16(&p, 1); put16(&p, 7); put16(&p, 7);     // one extension word
+    put(&p, nal.bytes, nal.size); put8(&p, 0); put8(&p, 0); put8(&p, 3);
+    submitRaw(t, p.bytes, p.size);
+    EQ(s.count, 1); CHECK(HOLDS(&s.data, &nal), "the payload alone");
+    // Rejected: short, wrong version, padding past the start, RTCP, another payload type, another SSRC.
+    submitRaw(t, p.bytes, 11);
+    Buf q = p; q.bytes[0] = 0x40; submitRaw(t, q.bytes, q.size);
+    q = p; q.bytes[q.size - 1] = 0xFF; submitRaw(t, q.bytes, q.size);
+    q = p; q.bytes[1] = 72; submitRaw(t, q.bytes, q.size);
+    q = p; q.bytes[1] = 97; submitRaw(t, q.bytes, q.size);
+    q = p; q.bytes[8] ^= 1; submitRaw(t, q.bytes, q.size);
+    ManifoldH264DepacketizerStats st = h264Stats(t);
+    EQ(st.rtp.packetsMalformed, 3); EQ(st.rtp.packetsRTCP, 1); EQ(st.rtp.packetsWrongPayloadType, 1);
+    EQ(st.rtp.packetsWrongSSRC, 1); EQ(st.rtp.packetsAccepted, 1); EQ(s.count, 1);
+
+    // Across the sequence wrap: 65535 and 0 lost, 1 arrives. Both are asked for, in order.
+    ManifoldRTPLossPolicy policy = ManifoldRTPDefaultLossPolicy();
+    policy.controlGroupPerMille = 0;
+    ManifoldH264DepacketizerSetLossPolicy(t.h264, &policy);
+    NackSink n; memset(&n, 0, sizeof n);
+    ManifoldH264DepacketizerSetNackRequestHandler(t.h264, onNack, &n);
+    submit(t, 1, 4000, true, &nal);
+    EQ(n.calls, 1); EQ(n.count, 2); EQ(n.seqs[0], 65535); EQ(n.seqs[1], 0); EQ(n.ssrc, SSRC);
+    // One comes back in time, the other never does.
+    virtualNow += 20000000ull; submit(t, 65535, 2000, true, &nal);
+    st = h264Stats(t); EQ(st.rtp.packetsRecovered, 1); EQ(st.rtp.packetsOutstanding, 1); EQ(st.rtp.askedRecoveredUsMax, 20000);
+    virtualNow += 500000000ull;
+    for (unsigned i = 0; i < 64; i++) submit(t, 2 + i, 7000 + i * 3000, true, &nal);   // enough to sweep the table
+    st = h264Stats(t);
+    EQ(st.rtp.packetsStillMissing, 1); EQ(st.rtp.packetsOutstanding, 0);
+    EQ(st.rtp.packetsLost, st.rtp.packetsRecovered + st.rtp.packetsStillMissing + st.rtp.packetsOutstanding);
+    ManifoldRTPReception rx; ManifoldH264DepacketizerCopyReception(t.h264, &rx);
+    EQ(rx.extendedHighestSeq, 65536 + 65); EQ(rx.expected, 65536 + 65 - 65534 + 1); EQ(rx.cumulativeLost, 1);
+    // An outage is written off whole and never asked for.
+    const int calls = n.calls;
+    submit(t, 66 + 200, 900000, true, &nal);
+    st = h264Stats(t); EQ(st.rtp.nackGapsTooLarge, 1); EQ(n.calls, calls);
+    ManifoldH264DepacketizerDestroy(t.h264);
+
+    const ManifoldRTPPayloadFormat partial = { .handlePayload = NULL };
+    CHECK(ManifoldRTPReceiverCreate(&partial, NULL) == NULL, "a format with a function missing is refused");
+}
+
+// ── HEVC ───────────────────────────────────────────────────────────────────────────────────
+
+typedef struct {
+    int count, damagedCount;
+    Buf data; uint32_t ts; bool damaged; ManifoldRTPDamage damage; uint8_t irap; size_t vps, sps; unsigned pps;
+} HEVCSink;
+
+static void onHEVC(const ManifoldHEVCRTPAccessUnit *au, void *context) {
+    HEVCSink *s = context;
+    s->count++; s->damagedCount += au->damaged;
+    s->data.size = 0; put(&s->data, au->contents.data, au->contents.size);
+    s->ts = au->rtpTimestamp; s->damaged = au->damaged; s->damage = au->damage; s->irap = au->contents.randomAccessType;
+    s->vps = au->contents.vpsSize; s->sps = au->contents.spsSize; s->pps = au->contents.ppsCount;
+}
+
+static Target makeHEVC(HEVCSink *sink, unsigned maxDONDiff) {
+    memset(sink, 0, sizeof *sink);
+    Target t = { NULL, ManifoldHEVCDepacketizerCreate() };
+    ManifoldRTPReceiverSetPayloadType(ManifoldHEVCDepacketizerReceiver(t.hevc), PT);
+    ManifoldHEVCDepacketizerSetMaxDONDiff(t.hevc, maxDONDiff);
+    ManifoldHEVCDepacketizerSetAccessUnitHandler(t.hevc, onHEVC, sink);
+    return t;
+}
+
+static ManifoldHEVCDepacketizerStats hevcStats(Target t) {
+    ManifoldHEVCDepacketizerStats s; ManifoldHEVCDepacketizerCopyStats(t.hevc, &s); return s;
+}
+
+/// The two-byte header: type, nuh_layer_id, nuh_temporal_id_plus1.
+static void hevcHeader(Buf *b, unsigned type, unsigned layer, unsigned tid1) {
+    put8(b, type << 1 | layer >> 5); put8(b, (layer & 31) << 3 | tid1);
+}
+static Buf hevcNAL(unsigned type, unsigned layer, unsigned tid1, unsigned seed, size_t n) {
+    Buf b = { .size = 0 }; hevcHeader(&b, type, layer, tid1); body(&b, seed, n); return b;
+}
+
+/// Fragment `i` of `count`, as an FU. `don` below 0: no DONL. The payload header copies the NAL unit's
+/// layer and temporal id, as §4.4.3 requires.
+static Buf hevcFU(const Buf *nal, int i, int count, int don) {
+    Buf b = { .size = 0 };
+    const size_t rest = nal->size - 2, from = rest * (size_t)i / (size_t)count, to = rest * (size_t)(i + 1) / (size_t)count;
+    put8(&b, (nal->bytes[0] & 0x81) | 49 << 1); put8(&b, nal->bytes[1]);
+    put8(&b, (i == 0 ? 0x80 : 0) | (i == count - 1 ? 0x40 : 0) | ((nal->bytes[0] >> 1) & 0x3F));
+    if (i == 0 && don >= 0) put16(&b, (unsigned)don);
+    put(&b, nal->bytes + 2 + from, to - from);
+    return b;
+}
+/// A single NAL unit packet carrying a DONL.
+static Buf hevcSingle(const Buf *nal, unsigned don) {
+    Buf b = { .size = 0 }; put(&b, nal->bytes, 2); put16(&b, don); put(&b, nal->bytes + 2, nal->size - 2); return b;
+}
+/// An aggregation packet. `don` below 0: no DONL. Each later unit's DON is one more: DOND 0.
+static Buf hevcAP(const Buf *const *nals, int count, int don) {
+    Buf b = { .size = 0 }; hevcHeader(&b, 48, 0, 1);
+    for (int i = 0; i < count; i++) {
+        if (don >= 0) { if (i == 0) put16(&b, (unsigned)don); else put8(&b, 0); }
+        put16(&b, (unsigned)nals[i]->size); put(&b, nals[i]->bytes, nals[i]->size);
+    }
+    return b;
+}
+
+/// VPS, SPS and PPS aggregated, an IDR in fragments, then a trailing picture: with and without DONL.
+static void testHEVCPacketForms(void) {
+    const Buf vps = hevcNAL(32, 0, 1, 1, 20), sps = hevcNAL(33, 0, 1, 2, 40);
+    Buf pps = hevcNAL(34, 0, 1, 3, 4); pps.bytes[2] = 0xC1;                 // ue '1': id 0
+    const Buf idr = hevcNAL(19, 0, 1, 4, 2000), trail = hevcNAL(1, 0, 2, 5, 70), slice2 = hevcNAL(1, 0, 2, 6, 90);
+    const Buf *const sets[] = { &vps, &sps, &pps }, *const slices[] = { &trail, &slice2 };
+    for (int donl = 0; donl <= 1; donl++) {
+        HEVCSink s; Target t = makeHEVC(&s, donl ? 1 : 0);
+        unsigned seq = 65533;                                             // the wrap falls inside the IDR
+#define DON(d) (donl ? (int)((d) & 0xFFFF) : -1)
+        const Buf ap = hevcAP(sets, 3, DON(65534));                       // DONs 65534, 65535, 0
+        submit(t, seq++ & 0xFFFF, 1000, false, &ap);
+        for (int i = 0; i < 4; i++) { const Buf fu = hevcFU(&idr, i, 4, DON(1)); submit(t, seq++ & 0xFFFF, 1000, i == 3, &fu); }
+        EQ(s.count, 1); EQ(s.damaged, 0); EQ(s.irap, 19); EQ(s.ts, 1000);
+        EQ(s.vps, vps.size); EQ(s.sps, sps.size); EQ(s.pps, 1);
+        CHECK(HOLDS(&s.data, &idr), "the IDR is rebuilt byte for byte, header included (donl %d)", donl);
+        const Buf single = donl ? hevcSingle(&trail, 2) : trail;
+        submit(t, seq++ & 0xFFFF, 4000, true, &single);
+        EQ(s.count, 2); EQ(s.damaged, 0);
+        CHECK(HOLDS(&s.data, &trail), "a single NAL unit packet, temporal id kept (donl %d)", donl);
+        const Buf two = hevcAP(slices, 2, DON(3));
+        submit(t, seq++ & 0xFFFF, 7000, true, &two);
+        EQ(s.count, 3); CHECK(HOLDS(&s.data, &trail, &slice2), "two slices from one aggregation packet (donl %d)", donl);
+        const ManifoldHEVCDepacketizerStats st = hevcStats(t);
+        EQ(st.aggregationPackets, 2); EQ(st.fuPackets, 4); EQ(st.fuReassembled, 1); EQ(st.fuDropped, 0); EQ(st.singleNALPackets, 1);
+        EQ(st.donOutOfOrder, 0); EQ(st.accessUnitsDamaged, 0); EQ(st.rtp.packetsMalformed, 0); EQ(st.rtp.seqGaps, 0);
+        ManifoldHEVCDepacketizerDestroy(t.hevc);
+    }
+}
+
+static void testHEVCDON(void) {
+    HEVCSink s; Target t = makeHEVC(&s, 2);
+    const Buf a = hevcNAL(1, 0, 1, 1, 30), b = hevcNAL(1, 0, 1, 2, 30);
+    const Buf *const both[] = { &a, &b };
+    const Buf late = hevcSingle(&a, 6), early = hevcSingle(&b, 5);
+    submit(t, 1, 1000, false, &late); submit(t, 2, 1000, true, &early);
+    EQ(s.count, 1); EQ(hevcStats(t).donOutOfOrder, 1);
+    // DOND counts from the previous unit: DON 10, then 10 + 4 + 1 = 15. So 15 again is not an advance, 16 is.
+    Buf ap = hevcAP(both, 2, 10);
+    ap.bytes[2 + 2 + 2 + a.size] = 4;
+    submit(t, 3, 4000, true, &ap); EQ(hevcStats(t).donOutOfOrder, 1);
+    const Buf same = hevcSingle(&a, 15), next = hevcSingle(&a, 16);
+    submit(t, 4, 7000, true, &same); EQ(hevcStats(t).donOutOfOrder, 2);
+    submit(t, 5, 10000, true, &next); EQ(hevcStats(t).donOutOfOrder, 2);
+    // Too short for the DONL it must carry: the frame's NAL unit is gone, and nothing is read past the end.
+    Buf cut = { .size = 0 }; put(&cut, late.bytes, 3); submit(t, 6, 13000, false, &cut);
+    submit(t, 7, 13000, true, &next);
+    EQ(s.damaged, 1); EQ(hevcStats(t).rtp.packetsMalformed, 1);
+    ManifoldHEVCDepacketizerDestroy(t.hevc);
+}
+
+static void testHEVCLoss(void) {
+    const Buf big = hevcNAL(1, 0, 1, 7, 1500), a = hevcNAL(1, 0, 1, 8, 50), b = hevcNAL(1, 0, 1, 9, 50);
+    for (int donl = 0; donl <= 1; donl++) {
+        const Buf pa = donl ? hevcSingle(&a, 100) : a, pb = donl ? hevcSingle(&b, 101) : b;
+        for (int lost = 0; lost < 4; lost++) {                       // each fragment of four in turn
+            HEVCSink s; Target t = makeHEVC(&s, donl ? 1 : 0);
+            submit(t, 1, 1000, true, &pa);
+            submit(t, 2, 4000, false, &pa);                          // a whole slice, then the fragmented one
+            for (int i = 0; i < 4; i++) if (i != lost) { const Buf fu = hevcFU(&big, i, 4, donl ? 7 : -1); submit(t, 3 + (unsigned)i, 4000, i == 3, &fu); }
+            submit(t, 7, 7000, true, &pb);
+            EQ(s.count, 3); EQ(s.damagedCount, 1);
+            EQ(s.damaged, 0); CHECK(HOLDS(&s.data, &b), "the frame after is intact (fragment %d lost)", lost);
+            const ManifoldHEVCDepacketizerStats st = hevcStats(t);
+            EQ(st.fuReassembled, 0); EQ(st.fuDropped, lost == 0 ? 0 : 1); EQ(st.rtp.packetsLost, 1); EQ(st.accessUnitsDamaged, 1);
+            ManifoldHEVCDepacketizerDestroy(t.hevc);
+        }
+    }
+    // Where the hole was: interior, tail, head.
+    HEVCSink s; Target t = makeHEVC(&s, 0);
+    submit(t, 1, 1000, false, &a); submit(t, 3, 1000, true, &b);
+    EQ(s.damaged, 1); EQ(s.damage, ManifoldRTPDamageInterior);
+    submit(t, 4, 4000, false, &a); submit(t, 6, 7000, false, &b);
+    EQ(s.damaged, 1); EQ(s.damage, ManifoldRTPDamageTail); EQ(s.ts, 4000);
+    submit(t, 7, 7000, true, &a);
+    EQ(s.damaged, 0); EQ(s.ts, 7000);
+    submit(t, 10, 10000, true, &a);
+    EQ(s.damaged, 1); EQ(s.damage, ManifoldRTPDamageHead);
+    ManifoldHEVCDepacketizerDestroy(t.hevc);
+}
+
+/// NAL units lost although every packet arrived: the access unit must still be marked.
+static void testHEVCLossWithoutAGap(void) {
+    const Buf big = hevcNAL(1, 0, 1, 10, 900), a = hevcNAL(1, 0, 1, 11, 50), b = hevcNAL(1, 0, 1, 12, 50);
+    const Buf f0 = hevcFU(&big, 0, 3, -1), f1 = hevcFU(&big, 1, 3, -1), f2 = hevcFU(&big, 2, 3, -1);
+    HEVCSink s; Target t = makeHEVC(&s, 0);
+    // Joined mid-fragment.
+    submit(t, 1, 1000, false, &f1); submit(t, 2, 1000, false, &f2); submit(t, 3, 1000, true, &a);
+    EQ(s.count, 1); EQ(s.damaged, 1); EQ(hevcStats(t).fuDropped, 0);
+    // PACI.
+    Buf paci = { .size = 0 }; hevcHeader(&paci, 50, 0, 1); body(&paci, 1, 30);
+    submit(t, 4, 4000, false, &a); submit(t, 5, 4000, true, &paci);
+    EQ(s.count, 2); EQ(s.damaged, 1); EQ(hevcStats(t).paciDropped, 1); CHECK(HOLDS(&s.data, &a), "PACI adds nothing");
+    // A second start before the first ended.
+    submit(t, 6, 7000, false, &f0); submit(t, 7, 7000, false, &f0); submit(t, 8, 7000, false, &f1); submit(t, 9, 7000, true, &f2);
+    EQ(s.damaged, 1); EQ(hevcStats(t).fuDropped, 1); CHECK(HOLDS(&s.data, &big), "the second one is whole");
+    // The marker on a fragment that is not the last. The leftover must not join the next frame's.
+    submit(t, 10, 10000, false, &a); submit(t, 11, 10000, true, &f0);
+    EQ(s.damaged, 1); EQ(hevcStats(t).fuDropped, 2);
+    submit(t, 12, 13000, false, &a); submit(t, 13, 13000, true, &b);
+    EQ(s.damaged, 0); CHECK(HOLDS(&s.data, &a, &b), "clean again");
+    // A type RFC 7798 does not define: counted, and no reason to condemn the frame.
+    Buf odd = { .size = 0 }; hevcHeader(&odd, 55, 0, 1); body(&odd, 1, 9);
+    submit(t, 14, 16000, false, &odd); submit(t, 15, 16000, true, &a);
+    EQ(s.damaged, 0); EQ(hevcStats(t).packetsUnsupported, 1);
+    // Malformed: one byte; an aggregation packet with nothing in it, cut short, and with a stray byte; an
+    // FU with no FU header, and one with no data.
+    const Buf *const both[] = { &a, &b };
+    Buf bad[6]; memset(bad, 0, sizeof bad);
+    put8(&bad[0], 2);
+    hevcHeader(&bad[1], 48, 0, 1);
+    bad[2] = hevcAP(both, 2, -1); bad[2].size -= 1;
+    bad[3] = hevcAP(both, 2, -1); put8(&bad[3], 0);
+    hevcHeader(&bad[4], 49, 0, 1);
+    hevcHeader(&bad[5], 49, 0, 1); put8(&bad[5], 0x81);
+    for (unsigned i = 0; i < 6; i++) {
+        submit(t, 16 + 2 * i, 20000 + 3000 * i, false, &bad[i]); submit(t, 17 + 2 * i, 20000 + 3000 * i, true, &a);
+        EQ(s.damaged, 1); EQ(hevcStats(t).rtp.packetsMalformed, i + 1);
+    }
+    // Damage with nothing left to hand out does not reach the next frame.
+    const int count = s.count;
+    submit(t, 28, 50000, true, &paci); EQ(s.count, count);
+    submit(t, 29, 53000, true, &a); EQ(s.count, count + 1); EQ(s.damaged, 0);
+    ManifoldHEVCDepacketizerDestroy(t.hevc);
+}
+
+/// A fragment that never ends stops at the cap; the memory is not the sender's to choose.
+static void testHEVCOversizeFragment(void) {
+    HEVCSink s; Target t = makeHEVC(&s, 0);
+    const Buf nal = hevcNAL(1, 0, 1, 13, 6000), a = hevcNAL(1, 0, 1, 14, 20);
+    const Buf start = hevcFU(&nal, 0, 3, -1);
+    Buf middle = start; middle.bytes[2] &= 0x3F;
+    submit(t, 0, 1000, false, &start);
+    unsigned seq = 1;
+    for (; seq < 2200; seq++) submit(t, seq, 1000, false, &middle);       // 2,200 × 2,000 bytes > 4 MB
+    EQ(hevcStats(t).fuDropped, 1);
+    submit(t, seq++, 1000, true, &a); EQ(s.damaged, 1); CHECK(HOLDS(&s.data, &a), "only the whole slice");
+    submit(t, seq++, 4000, true, &a); EQ(s.damaged, 0);
+    ManifoldHEVCDepacketizerDestroy(t.hevc);
+}
+
+/// nuh_layer_id > 0 is dropped however it was packed, and is not damage.
+static void testHEVCLayers(void) {
+    HEVCSink s; Target t = makeHEVC(&s, 0);
+    const Buf base = hevcNAL(1, 0, 1, 15, 60), l1 = hevcNAL(1, 1, 1, 16, 60), l33 = hevcNAL(33, 33, 1, 17, 600);
+    const Buf *const mixed[] = { &base, &l1 };
+    const Buf ap = hevcAP(mixed, 2, -1);
+    submit(t, 1, 1000, false, &ap); submit(t, 2, 1000, false, &l1);
+    for (int i = 0; i < 2; i++) { const Buf fu = hevcFU(&l33, i, 2, -1); submit(t, 3 + (unsigned)i, 1000, i == 1, &fu); }
+    EQ(s.count, 1); EQ(s.damaged, 0); CHECK(HOLDS(&s.data, &base), "the base layer only"); EQ(s.sps, 0);
+    EQ(hevcStats(t).builder.nalHigherLayer, 3);
+    // End of stream mid-frame, as for H.264.
+    submit(t, 5, 4000, false, &base);
+    ManifoldRTPReceiverFlush(ManifoldHEVCDepacketizerReceiver(t.hevc));
+    EQ(s.count, 2); EQ(s.damaged, 1); EQ(s.damage, ManifoldRTPDamageTail);
+    ManifoldHEVCDepacketizerDestroy(t.hevc);
+}
+
+int main(void) {
+    testH264PacketForms();
+    testH264Loss();
+    testReceiver();
+    testHEVCPacketForms();
+    testHEVCDON();
+    testHEVCLoss();
+    testHEVCLossWithoutAGap();
+    testHEVCOversizeFragment();
+    testHEVCLayers();
+    printf("rtp_depacketizer_test: %d checks, %d failed\n", checks, failures);
+    return failures ? 1 : 0;
+}

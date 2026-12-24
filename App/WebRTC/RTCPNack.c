@@ -14,7 +14,7 @@
 //  numbers after it. That is the whole reason a burst is cheap to ask for: seventeen consecutive
 //  missing packets cost one four-byte field, so the measured worst second on the Wi-Fi path —
 //  48 packets gone at once — is three fields in one small packet rather than 48 packets of
-//  feedback aimed at a link that is already failing. See BURSTS AND STORMS in H264Depacketizer.c.
+//  feedback aimed at a link that is already failing. See BURSTS AND STORMS in RTPReceiver.c.
 //
 
 #include "RTCPNack.h"

@@ -378,6 +378,10 @@ void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *ab,
     MDHEVCAppendToAccessUnit(ab, nal, size);
 }
 
+bool ManifoldHEVCAccessUnitBuilderIsAccessUnitOpen(const ManifoldHEVCAccessUnitBuilder *ab) {
+    return ab && ab->accessUnitActive;
+}
+
 bool ManifoldHEVCAccessUnitBuilderCopyAccessUnitContents(const ManifoldHEVCAccessUnitBuilder *cab,
                                                          ManifoldHEVCAccessUnitContents *out) {
     if (!cab || !out) return false;

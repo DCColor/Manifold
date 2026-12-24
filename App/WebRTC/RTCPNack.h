@@ -32,7 +32,7 @@ extern "C" {
 
 /// The most FCI fields one packet will carry — one per sequence number in the worst case, where
 /// none of them are close enough together to share a bitmask. Matches MD_NACK_SEQS_PER_SERVICE
-/// in H264Depacketizer.c, which is what bounds the list handed to the sink.
+/// in RTPReceiver.c, which is what bounds the list handed to the sink.
 #define MANIFOLD_RTCP_NACK_MAX_FIELDS 64u
 
 /// Worst-case packet size: 268 bytes, comfortably inside any path MTU, so no caller ever has to

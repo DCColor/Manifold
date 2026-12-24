@@ -450,6 +450,30 @@ final class HEVCSPSColorTests: XCTestCase {
         }
     }
 
+    /// The WHEP gate (HEVC_WHEP_PLAN.md §4, Stage 1c) on every fixture: none is over 10 bits, so frame order alone
+    /// decides, and an SPS too damaged to read is refused. A truncated one never plays unless the full one does.
+    func testPlaybackGateOnEveryFixture() {
+        func judge(_ sps: [UInt8]) -> HEVCPlaybackGate {
+            HEVCPlaybackGate.judge(format: HEVCSPSColor.format(nal: sps), ordering: HEVCSPSColor.ordering(nal: sps))
+        }
+        var played = 0, refused = 0
+        for f in fixtures {
+            let verdict = judge(f.sps)
+            if let ordering = HEVCSPSColor.ordering(nal: f.sps) {
+                let reorder = ordering.maxNumReorderPics
+                XCTAssertEqual(verdict, reorder == 0 ? .play : .refuse(.reordering(pictures: reorder)), f.name)
+            } else {
+                XCTAssertEqual(verdict, .refuse(.unreadableSPS), f.name)
+            }
+            if verdict == .play { played += 1 } else { refused += 1 }
+            for n in 0..<f.sps.count where judge(Array(f.sps.prefix(n))) == .play {
+                XCTAssertEqual(verdict, .play, "\(f.name) cut at \(n)")
+            }
+        }
+        XCTAssertGreaterThan(played, 0)
+        XCTAssertGreaterThan(refused, 0)
+    }
+
     func testBothReadersReturnTheSameType() {
         // An H.264 SPS and an HEVC SPS declaring the same colour read as equal values.
         let h264 = H264SPSColor.parse(nal: [UInt8]([0x67, 0x64, 0x00, 0x0c, 0xac, 0xb2, 0x02, 0x83, 0x3f, 0x3e, 0x02, 0xd4, 0x24, 0x40, 0x25,

@@ -100,7 +100,7 @@ static inline bool ManifoldWebRTCIsLiveVerbose(void) {
 - (void)logRTPStatsTick;
 - (void)ingestVideoRTCP:(const uint8_t *)packet length:(size_t)length;
 - (void)sendReceiverReportForSR:(const ManifoldRTCPSenderReport *)sr
-                      reception:(const ManifoldH264DepacketizerReception *)rx
+                      reception:(const ManifoldRTPReception *)rx
                     srArrivalNs:(uint64_t)srArrivalNs;
 - (void)resolvePendingPli;
 - (void)logVideoRTCPSummary;
@@ -443,7 +443,7 @@ static void ManifoldWHEPTrackClosed(int tr, void *ptr) {
 /// that neither figure is a media round trip. See `ManifoldRttSource` for the three routes that
 /// are closed and why.
 static NSString *ManifoldWHEPDescribeRtt(const ManifoldH264DepacketizerStats *s) {
-    switch ((ManifoldRttSource)s->rttSource) {
+    switch ((ManifoldRttSource)s->rtp.rttSource) {
         case ManifoldRttSourceNone:
             return @"NOT MEASURED — ATTRIBUTION SUSPENDED, recoveries counted as `unattributed` "
                    @"rather than sorted into a bucket on a guess";
@@ -453,7 +453,7 @@ static NSString *ManifoldWHEPDescribeRtt(const ManifoldH264DepacketizerStats *s)
                     @"media path). ⚠️ NO FLOOR DERIVED FROM IT: it measures the wrong path and "
                     @"binning by it reported the reordering tail as retransmit latency. "
                     @"Attribution suspended; read the arrival-latency histograms instead.",
-                    s->rttUsMin == UINT64_MAX ? 0 : s->rttUsMin];
+                    s->rtp.rttUsMin == UINT64_MAX ? 0 : s->rtp.rttUsMin];
     }
     return @"(unknown source)";
 }
@@ -474,8 +474,8 @@ static NSString *ManifoldWHEPDescribeLatencyHistograms(const ManifoldH264Depacke
     NSMutableString *asked   = [NSMutableString stringWithString:@"asked  "];
     NSMutableString *control = [NSMutableString stringWithString:@"control"];
     for (unsigned i = 0; i < 9; i++) {
-        [asked   appendFormat:@" %s:%u", kLabels[i], s->askedLatencyHistogram[i]];
-        [control appendFormat:@" %s:%u", kLabels[i], s->controlLatencyHistogram[i]];
+        [asked   appendFormat:@" %s:%u", kLabels[i], s->rtp.askedLatencyHistogram[i]];
+        [control appendFormat:@" %s:%u", kLabels[i], s->rtp.controlLatencyHistogram[i]];
     }
     return [NSString stringWithFormat:@"%@ | %@", asked, control];
 }
@@ -546,8 +546,8 @@ static NSString *ManifoldWHEPDescribeReferenceCensus(const ManifoldH264Depacketi
 }
 
 static NSString *ManifoldWHEPDescribeNackBenefit(const ManifoldH264DepacketizerStats *s) {
-    const uint64_t askedDone   = s->askedRecovered + s->askedStillMissing;
-    const uint64_t controlDone = s->controlRecovered + s->controlStillMissing;
+    const uint64_t askedDone   = s->rtp.askedRecovered + s->rtp.askedStillMissing;
+    const uint64_t controlDone = s->rtp.controlRecovered + s->rtp.controlStillMissing;
     if (askedDone == 0 || controlDone == 0) {
         return [NSString stringWithFormat:
                 @"NO VERDICT YET — asked arm %llu resolved, control arm %llu resolved. Both arms "
@@ -555,24 +555,24 @@ static NSString *ManifoldWHEPDescribeNackBenefit(const ManifoldH264DepacketizerS
                 @"cannot answer this question at all.",
                 askedDone, controlDone];
     }
-    const double askedRate   = (double)s->askedRecovered   * 100.0 / (double)askedDone;
-    const double controlRate = (double)s->controlRecovered * 100.0 / (double)controlDone;
+    const double askedRate   = (double)s->rtp.askedRecovered   * 100.0 / (double)askedDone;
+    const double controlRate = (double)s->rtp.controlRecovered * 100.0 / (double)controlDone;
     return [NSString stringWithFormat:
             @"asked %llu/%llu recovered (%.1f%%) vs control %llu/%llu (%.1f%%) — %@ | "
             @"latency asked min=%@ avg=%llu max=%llu us, control min=%@ avg=%llu max=%llu us",
-            s->askedRecovered, askedDone, askedRate,
-            s->controlRecovered, controlDone, controlRate,
+            s->rtp.askedRecovered, askedDone, askedRate,
+            s->rtp.controlRecovered, controlDone, controlRate,
             askedRate > controlRate + 5.0
                 ? @"asking recovers MORE: retransmission is real and the gap is the benefit"
                 : (askedRate + 5.0 < controlRate
                     ? @"⚠️ control recovers MORE — unexpected; suspect too few samples"
                     : @"⚠️ NO MEASURED BENEFIT: asking recovers no more than not asking"),
-            s->askedRecoveredUsMin == UINT64_MAX ? @"n/a" : [NSString stringWithFormat:@"%llu", s->askedRecoveredUsMin],
-            s->askedRecovered ? s->askedRecoveredUsTotal / s->askedRecovered : 0,
-            s->askedRecoveredUsMax,
-            s->controlRecoveredUsMin == UINT64_MAX ? @"n/a" : [NSString stringWithFormat:@"%llu", s->controlRecoveredUsMin],
-            s->controlRecovered ? s->controlRecoveredUsTotal / s->controlRecovered : 0,
-            s->controlRecoveredUsMax];
+            s->rtp.askedRecoveredUsMin == UINT64_MAX ? @"n/a" : [NSString stringWithFormat:@"%llu", s->rtp.askedRecoveredUsMin],
+            s->rtp.askedRecovered ? s->rtp.askedRecoveredUsTotal / s->rtp.askedRecovered : 0,
+            s->rtp.askedRecoveredUsMax,
+            s->rtp.controlRecoveredUsMin == UINT64_MAX ? @"n/a" : [NSString stringWithFormat:@"%llu", s->rtp.controlRecoveredUsMin],
+            s->rtp.controlRecovered ? s->rtp.controlRecoveredUsTotal / s->rtp.controlRecovered : 0,
+            s->rtp.controlRecoveredUsMax];
 }
 
 #pragma mark - TEMPORARY INSTRUMENT: RTCP sender-report validation
@@ -648,7 +648,7 @@ static NSString *ManifoldWHEPDescribeNackBenefit(const ManifoldH264DepacketizerS
 #define MD_RTCP_LOG(...) do { } while (0)
 #endif
 
-/// Monotonic nanoseconds, the same clock H264Depacketizer.c stamps arrivals with.
+/// Monotonic nanoseconds, the same clock RTPReceiver.c stamps arrivals with.
 static uint64_t ManifoldWHEPNowNs(void) {
     return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
 }
@@ -930,7 +930,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // RtcpReceivingSession, RtcpSrReporter, RtcpNackResponder, PliHandler, RembHandler.
     //
     // The requester Manifold uses is therefore its own: the decision of what to ask for lives in
-    // H264Depacketizer.c, the RFC 4585 encoding in RTCPNack.c, and the arming
+    // RTPReceiver.c, the RFC 4585 encoding in RTCPNack.c, and the arming
     // in -configureDepacketizerFromNegotiatedDescription, which prints its own policy line once
     // the answer says whether the server agreed to `nack` at all.
     NSLog(@"[WHEP-BRIDGE] RTCP on track %d: no media handler chained — Manifold owns the video "
@@ -1203,7 +1203,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // deliberate: it means a server that refuses NACK still produces the numbers that say so.
     _nackArmed = feedback.acceptsNack;
 
-    const ManifoldH264LossPolicy policy = ManifoldH264DefaultLossPolicy();
+    const ManifoldRTPLossPolicy policy = ManifoldRTPDefaultLossPolicy();
 
     os_unfair_lock_lock(&_rtpLock);
     if (_depacketizer) {
@@ -1531,7 +1531,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 #endif
     _videoRTCPSeen++;
 
-    ManifoldH264DepacketizerReception rx;
+    ManifoldRTPReception rx;
     os_unfair_lock_lock(&_rtpLock);
     ManifoldH264DepacketizerCopyReception(_depacketizer, &rx);
     os_unfair_lock_unlock(&_rtpLock);
@@ -1577,7 +1577,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 ///   * jitter — RFC 3550 A.8 at 90 kHz. The library sent 0.
 ///   * LSR — middle 32 bits of this SR's NTP, as before. DLSR — measured. The library sent 0.
 - (void)sendReceiverReportForSR:(const ManifoldRTCPSenderReport *)sr
-                      reception:(const ManifoldH264DepacketizerReception *)rx
+                      reception:(const ManifoldRTPReception *)rx
                     srArrivalNs:(uint64_t)srArrivalNs {
     if (_videoTrack <= 0 || !rx->haveSeq) return;
 
@@ -1870,7 +1870,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
 #define MD_DELTA(field) (now.field - was.field)
 
-    if (MD_DELTA(packetsReceived) == 0) {
+    if (MD_DELTA(rtp.packetsReceived) == 0) {
         // Silence is a result too, but it does not need a line every second.
         if (++_quietTicks % 5 == 0) {
             NSLog(@"[WHEP-RTP] no RTP for %ds — transport is up but the server is not sending "
@@ -1883,7 +1883,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     if (!_loggedFirstPacket) {
         _loggedFirstPacket = YES;
         NSLog(@"[WHEP-RTP] first RTP packet after %.2fs — ssrc 0x%08x, pt %d",
-              [NSDate.date timeIntervalSinceDate:_rtpStartedAt], now.ssrc, now.payloadType);
+              [NSDate.date timeIntervalSinceDate:_rtpStartedAt], now.rtp.ssrc, now.rtp.payloadType);
     }
     if (!_loggedParameterSets && now.spsSize > 0 && now.ppsSize > 0) {
         _loggedParameterSets = YES;
@@ -1894,11 +1894,11 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         _loggedFirstKeyframe = YES;
         NSLog(@"[WHEP-RTP] first keyframe access unit assembled");
     }
-    if (!_loggedPayloadTypeMismatch && MD_DELTA(packetsWrongPayloadType) > 0 && MD_DELTA(packetsAccepted) == 0) {
+    if (!_loggedPayloadTypeMismatch && MD_DELTA(rtp.packetsWrongPayloadType) > 0 && MD_DELTA(rtp.packetsAccepted) == 0) {
         _loggedPayloadTypeMismatch = YES;
         NSLog(@"[WHEP-RTP] WARNING: every packet this interval had an unexpected payload type. "
               @"Expected %d. The answer probably selected a codec we are not depacketizing.",
-              now.payloadType);
+              now.rtp.payloadType);
     }
 
     // The per-second line: MANIFOLD_LIVE_VERBOSE=1 only (batch B). Every line below it is an event and always logs.
@@ -1910,9 +1910,9 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
           [NSDate.date timeIntervalSinceDate:_rtpStartedAt],
           MD_DELTA(accessUnits), MD_DELTA(keyframes), MD_DELTA(accessUnitsIncomplete),
           MD_DELTA(nalSPS), MD_DELTA(nalPPS), MD_DELTA(nalIDR), MD_DELTA(nalSlice), MD_DELTA(nalSEI),
-          MD_DELTA(packetsReceived), MD_DELTA(seqGaps), MD_DELTA(packetsLost), MD_DELTA(packetsReordered),
-          MD_DELTA(packetsRecovered), MD_DELTA(packetsStillMissing), now.packetsOutstanding,
-          MD_DELTA(nacksSent), MD_DELTA(nackSeqsRequested),
+          MD_DELTA(rtp.packetsReceived), MD_DELTA(rtp.seqGaps), MD_DELTA(rtp.packetsLost), MD_DELTA(rtp.packetsReordered),
+          MD_DELTA(rtp.packetsRecovered), MD_DELTA(rtp.packetsStillMissing), now.rtp.packetsOutstanding,
+          MD_DELTA(rtp.nacksSent), MD_DELTA(rtp.nackSeqsRequested),
           MD_DELTA(fuaPackets), MD_DELTA(fuaReassembled), MD_DELTA(fuaDropped),
           handedOffDelta, droppedBusyDelta);
 
@@ -1923,13 +1923,13 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // That is a setting being too tight, and the user is the one who picked the setting. Without
     // this line the only symptom is a picture breaking up with loss counters identical to a link
     // that genuinely dropped the packets, and no reason at all to suspect the latency preset.
-    if (MD_DELTA(packetsLateAfterGiveUp) > 0) {
+    if (MD_DELTA(rtp.packetsLateAfterGiveUp) > 0) {
         NSLog(@"[WHEP-RTP]   WINDOW TOO TIGHT: %llu packet(s) arrived AFTER being written off "
               @"(worst %llu ms late so far, against a %u ms recovery window). These were not "
               @"lost — they came back and we had stopped waiting. A longer cushion catches them; "
               @"a shorter one loses more.",
-              MD_DELTA(packetsLateAfterGiveUp), now.lateAfterGiveUpUsMax / 1000,
-              ManifoldH264DefaultLossPolicy().recoveryWindowMs);
+              MD_DELTA(rtp.packetsLateAfterGiveUp), now.rtp.lateAfterGiveUpUsMax / 1000,
+              ManifoldRTPDefaultLossPolicy().recoveryWindowMs);
     }
 
     // ── FRAMES WE KNEW WERE SHORT AND DID NOT SUBMIT ─────────────────────────────────
@@ -1964,17 +1964,17 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // A gap too wide to be worth requesting is handed to the keyframe path by design — see
     // BURSTS AND STORMS, mechanism 3. The hand-off happens HERE, on the 1 Hz tick, rather than
     // from the depacketizer, so that the main-thread-only invariant on requestKeyframe holds.
-    if (MD_DELTA(nackGapsTooLarge) > 0) {
+    if (MD_DELTA(rtp.nackGapsTooLarge) > 0) {
         if ([self requestKeyframe]) {
             NSLog(@"[WHEP-RTP]   %llu gap(s) too wide to be worth requesting — PLI %d sent instead",
-                  MD_DELTA(nackGapsTooLarge), _pliRequests);
+                  MD_DELTA(rtp.nackGapsTooLarge), _pliRequests);
         }
     }
 
-    if (MD_DELTA(nackSeqsSuppressedByRate) > 0 || MD_DELTA(outstandingOverflow) > 0) {
+    if (MD_DELTA(rtp.nackSeqsSuppressedByRate) > 0 || MD_DELTA(rtp.outstandingOverflow) > 0) {
         NSLog(@"[WHEP-RTP]   requester governors bit: %llu sequence number(s) never asked for "
               @"(rate ceiling), %llu tracking slot(s) lost to overflow",
-              MD_DELTA(nackSeqsSuppressedByRate), MD_DELTA(outstandingOverflow));
+              MD_DELTA(rtp.nackSeqsSuppressedByRate), MD_DELTA(rtp.outstandingOverflow));
     }
 
     if (droppedBusyDelta > 0) {
@@ -1983,12 +1983,12 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
 
     // Anything below is an anomaly, not a rate, so it only prints when it happens.
-    if (MD_DELTA(packetsMalformed) || MD_DELTA(nalUnsupported) || MD_DELTA(packetsRTCP) ||
-        MD_DELTA(packetsWrongSSRC) || MD_DELTA(accessUnitsByTimestamp) || MD_DELTA(accessUnitsOversize)) {
+    if (MD_DELTA(rtp.packetsMalformed) || MD_DELTA(nalUnsupported) || MD_DELTA(rtp.packetsRTCP) ||
+        MD_DELTA(rtp.packetsWrongSSRC) || MD_DELTA(rtp.accessUnitsByTimestamp) || MD_DELTA(accessUnitsOversize)) {
         NSLog(@"[WHEP-RTP]   anomalies: malformed=%llu unsupportedPacketType=%llu rtcpInRtp=%llu "
               @"otherSsrc=%llu auClosedByTimestamp=%llu auOversize=%llu",
-              MD_DELTA(packetsMalformed), MD_DELTA(nalUnsupported), MD_DELTA(packetsRTCP),
-              MD_DELTA(packetsWrongSSRC), MD_DELTA(accessUnitsByTimestamp), MD_DELTA(accessUnitsOversize));
+              MD_DELTA(rtp.packetsMalformed), MD_DELTA(nalUnsupported), MD_DELTA(rtp.packetsRTCP),
+              MD_DELTA(rtp.packetsWrongSSRC), MD_DELTA(rtp.accessUnitsByTimestamp), MD_DELTA(accessUnitsOversize));
     }
 
     // Joining mid-GOP is the normal case for a live stream: slices decode into nothing until
@@ -2068,7 +2068,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
     // The media source is the SSRC the depacketizer latched. Before the first RTP packet there is
     // nothing to name in the PLI — and nothing to be missing a keyframe of either.
-    ManifoldH264DepacketizerReception rx;
+    ManifoldRTPReception rx;
     os_unfair_lock_lock(&_rtpLock);
     ManifoldH264DepacketizerCopyReception(_depacketizer, &rx);
     os_unfair_lock_unlock(&_rtpLock);
@@ -2166,7 +2166,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     os_unfair_lock_lock(&_rtpLock);
     ManifoldH264DepacketizerCopyStats(_depacketizer, &stats);
     os_unfair_lock_unlock(&_rtpLock);
-    if (stats.packetsReceived == 0) return nil;
+    if (stats.rtp.packetsReceived == 0) return nil;
     return ManifoldWHEPDescribeReferenceCensus(&stats);
 }
 
@@ -2181,7 +2181,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
 - (nullable NSString *)rtpStatsSummary {
     const ManifoldH264DepacketizerStats stats = [self snapshotStats];
-    if (stats.packetsReceived == 0) return nil;
+    if (stats.rtp.packetsReceived == 0) return nil;
 
     os_unfair_lock_lock(&_rtpLock);
     const uint64_t handedOff = _accessUnitsHandedOff, droppedBusy = _accessUnitsDroppedBusy;
@@ -2206,37 +2206,37 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
             @"FU-A rx=%llu reassembled=%llu dropped=%llu | "
             @"auClosedByTimestamp=%llu wrongPt=%llu wrongSsrc=%llu rtcpInRtp=%llu | "
             @"handedOffToDecoder=%llu shedForBackpressure=%llu",
-            stats.packetsReceived, stats.packetsAccepted, stats.accessUnits, stats.keyframes,
+            stats.rtp.packetsReceived, stats.rtp.packetsAccepted, stats.accessUnits, stats.keyframes,
             stats.nalSPS, stats.nalPPS, stats.nalIDR, stats.nalSlice, stats.nalSEI,
-            stats.seqGaps, stats.packetsLost,
-            stats.packetsRecovered, stats.packetsStillMissing, stats.packetsOutstanding,
-            stats.outstandingOverflow,
+            stats.rtp.seqGaps, stats.rtp.packetsLost,
+            stats.rtp.packetsRecovered, stats.rtp.packetsStillMissing, stats.rtp.packetsOutstanding,
+            stats.rtp.outstandingOverflow,
             ManifoldWHEPDescribeRtt(&stats), ManifoldWHEPDescribeNackBenefit(&stats),
             ManifoldWHEPDescribeLatencyHistograms(&stats),
-            stats.recoveredAttributable, stats.recoveredBeforeFloor,
-            stats.recoveredUnrequested, stats.recoveredUnattributed,
-            stats.recoveredAttributable ? stats.attributableLatencyUsTotal / stats.recoveredAttributable : 0,
-            stats.attributableLatencyUsMax,
+            stats.rtp.recoveredAttributable, stats.rtp.recoveredBeforeFloor,
+            stats.rtp.recoveredUnrequested, stats.rtp.recoveredUnattributed,
+            stats.rtp.recoveredAttributable ? stats.rtp.attributableLatencyUsTotal / stats.rtp.recoveredAttributable : 0,
+            stats.rtp.attributableLatencyUsMax,
             // The sentinel has to be rendered as a word. Printing UINT64_MAX would read as a
             // measurement, and printing 0 would read as an impossibly fast round trip.
-            stats.sinceAskUsMin == UINT64_MAX ? @"n/a" : [NSString stringWithFormat:@"%llu", stats.sinceAskUsMin],
-            stats.recoveredAttributable ? stats.sinceAskUsTotal / stats.recoveredAttributable : 0,
-            stats.sinceAskUsMax,
-            stats.packetsRecovered ? stats.recoveryLatencyUsTotal / stats.packetsRecovered : 0,
-            stats.recoveryLatencyUsMax,
-            stats.packetsLateAfterGiveUp, stats.lateAfterGiveUpUsMax / 1000,
-            stats.nacksSent, stats.nackSeqsRequested, nacksToWire, nacksRefused,
-            stats.nackSeqsSuppressedByRate, stats.nackGapsTooLarge,
+            stats.rtp.sinceAskUsMin == UINT64_MAX ? @"n/a" : [NSString stringWithFormat:@"%llu", stats.rtp.sinceAskUsMin],
+            stats.rtp.recoveredAttributable ? stats.rtp.sinceAskUsTotal / stats.rtp.recoveredAttributable : 0,
+            stats.rtp.sinceAskUsMax,
+            stats.rtp.packetsRecovered ? stats.rtp.recoveryLatencyUsTotal / stats.rtp.packetsRecovered : 0,
+            stats.rtp.recoveryLatencyUsMax,
+            stats.rtp.packetsLateAfterGiveUp, stats.rtp.lateAfterGiveUpUsMax / 1000,
+            stats.rtp.nacksSent, stats.rtp.nackSeqsRequested, nacksToWire, nacksRefused,
+            stats.rtp.nackSeqsSuppressedByRate, stats.rtp.nackGapsTooLarge,
             stats.accessUnitsIncomplete, stats.accessUnitsIncompleteInterior,
             stats.accessUnitsIncompleteHead, stats.accessUnitsIncompleteTail,
             stats.keyframesIncomplete,
             stats.accessUnitsIncompleteReference, stats.accessUnitsIncompleteDisposable,
             stats.accessUnitsIncompleteRefUnknown,
             stats.accessUnitsReference, stats.accessUnitsDisposable, stats.accessUnitsRefUnknown,
-            stats.packetsReordered, stats.packetsMalformed,
+            stats.rtp.packetsReordered, stats.rtp.packetsMalformed,
             stats.fuaPackets, stats.fuaReassembled, stats.fuaDropped,
-            stats.accessUnitsByTimestamp, stats.packetsWrongPayloadType, stats.packetsWrongSSRC,
-            stats.packetsRTCP, handedOff, droppedBusy];
+            stats.rtp.accessUnitsByTimestamp, stats.rtp.packetsWrongPayloadType, stats.rtp.packetsWrongSSRC,
+            stats.rtp.packetsRTCP, handedOff, droppedBusy];
 }
 
 - (nullable NSString *)selectedCandidatePair {

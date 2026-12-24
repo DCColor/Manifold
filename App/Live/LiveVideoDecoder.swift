@@ -283,7 +283,7 @@ final class LiveVideoDecoder {
     ///     encoder response of one or two frame intervals — call it 350 ms all in. A second
     ///     leaves the answer time to arrive before we conclude it is not coming, which is the
     ///     entire job of the number. It is NOT derived from a measurement, because this transport
-    ///     CANNOT measure a media round trip — see ManifoldRttSource in H264Depacketizer.h for
+    ///     CANNOT measure a media round trip — see ManifoldRttSource in RTPReceiver.h for
     ///     the three routes and why all three are closed. A fixed interval chosen with headroom
     ///     is the honest answer; a fraction of the COARSE signalling RTT would look derived and
     ///     would not be.
