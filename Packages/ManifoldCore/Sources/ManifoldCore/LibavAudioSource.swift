@@ -4,6 +4,7 @@ import CoreMedia
 import AudioToolbox
 @preconcurrency import AVFoundation
 import CFFmpeg
+import CodecSupport   // LibavReadTracker — why a read ended
 
 /// The audio sibling of `LibavFrameSource` — decodes the file's audio stream with
 /// libav and feeds an `AVSampleBufferAudioRenderer` on the engine's SHARED
@@ -163,6 +164,12 @@ public final class LibavAudioSource: @unchecked Sendable {
     /// silently discards the new stream's frames until a timestamp from a different timeline
     /// happens to pass it.
     private var skipToSeconds: Double = -1
+    /// What this session has read, and how it ended, as `LibavFrameSource`'s. Per stream: `rebindOnPump` replaces it.
+    private var readTracker = LibavReadTracker()
+
+    /// The sound stopped being readable before the end of its track, as `LibavFrameSource.onReadFailure`. Its `lastFrame` is
+    /// where the sound ends. Called on the pump queue. Set before `arm`.
+    public var onReadFailure: ((LibavReadTracker.Failure) -> Void)?
 
     /// The source's channel layout in CoreAudio's DESCRIPTIONS spelling, built once in `open()`
     /// from `par.ch_layout`, or nil when the container named nothing this can translate. Attached
@@ -240,6 +247,8 @@ public final class LibavAudioSource: @unchecked Sendable {
         self.timeBase = stream.pointee.time_base
         let st = stream.pointee.start_time
         self.startTimeTicks = (st == Int64.min) ? 0 : st
+        LibavDeclaredEnd.readOnly(monitored.index, of: ctx!)
+        self.readTracker = LibavDeclaredEnd.tracker(ctx!, stream, url: url)
         self.sampleRate = par.pointee.sample_rate
         self.channels = par.pointee.ch_layout.nb_channels
 
@@ -401,6 +410,7 @@ public final class LibavAudioSource: @unchecked Sendable {
         let renderer = pacingRenderer
         let emit = onAudioFrame
         let tee = onDecoded
+        let failed = onReadFailure
         let current = isCurrent
         // One look-ahead per arm: a re-arm (seek, stream switch) starts empty, and the retired
         // arm's held buffers are dropped the first time its block sees `current()` false.
@@ -411,7 +421,7 @@ public final class LibavAudioSource: @unchecked Sendable {
             let outcome = lookahead.service(
                 isReady: { renderer.isReadyForMoreMediaData },
                 isCurrent: current,
-                next: { self.nextFrame() },
+                next: { self.nextTracked(isCurrent: current, failed: failed) },
                 ingest: { tee?($0) },
                 enqueue: { emit?($0) })
             if outcome == .ended { renderer.stopRequestingMediaData() }
@@ -516,6 +526,8 @@ public final class LibavAudioSource: @unchecked Sendable {
         timeBase = stream.pointee.time_base   // a different stream may keep time differently
         let st = stream.pointee.start_time
         startTimeTicks = (st == Int64.min) ? 0 : st
+        LibavDeclaredEnd.readOnly(streamIndex, of: fmtCtx)
+        readTracker = LibavDeclaredEnd.tracker(fmtCtx, stream, url: url)
         sampleRate = par.pointee.sample_rate  // read BEFORE the latch above is rebuilt — see `ensureSwr`
         channels = par.pointee.ch_layout.nb_channels
         channelLayoutData = Self.declaredChannelLayout(&par.pointee.ch_layout)
@@ -524,12 +536,30 @@ public final class LibavAudioSource: @unchecked Sendable {
     }
 
     private func seekOnPump(toSeconds time: Double) {
+        readTracker.begin(at: time)
         guard let fmtCtx, let codecCtx else { return }
         let target = startTimeTicks
             + Int64((time * Double(timeBase.den) / Double(timeBase.num)).rounded())
         av_seek_frame(fmtCtx, audioStreamIndex, target, AVSEEK_FLAG_BACKWARD)
         avcodec_flush_buffers(codecCtx)
         skipToSeconds = time
+    }
+
+    /// `nextFrame`, noting what it read. Its first nil is the end of the track, or a read that stopped short of it.
+    private func nextTracked(isCurrent: () -> Bool, failed: ((LibavReadTracker.Failure) -> Void)?) -> CMSampleBuffer? {
+        guard let sb = nextFrame() else {
+            if isCurrent() {
+                if let failure = readTracker.failure() { failed?(failure) }
+                else if let note = readTracker.endNote() { NSLog("[PLAYBACK] audio read to the end with errors: %@", note) }
+            }
+            return nil
+        }
+        // The END of the buffer: what the banner says is where the sound stops.
+        let duration = TapLookahead.duration(of: sb)
+        if let recovered = readTracker.frame(at: CMSampleBufferGetPresentationTimeStamp(sb).seconds + duration, duration: 0) {
+            NSLog("[PLAYBACK] audio: %@", recovered)
+        }
+        return sb
     }
 
     private func nextFrame() -> CMSampleBuffer? {
@@ -550,12 +580,12 @@ public final class LibavAudioSource: @unchecked Sendable {
                 if sb != nil { return sb }
                 continue   // conversion produced no samples; keep decoding
             }
-            if ret == Self.errEOF { return nil }
-            if ret != Self.errEAGAIN { return nil }
+            if ret != Self.errEAGAIN { readTracker.ended(ret); return nil }   // drained, or an unexpected decode error
             let rret = av_read_frame(fmtCtx, pkt)
-            if rret < 0 { _ = avcodec_send_packet(codecCtx, nil); continue }
+            if rret < 0 { readTracker.ended(rret); _ = avcodec_send_packet(codecCtx, nil); continue }
             if pkt.pointee.stream_index == audioStreamIndex {
-                _ = avcodec_send_packet(codecCtx, pkt)
+                let sent = avcodec_send_packet(codecCtx, pkt)
+                if sent < 0, sent != Self.errEAGAIN, sent != Self.errEOF { readTracker.packetFailed(sent) }
             }
             av_packet_unref(pkt)
         }

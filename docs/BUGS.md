@@ -4189,11 +4189,51 @@ with every sample damaged gets the "couldn’t read" banner; an undamaged file t
 **Not verified.** A Mac without H.264 4:2:2 hardware: whether its reader fails at the start or on the first frame (both are handled),
 with which code, and the "can’t decode" banner on screen. Software-only decode on the M4 Max stands in for it in the tests.
 
-**Same gap elsewhere, NOT fixed (by reading):**
-- **libav (MXF, DNx, routed `.mov`):** `LibavFrameSource.nextFrame()` returns nil for the end, a read error (`av_read_frame` < 0) and an
-  unexpected decoder error alike, ignores `avcodec_send_packet`'s result, and its pump treats nil as the end of the file.
-- **AVFoundation audio:** the audio pump in `beginAudioReading` ends on nil without reading the status, so a damaged audio track goes
-  silent partway with no notice.
+### Follow-up, 2026-12-23: the libav path, and the sound (uncommitted at the time of writing)
+
+**Reproduced on HEAD** (`2c80c20`, Profile, guarded). Fixtures and scripts in `~/Code/_scratch/manifold-libavfail`: 6 s 1080p24 clips, cut or
+damaged at 2 s, in ProRes MXF, DNxHR MXF and a `.mov` rerouted by `ContainerSlackRoute`, plus an H.264 `.mov` with damaged AAC.
+
+| Case | HEAD | Now |
+|---|---|---|
+| Truncated, all three | Picture stops at 2.0 s, the clock runs to 6 s, nothing logged. Again on each loop. | Logged each time, picture banner once |
+| 24 damaged packets, all three | **Not a stop.** The picture holds for the second, then goes on | The same, and one log line |
+| 1 damaged packet, all three | One frame held | The same, and one log line |
+| Damaged AAC (AVFoundation) | Sound stops, picture goes on, nothing logged | Logged, sound banner once |
+
+**What libav reports** (a probe linked to the vendored libraries). Truncation is always a clean `AVERROR_EOF` from `av_read_frame`. A
+damaged packet fails in `avcodec_send_packet` and the next good one decodes. An error out of `avcodec_receive_frame` was seen only in the
+drain at the end of the file.
+
+**Fix.**
+- `LibavReadTracker` (`CodecSupport`), one in each libav pump, notes the last frame, the end code and the refused packets.
+  `VideoReadEnd.init(libavCode:…)` calls the read failed when it stopped more than 0.5 s (or two frames) short of the end the stream
+  declares; with no declared end, only for a code other than EOF. Under that, a code is logged and nothing is shown.
+- **What keeps a healthy file quiet.** An MXF that still has its footer partition or Random Index Pack is whole (`MXFWholeFile`), so a clean
+  EOF is its end whatever the times say. Needed: with no usable index table libav seeks by bit rate and labels frames with the time asked
+  for. A `.mov`'s declared end is capped at the last sample its table lists. A duration libav only estimated from the bit rate is ignored.
+- The sound: the AVFoundation audio pump reads the reader's status when it stops; the libav one uses the tracker. Banner: "Manifold
+  couldn’t read this file’s sound past 01:00:02:00. …"
+- One banner slot (`ReadFailure.banner`): the picture and the sound stopping within a second of each other are one fault, and the
+  picture's message stands for both. Further apart, both are said.
+- `.mov` / `.mp4` on the libav path: each pump now reads its own stream only (`LibavDeclaredEnd.readOnly`). Sound cut off at the end of
+  the file had stopped the picture too, at 3.0 s of 6.
+
+**Known limits.**
+- In a truncated file the sound is read further ahead, so its banner can show for about a second before the picture's replaces it.
+- Seeks in a truncated MXF with no index table land by bit rate: the picture and its timecode disagree there. libav's, as before.
+- A bad packet in the last moments of a file: decoding is threaded and the pump ends at the first error in the drain, so up to a thread's worth
+  of good frames after it is not shown (6 in the fixture). As before; now logged, with a banner only past 0.5 s.
+- An MXF cut short whose header never stated a duration can't be told from a whole one: no banner.
+- AAC damage: AVFoundation gave up as much as 0.7 s before the damage. The banner says where the sound really stopped.
+- A read error from a drive that goes away was not reproduced; the tracker's tests cover the code path.
+
+**Verified** in guarded Profile builds. The damaged files above, with the banner closed on a truncated MXF, a truncated rerouted `.mov` and the
+AAC file: it does not return on the next loop. A header declaring 5 s too much: no banner. Healthy, played to the
+end, no banner and no failure line: ten libav files (seven MXF, two DNx `.mov`, a rerouted `.mov`) and twelve AVFoundation ones, audio-only
+included. The damaged MXF and AAC runs, and three of the twelve, predate the last change (`readOnly`, `.mov` on the libav path only). By reader only, outside the app: every other movie and sound fixture, except that two very long
+files had only their sound read and `ref-nob.ts` was not read. All MXFs under `fixtures/` and `TEST FLIP` pass `MXFWholeFile`, bar the deliberate
+`not-media.mxf`. Tests: `LibavReadTrackerTests`, `ReadFailureTests`.
 
 ---
 

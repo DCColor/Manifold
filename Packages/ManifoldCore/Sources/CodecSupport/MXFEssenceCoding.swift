@@ -116,7 +116,7 @@ public enum MXFEssenceCoding {
 
     // MARK: - KLV
 
-    private static let partitionPrefix: [UInt8] = [0x06, 0x0e, 0x2b, 0x34, 0x02, 0x05, 0x01, 0x01, 0x0d, 0x01, 0x02, 0x01, 0x01]
+    static let partitionPrefix: [UInt8] = [0x06, 0x0e, 0x2b, 0x34, 0x02, 0x05, 0x01, 0x01, 0x0d, 0x01, 0x02, 0x01, 0x01]
     private static let essencePrefix: [UInt8] = [0x06, 0x0e, 0x2b, 0x34, 0x01, 0x02, 0x01, 0x01, 0x0d, 0x01, 0x03, 0x01]
 
     /// The header partition pack: the first partition pack key (byte 14 = 0x02, header) within the run-in limit. Returns where its
@@ -134,6 +134,19 @@ public enum MXFEssenceCoding {
             return (value + len, Int(hbc))
         }
         return nil
+    }
+
+    /// The header partition pack's FooterPartition as an offset into the file (the pack counts from itself, after any run-in);
+    /// 0 when the writer never filled it in, nil when there is no header partition pack.
+    static func footerPartition(in b: [UInt8]) -> Int? {
+        let limit = min(b.count - 16, maxRunIn)
+        guard limit >= 0, let i = (0...limit).first(where: { b[$0] == 0x06 && Array(b[$0..<$0 + 13]) == partitionPrefix && b[$0 + 13] == 0x02 }),
+              let (len, lenSize) = berLength(b, at: i + 16) else { return nil }
+        let at = i + 16 + lenSize + 24
+        guard len >= 32, at + 8 <= b.count else { return nil }
+        let footer = b[at..<at + 8].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        guard footer > 0 else { return 0 }
+        return footer < UInt64(Int.max / 2) ? i + Int(footer) : nil
     }
 
     /// Every 16-byte static tag 0x3201 in the local sets between `start` and `end`, stopping at a later partition pack or an

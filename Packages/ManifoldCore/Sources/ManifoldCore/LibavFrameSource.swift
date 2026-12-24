@@ -4,6 +4,7 @@ import CoreVideo
 @preconcurrency import AVFoundation
 import CFFmpeg
 import ColorimetryModel   // ContainerColorPolicy — the container drives the picture
+import CodecSupport       // LibavReadTracker — why a read ended
 
 /// A `FrameSource` that decodes with static libav (FFmpeg) instead of
 /// AVFoundation/VideoToolbox — for formats VT can't decode (DNxHR → -12906).
@@ -100,6 +101,10 @@ public final class LibavFrameSource: @unchecked Sendable {
     }
 
     public var onVideoFrame: ((CMSampleBuffer) -> Void)?
+
+    /// The CURRENT session's read stopped before the end of the file (`LibavReadTracker.failure`); never for the end of the
+    /// file, a skipped bad packet or a superseded session. Called on the pump queue after the pump has stopped. Set before `arm`.
+    public var onReadFailure: ((LibavReadTracker.Failure) -> Void)?
 
     /// The display queue's backpressure, as `FileFrameSource.sinkGate`. Set by the owner before `arm`.
     public var sinkGate: VideoSinkGate?
@@ -228,6 +233,8 @@ public final class LibavFrameSource: @unchecked Sendable {
     /// After a seek, frames earlier than this (seconds) are decoded-and-discarded so
     /// playback resumes exactly at the target. pumpQueue-only. -1 = no skip pending.
     private var skipToSeconds: Double = -1
+    /// What this session has read, and how it ended. pumpQueue-only after `open()`.
+    private var readTracker = LibavReadTracker()
 
     // AVERROR codes (macros that don't import to Swift): AVERROR(EAGAIN) = -EAGAIN;
     // AVERROR_EOF = -FFERRTAG('E','O','F',' ').
@@ -392,6 +399,8 @@ public final class LibavFrameSource: @unchecked Sendable {
             }
             return (nil, "container duration")
         }()
+        LibavDeclaredEnd.readOnly(vIdx, of: ctx!)
+        readTracker = LibavDeclaredEnd.tracker(ctx!, stream, url: url, frameDuration: frameDuration?.seconds ?? 0)
         var codecName = String(cString: avcodec_get_name(cid))
         if codecName == "dnxhd" { codecName = "DNxHR" }
         func cicp(_ raw: some BinaryInteger) -> Int? {   // 0 reserved, 2 unspecified → nil
@@ -497,6 +506,7 @@ public final class LibavFrameSource: @unchecked Sendable {
     private func armRequest(isCurrent: @escaping @Sendable () -> Bool) {
         let renderer = pacingRenderer
         let emit = onVideoFrame
+        let failed = onReadFailure
         let current = isCurrent
         let gate = sinkGate
         let queue = pumpQueue
@@ -542,7 +552,18 @@ public final class LibavFrameSource: @unchecked Sendable {
                     watch?.exit(.endOfStream, detail: "libav nextFrame returned nil")
                     #endif
                     activity?.ended()
-                    renderer.stopRequestingMediaData(); return   // genuine end-of-stream
+                    renderer.stopRequestingMediaData()
+                    // The end of the file, or a read that stopped short of it (docs/BUGS.md, "a file that stops decoding
+                    // partway"). `current()`: a seek or a close that landed meanwhile owns the window now.
+                    if current() {
+                        if let failure = source.readTracker.failure() { failed?(failure) }
+                        else if let note = source.readTracker.endNote() { NSLog("[PLAYBACK] video read to the end with errors: %@", note) }
+                    }
+                    return
+                }
+                if let recovered = source.readTracker.frame(at: CMSampleBufferGetPresentationTimeStamp(sb).seconds,
+                                                            duration: CMSampleBufferGetDuration(sb).seconds) {
+                    NSLog("[PLAYBACK] video: %@", recovered)
                 }
                 emit?(sb)
                 #if MANIFOLD_CARDCLOCK
@@ -581,6 +602,7 @@ public final class LibavFrameSource: @unchecked Sendable {
     // MARK: - Decode + seek (pumpQueue only)
 
     private func seekOnPump(toSeconds time: Double) {
+        readTracker.begin(at: time)
         guard let fmtCtx, let codecCtx else { return }
         let target = startTimeTicks
             + Int64((time * Double(timeBase.den) / Double(timeBase.num)).rounded())
@@ -609,18 +631,22 @@ public final class LibavFrameSource: @unchecked Sendable {
                 skipToSeconds = -1
                 let sb = convert(frame, pts: ptsCMTime(ts), duration: durationCMTime(frame))
                 av_frame_unref(frame)
+                if sb == nil { readTracker.ended(-Int32(ENOMEM)) }   // no picture buffer: ends the pump, so say so
                 return sb
             }
-            if ret == Self.errEOF { return nil }
-            if ret != Self.errEAGAIN { return nil }            // unexpected decode error
+            if ret != Self.errEAGAIN { readTracker.ended(ret); return nil }   // drained, or an unexpected decode error
             // Decoder wants input: feed one packet (NULL at input EOF to drain).
             let rret = av_read_frame(fmtCtx, pkt)
-            if rret < 0 { _ = avcodec_send_packet(codecCtx, nil); continue }
-            if pkt.pointee.stream_index == videoStreamIndex {
-                _ = avcodec_send_packet(codecCtx, pkt)
-            }
+            if rret < 0 { readTracker.ended(rret); _ = avcodec_send_packet(codecCtx, nil); continue }
+            if pkt.pointee.stream_index == videoStreamIndex { send(pkt, to: codecCtx) }
             av_packet_unref(pkt)
         }
+    }
+
+    /// Hand libav a packet. One it refuses is damaged: counted for the log, and the next packet carries on.
+    private func send(_ pkt: UnsafeMutablePointer<AVPacket>, to codecCtx: UnsafeMutablePointer<AVCodecContext>) {
+        let ret = avcodec_send_packet(codecCtx, pkt)
+        if ret < 0, ret != Self.errEAGAIN, ret != Self.errEOF { readTracker.packetFailed(ret) }
     }
 
     /// The DNxHR 4:4:4 route: read compressed packets with libav, decode them with Apple's plug-in.
@@ -635,7 +661,7 @@ public final class LibavFrameSource: @unchecked Sendable {
         guard let fmtCtx, let codecCtx, let pkt, let decoder = vtDecoder else { return nil }
         while true {
             let rret = av_read_frame(fmtCtx, pkt)
-            if rret < 0 { return nil }                          // EOF: let the libav loop drain
+            if rret < 0 { readTracker.ended(rret); return nil }   // let the libav loop drain
             guard pkt.pointee.stream_index == videoStreamIndex else {
                 av_packet_unref(pkt); continue
             }
@@ -666,7 +692,7 @@ public final class LibavFrameSource: @unchecked Sendable {
                 // untrustworthy, at the same instant and for the same reason.
                 setRouteState(bufferRange: declaredRangeAtOpen,
                               caveat: DNxHRVideoToolboxDecoder.PictureCaveat.short)
-                _ = avcodec_send_packet(codecCtx, pkt)
+                send(pkt, to: codecCtx)
                 av_packet_unref(pkt)
                 return nil
             }
@@ -710,7 +736,7 @@ public final class LibavFrameSource: @unchecked Sendable {
         guard let fmtCtx, let codecCtx, let pkt, let decoder = proResDecoder else { return nil }
         while true {
             let rret = av_read_frame(fmtCtx, pkt)
-            if rret < 0 { return nil }                          // EOF: let the libav loop drain
+            if rret < 0 { readTracker.ended(rret); return nil }   // let the libav loop drain
             guard pkt.pointee.stream_index == videoStreamIndex else {
                 av_packet_unref(pkt); continue
             }
@@ -735,7 +761,7 @@ public final class LibavFrameSource: @unchecked Sendable {
                 }
                 decoder.shutdown()
                 proResDecoder = nil
-                _ = avcodec_send_packet(codecCtx, pkt)
+                send(pkt, to: codecCtx)
                 av_packet_unref(pkt)
                 return nil
             }

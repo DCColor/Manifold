@@ -1,6 +1,7 @@
 //
 //  ReadFailure.swift — what the window says when a file's video reader fails (docs/BUGS.md, "a file that stops decoding
-//  partway"). Two answers: this Mac can't decode the format, or the file couldn't be read past a point.
+//  partway"). Two answers: this Mac can't decode the format, or the file couldn't be read past a point. The sound has the
+//  second one only (`soundMessage`).
 //
 //  ── THE CODE ALONE NEVER SAYS "THIS MAC CAN'T" ─────────────────────────────────────────
 //  The rule is `LiveDecodeFailure`'s: only VideoToolbox's own "no decoder for this format" codes mean that. −8969, which
@@ -69,5 +70,20 @@ public enum ReadFailure: Equatable, Sendable {
         case .unreadable(nil):
             return "Manifold couldn’t read this file’s picture. The file may be damaged or incomplete."
         }
+    }
+
+    /// The sound's reader stopped before the end; the picture carries on. `past`: where the sound ends, nil when none was read.
+    public static func soundMessage(past: String?) -> String {
+        guard let past else { return "Manifold couldn’t read this file’s sound. The file may be damaged or incomplete." }
+        return "Manifold couldn’t read this file’s sound past \(past). The file may be damaged or incomplete there. "
+            + "Later parts may still play."
+    }
+
+    /// The one banner slot, when the picture and the sound of a file both fail. Stopping within a second of each other is one
+    /// fault (a truncated file), and the picture's message stands for both. Apart, both are said. nil: leave it as it is.
+    /// `showing` is what the banner says now, nil once closed; `stop` and `otherStop` are where the two reads stopped.
+    public static func banner(adding message: String, isPicture: Bool, stop: Double, otherStop: Double?, showing: String?) -> String? {
+        if let otherStop, abs(stop - otherStop) < 1 { return isPicture ? message : nil }
+        return showing.map { $0 + " " + message } ?? message
     }
 }

@@ -120,4 +120,25 @@ final class ReadFailureTests: XCTestCase {
         XCTAssertEqual(ReadFailure.codes(error(-11821, under: -12137)), "AVFoundationErrorDomain -11821 / NSOSStatusErrorDomain -12137")
         XCTAssertEqual(ReadFailure.codes(nil), "no error given")
     }
+
+    // MARK: The sound, and one banner for both
+
+    func testTheSoundsWords() {
+        XCTAssertEqual(ReadFailure.soundMessage(past: "01:00:02:00"),
+                       "Manifold couldn’t read this file’s sound past 01:00:02:00. The file may be damaged or incomplete there. Later parts may still play.")
+        XCTAssertEqual(ReadFailure.soundMessage(past: nil), "Manifold couldn’t read this file’s sound. The file may be damaged or incomplete.")
+    }
+
+    func testOneFaultGetsOneMessageThePictures() {
+        // A truncated file, in either order: the sound is read ahead of the picture, so it can fail first.
+        XCTAssertNil(ReadFailure.banner(adding: "S", isPicture: false, stop: 2.0, otherStop: 1.96, showing: "P"))
+        XCTAssertEqual(ReadFailure.banner(adding: "P", isPicture: true, stop: 1.96, otherStop: 2.0, showing: "S"), "P")
+        XCTAssertNil(ReadFailure.banner(adding: "S", isPicture: false, stop: 2.0, otherStop: 1.96, showing: nil), "closed stays closed")
+    }
+
+    func testTwoFaultsAreBothSaid() {
+        XCTAssertEqual(ReadFailure.banner(adding: "S", isPicture: false, stop: 50, otherStop: 10, showing: "P"), "P S")
+        XCTAssertEqual(ReadFailure.banner(adding: "S", isPicture: false, stop: 50, otherStop: 10, showing: nil), "S")
+        XCTAssertEqual(ReadFailure.banner(adding: "P", isPicture: true, stop: 10, otherStop: nil, showing: nil), "P")
+    }
 }

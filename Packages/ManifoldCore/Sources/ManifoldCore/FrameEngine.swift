@@ -168,6 +168,11 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// `videoReadFailed` has raised its banner for this load. Once per file: every loop, and every seek back to the damage,
     /// fails again, and a closed banner must stay closed. Cleared with `playbackError` at the next load, and in `stop()`.
     private var readFailureAnnounced = false
+    /// The same, for the sound (`audioReadFailed`).
+    private var audioReadFailureAnnounced = false
+    /// Where the picture and the sound of this load stopped being readable, for the one banner they share (`ReadFailure.banner`).
+    private var pictureReadStop: Double?
+    private var soundReadStop: Double?
 
     /// Why THIS file's picture cannot be trusted, or nil when it can — a STANDING condition, true
     /// for as long as the file is open, shown as a row in the inspector.
@@ -2387,7 +2392,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         loadGeneration &+= 1
         stopCount &+= 1
         // This file's read failure leaves with it: a stream taking the window must not play under its banner.
-        if readFailureAnnounced { readFailureAnnounced = false; playbackError = nil }
+        if readFailureAnnounced || audioReadFailureAnnounced { playbackError = nil }
+        resetReadFailures()
         stopReverseJog()
         shuttleRate = 0
         applyAudioMute()
@@ -3017,7 +3023,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // the one on screen.
         playbackNotice = nil
         playbackError = nil
-        readFailureAnnounced = false
+        resetReadFailures()
         libavOpenFailed = false
         pictureCaveat = nil
         audioCaveat = nil
@@ -4100,6 +4106,16 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             ?? CMTime(seconds: time, preferredTimescale: 600)
         let startSeconds = frameGrid == nil ? time : start.seconds
         parkTransport(at: start)
+        // A read that stops before the end of the file: logged and shown, once per file, as on the AVFoundation path.
+        let generation = loadGeneration
+        libavSource?.onReadFailure = { [weak self] failure in
+            Task { @MainActor [weak self] in self?.libavVideoReadFailed(failure, start: startSeconds, generation: generation) }
+        }
+        libavAudioSource?.onReadFailure = { [weak self] failure in
+            Task { @MainActor [weak self] in
+                self?.audioReadFailed(failure.detail, soundEnd: failure.lastFrame, start: startSeconds, generation: generation)
+            }
+        }
         libavSource?.arm(fromSeconds: startSeconds, isCurrent: { session.isCurrent(token) })
         libavAudioSource?.arm(fromSeconds: startSeconds, isCurrent: { audioSession.isCurrent(audioToken) })
         if resumePlaying { play() }
@@ -5664,6 +5680,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         let aRenderer = audioRenderer
         let tap = audioTap          // thread-safe class, captured locally — no main-actor hop
         let session = audioSessionToken
+        let progress = AudioReadProgress()
+        let generation = loadGeneration
         // The tap look-ahead (§19.12): the tap is filled `TapLookahead.seconds` past what the
         // renderer has taken, so SDI never waits on the renderer's refill timer. One per arm —
         // this closure's — so a seek / switch drops it with the token. See `TapLookaheadPump`.
@@ -5700,7 +5718,21 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             let outcome = lookahead.service(
                 isReady: { aRenderer.isReadyForMoreMediaData },
                 isCurrent: { session.isCurrent(token) },
-                next: { newReader.status == .reading ? out.copyNextSampleBuffer() : nil },
+                next: {
+                    if newReader.status == .reading, let sb = out.copyNextSampleBuffer() {
+                        progress.end = CMSampleBufferGetPresentationTimeStamp(sb).seconds + TapLookahead.duration(of: sb)
+                        return sb
+                    }
+                    // Asked once per arm: the look-ahead never calls again after a nil. A cancel (seek, track switch,
+                    // close) is `.cancelled`, never a failure.
+                    if VideoReadEnd(newReader.status) == .failed, session.isCurrent(token) {
+                        let codes = ReadFailure.codes(newReader.error), end = progress.end
+                        Task { @MainActor [weak self] in
+                            self?.audioReadFailed(codes, soundEnd: end, start: start.seconds, generation: generation)
+                        }
+                    }
+                    return nil
+                },
                 ingest: { tap.ingest($0, path: .avFoundation) },   // D4b-1 tee — does not alter the buffer
                 enqueue: enqueueAudio)
             #if MANIFOLD_CARDCLOCK
@@ -5736,11 +5768,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// `lastFrame` is the last frame this reader gave, nil when it gave none; `start` is where it began.
     private func videoReadFailed(_ error: Error?, lastFrame: Double?, start: Double, generation: Int) async {
         guard loadGeneration == generation else { return }
-        let codes = ReadFailure.codes(error)
-        NSLog("[PLAYBACK] video read failed %@: %@",
-              lastFrame.map { String(format: "after the frame at %.3f s", $0) } ?? String(format: "with no frame read from %.3f s", start), codes)
-        guard !readFailureAnnounced else { return }
-        readFailureAnnounced = true
+        guard noteVideoReadFailure(ReadFailure.codes(error), lastFrame: lastFrame, start: start) else { return }
 
         // Off the main actor: the capability check decodes a picture.
         let track = videoTrack
@@ -5756,7 +5784,54 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             }
         }.value
         guard loadGeneration == generation, readFailureAnnounced else { return }
-        playbackError = failure.message
+        showReadFailure(failure.message, isPicture: true)
+    }
+
+    /// The libav pump's read stopped before the end of the file: a read or decode error, or a truncated file. As
+    /// `videoReadFailed`, without the capability check: libav has its decoder open, so "this Mac can't" is never the answer.
+    private func libavVideoReadFailed(_ failure: LibavReadTracker.Failure, start: Double, generation: Int) {
+        guard loadGeneration == generation,
+              noteVideoReadFailure(failure.detail, lastFrame: failure.lastFrame, start: start) else { return }
+        let past = failure.lastFrame ?? (start > 0 ? start : nil)
+        showReadFailure(ReadFailure.unreadable(past: past.map { positionText(at: $0) }).message, isPicture: true)
+    }
+
+    /// Log it, every time. True the first time in this load, when it is also shown.
+    private func noteVideoReadFailure(_ detail: String, lastFrame: Double?, start: Double) -> Bool {
+        NSLog("[PLAYBACK] video read failed %@: %@",
+              lastFrame.map { String(format: "after the frame at %.3f s", $0) } ?? String(format: "with no frame read from %.3f s", start), detail)
+        guard !readFailureAnnounced else { return false }
+        readFailureAnnounced = true
+        pictureReadStop = lastFrame ?? start
+        return true
+    }
+
+    /// The audio reader stopped before the end of the track, on either path. The picture and the clock carry on.
+    /// `soundEnd` is where the sound this reader gave ends, nil when it gave none; `start` is where it began.
+    private func audioReadFailed(_ detail: String, soundEnd: Double?, start: Double, generation: Int) {
+        guard loadGeneration == generation else { return }
+        NSLog("[PLAYBACK] audio read failed %@: %@",
+              soundEnd.map { String(format: "after %.3f s", $0) } ?? String(format: "with no sound read from %.3f s", start), detail)
+        guard !audioReadFailureAnnounced else { return }
+        audioReadFailureAnnounced = true
+        soundReadStop = soundEnd ?? start
+        let past = soundEnd ?? (start > 0 ? start : nil)
+        showReadFailure(ReadFailure.soundMessage(past: past.map { positionText(at: $0) }), isPicture: false)
+    }
+
+    private func showReadFailure(_ message: String, isPicture: Bool) {
+        guard let stop = isPicture ? pictureReadStop : soundReadStop,
+              let text = ReadFailure.banner(adding: message, isPicture: isPicture, stop: stop,
+                                            otherStop: isPicture ? soundReadStop : pictureReadStop, showing: playbackError)
+        else { return }
+        playbackError = text
+    }
+
+    private func resetReadFailures() {
+        readFailureAnnounced = false
+        audioReadFailureAnnounced = false
+        pictureReadStop = nil
+        soundReadStop = nil
     }
 
     /// A position for a sentence: the source timecode, else elapsed time.
@@ -6048,4 +6123,9 @@ private final class Stage2StopTicket: @unchecked Sendable {
         own.rate = 0
         return true
     }
+}
+
+/// Where the sound an audio reader has given so far ends. One per arm, touched only on the audio pump queue.
+private final class AudioReadProgress: @unchecked Sendable {
+    var end: Double?
 }
