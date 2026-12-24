@@ -2597,6 +2597,9 @@ scale: it adds 64 and clips (512 → 576), so the original codes cannot be recov
 - 4K 59.94 for 13 s (H.264 8-bit 4:2:0, HEVC 10-bit 4:2:0 and 4:2:2): 0 dropped, 0 late, on HEAD and on the fix.
 - `FullRangeFileTests`: on HEAD's logic every test of the fix fails and the two controls pass.
 
+**Confirmed 2026-12-23 against DaVinci Resolve** (Robbie; `FX30.0376_S003.MP4`, H.264 4:2:2 10-bit full range; Data Levels Auto, no color
+management): Y waveform and RGB parade identical, with Full-Range Chroma at its Resolve default.
+
 **ProRes is not affected.** A video-range request returns ProRes's stored codes whatever its flag says.
 
 **Not verified in the app:** the fallback and the reader retry (unit tests only; no file here triggers them), and thumbnails and Share
