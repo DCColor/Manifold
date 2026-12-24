@@ -320,6 +320,8 @@ let package = Package(
         // as FileChroma: ManifoldCore does the libav read and calls in here.
         .target(
             name: "CodecSupport",
+            // The live decoder's failure rule and the SPS's chroma and bit depth (ReadFailure, DecodeCapability).
+            dependencies: ["ColorimetryModel", "SPSColor"],
             path: "Sources/CodecSupport",
             swiftSettings: [
                 .swiftLanguageMode(.v5)
@@ -327,7 +329,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CodecSupportTests",
-            dependencies: ["CodecSupport"],
+            dependencies: ["CodecSupport", "SPSColor"],
             path: "Tests/CodecSupportTests",
             swiftSettings: [
                 .swiftLanguageMode(.v5)
@@ -969,7 +971,7 @@ let package = Package(
         .target(
             name: "ManifoldCore",
             dependencies: ["CFFmpeg", "ScopeCompute", "AudioResample", "LiveAudioResample", "CardClock", "SyncCalibration", "LiveDiagnostics",
-                           "FileAudioLookahead", "StartupRealign", "FileChroma", "ColorimetryModel", "CodecSupport",
+                           "FileAudioLookahead", "StartupRealign", "FileChroma", "SPSColor", "ColorimetryModel", "CodecSupport",
                            "ContainerRepair", "FrameGrid", "AudioOutputLayout", "FileScan", "PictureGeometry",
                            "AudioFileInfo", "StillImageInfo", "SMPTETimecode", "FrameGrab",
                            // The start-timecode precedence and its user-data / XMP readers (CHAPTER_MARKERS_PLAN §13).

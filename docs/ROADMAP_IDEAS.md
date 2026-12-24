@@ -562,14 +562,34 @@ Probe findings (`vt422probe`, one built-in IDR per format, kept outside the repo
 - HEVC Main 4:2:2 10-bit: hardware decode yes (`p422`), and also in software (`x422`).
 - Matches the 2026-10-10 audit (`COLOR_MANAGEMENT_FINDINGS.md` §6.10). Other chips are not measured and must not be inferred from the M4 Max: run the probe on each Mac in question and add its row to the probe's README.
 
+Scope (Robbie, 2026-12-23):
+- Intra and long GOP ship together. Long GOP is the larger part: the ProRes and DNxHR routes assume every packet stands alone, so B-frames
+  need reordering, and seek and scrub must decode forward from the previous keyframe.
+- Waits on camera originals. The test volume has none: its one XAVC MXF (1080p23.98 long GOP) and one AS-11 MXF (1080i25 intra) are Adobe
+  Media Encoder exports. Needed: XAVC-I and XAVC Long GOP MXF from a camera, and an HEVC MXF if one exists.
+
 Must:
+- Read the chroma and bit depth from the SPS. Without a decoder libav states no `pix_fmt`, so today both MXFs resolve to "unknown" and 4:2:0.
 - Decode at the source's own chroma, requesting `x420` / `x422` / `x444` (native chroma rule, `CLAUDE.md`; native hardware output is packed `p422`, which Metal cannot sample).
-- An H.264 4:2:2 MXF on a Mac without the hardware refuses with a banner, using the live decoder's rule for −8969 (`LiveDecodeFailure`: a data error, so it is not refused on the code alone).
+- An H.264 4:2:2 MXF on a Mac without the hardware refuses with a banner, using the live decoder's rule for −8969 (`LiveDecodeFailure`: a data error, so it is not refused on the code alone). `DecodeCapability` and `ReadFailure` (`CodecSupport`, 2026-12-23)
+  already answer this for AVFoundation files; reuse them.
 - Scrub and playback take the format from the same resolver, so their frames stay byte-identical.
 
 The banner wording rule (0.9.6, `CodecSupport/UnsupportedCodec.swift`): name the codec as a person knows it ("H.264", "H.265", "JPEG 2000"); name the container too when Manifold plays that codec in another one ("H.264 in MXF": AVFoundation plays it in .mov and MP4); say "yet" only for what the roadmap plans (JPEG 2000; H.264/H.265 in MXF until this ships). When Route B ships, H.264 and HEVC MXFs stop reaching this banner. A file this Mac can't decode (H.264 4:2:2 without the hardware) gets a banner that says this Mac can't decode it, not "yet".
 
 Size guess: Medium
+
+## Camera raw: Blackmagic RAW, ARRIRAW, Sony X-OCN
+Status: idea (Robbie, 2026-12-23)
+Version: 2027
+
+What: open camera raw. Today a Sony X-OCN MXF is named and refused; what is known of its labels, and why ARRIRAW in MXF is not named yet,
+is in docs/BUGS.md, *a camera-raw MXF says "an unrecognized codec"*.
+
+Next: per format, which SDK decodes it and on what license terms (UNKNOWN for all three), then what raw development means for a reference
+player: which color space and transfer the picture is shown in, and who chooses. Until a format ships, its banner never says "yet"
+(the wording rule under Route B).
+Size guess: ?
 
 ## Audio stats: loudness, thresholds and report export
 Status: idea (2026-12-04)

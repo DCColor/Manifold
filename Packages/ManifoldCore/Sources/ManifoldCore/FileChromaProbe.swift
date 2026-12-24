@@ -3,6 +3,7 @@ import CoreMedia
 import CFFmpeg
 import ColorimetryModel
 import FileChroma
+import SPSColor
 
 /// The app's DEBUG chroma switch, pushed in at launch.
 ///
@@ -39,6 +40,13 @@ enum FileChromaProbe {
                                           force420: policy.force420, forceReason: policy.reason,
                                           eightBitSource: FileChromaResolver.eightBitSource(
                                             codecType: CMFormatDescriptionGetMediaSubType(fmt), atoms: atoms))
+    }
+
+    /// The chroma and bit depths in an H.264 or HEVC file's SPS; nil for every other codec, and when it cannot be read.
+    static func spsFormat(of fmt: CMFormatDescription) -> SPSFormat? {
+        let atoms = Self.atoms(of: fmt)
+        if let avcC = atoms["avcC"] { return FileChromaResolver.h264Format(avcC: avcC) }
+        return atoms["hvcC"].flatMap { FileChromaResolver.hevcFormat(hvcC: $0)?.neutral }
     }
 
     /// libav files (DNx in `.mov`, every MXF): the first video stream's `pix_fmt`, through

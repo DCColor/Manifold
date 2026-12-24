@@ -154,7 +154,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     @Published public var playbackNotice: String?
 
     /// Why THIS file could not be opened at all, or nil — an ERROR, so it STANDS until the user closes it or another file
-    /// is opened (naming decision D7), unlike `playbackNotice`, which hides after 9 s. Today's one producer: a video codec
+    /// is opened (naming decision D7), unlike `playbackNotice`, which hides after 9 s. Also a file whose video reader failed
+    /// partway (`videoReadFailed`), which stays open: its sound and its good parts still play. The first producer: a video codec
     /// with no decoder in this build, JPEG 2000 above all (docs/J2K_IMF_DCP_AUDIT.md Stage 0). Until 0.9.6 that file
     /// opened to nothing, with only a log line. Cleared by the UI when closed, and on the next load.
     @Published public var playbackError: String?
@@ -163,6 +164,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// `playbackError` again, so a closed banner came back on each scrub (2026-12-03), and a file that failed to open is
     /// not opened by a seek. Cleared at the commit of the next load, so reopening the file tries again and says so again.
     private var libavOpenFailed = false
+
+    /// `videoReadFailed` has raised its banner for this load. Once per file: every loop, and every seek back to the damage,
+    /// fails again, and a closed banner must stay closed. Cleared with `playbackError` at the next load, and in `stop()`.
+    private var readFailureAnnounced = false
 
     /// Why THIS file's picture cannot be trusted, or nil when it can — a STANDING condition, true
     /// for as long as the file is open, shown as a row in the inspector.
@@ -2381,6 +2386,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // has moved. The generation bump also retires the inspection Tasks, which belong to the departed file.
         loadGeneration &+= 1
         stopCount &+= 1
+        // This file's read failure leaves with it: a stream taking the window must not play under its banner.
+        if readFailureAnnounced { readFailureAnnounced = false; playbackError = nil }
         stopReverseJog()
         shuttleRate = 0
         applyAudioMute()
@@ -2827,9 +2834,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     ///   * **THE MEDIA THAT WAS LOADED IS GONE.** The deck is describing something that can no
     ///     longer draw, so leaving `hasMedia` true would show a transport over a dead file.
     ///
-    /// Only the second warrants emptying the deck, and nothing in this engine detects it today —
-    /// no path re-checks a file that is already playing. If one is ever added (a reader that dies
-    /// mid-playback, a `reinspect` that finds the file gone), it needs the destructive counterpart,
+    /// Only the second warrants emptying the deck, and nothing in this engine detects it today. A video
+    /// reader that dies mid-playback is detected (`videoReadFailed`) but keeps the deck: the sound and the
+    /// parts past the damage still play. If a path is ever added that finds the file itself gone (a
+    /// `reinspect`, say), it needs the destructive counterpart,
     /// and the fields listed above are what it has to clear — `hasMedia` above all, since that is
     /// what the UI keys its empty state off (`hasSource = engine.hasMedia || activeLiveSource`),
     /// and the colour tags, since a stale source colourspace is invisible until the NEXT source is
@@ -3009,6 +3017,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // the one on screen.
         playbackNotice = nil
         playbackError = nil
+        readFailureAnnounced = false
         libavOpenFailed = false
         pictureCaveat = nil
         audioCaveat = nil
@@ -5722,6 +5731,41 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         }
     }
 
+    /// The video reader failed (`AVAssetReader.Status.failed`): log it, and say so once per file (docs/BUGS.md, "a file that
+    /// stops decoding partway"). The transport is left alone: the sound runs on, and a seek past the damage plays.
+    /// `lastFrame` is the last frame this reader gave, nil when it gave none; `start` is where it began.
+    private func videoReadFailed(_ error: Error?, lastFrame: Double?, start: Double, generation: Int) async {
+        guard loadGeneration == generation else { return }
+        let codes = ReadFailure.codes(error)
+        NSLog("[PLAYBACK] video read failed %@: %@",
+              lastFrame.map { String(format: "after the frame at %.3f s", $0) } ?? String(format: "with no frame read from %.3f s", start), codes)
+        guard !readFailureAnnounced else { return }
+        readFailureAnnounced = true
+
+        // Off the main actor: the capability check decodes a picture.
+        let track = videoTrack
+        let past = lastFrame ?? (start > 0 ? start : nil)
+        let pastText = past.map { positionText(at: $0) }
+        let failure = await Task.detached(priority: .userInitiated) { () -> ReadFailure in
+            let fmt = try? await track?.load(.formatDescriptions).first
+            let format = fmt.flatMap { FileChromaProbe.spsFormat(of: $0) }
+            return ReadFailure.judge(readFrames: lastFrame != nil, past: pastText, error: error, format: format) {
+                let answer = DecodeCapability.check(format)
+                NSLog("[PLAYBACK] decode capability for %@: %@", format.map { "\($0)" } ?? "no known format", "\(answer)")
+                return answer
+            }
+        }.value
+        guard loadGeneration == generation, readFailureAnnounced else { return }
+        playbackError = failure.message
+    }
+
+    /// A position for a sentence: the source timecode, else elapsed time.
+    private func positionText(at seconds: Double) -> String {
+        if let tc = currentSourceTimecode(at: seconds) { return tc }
+        let tenths = Int((max(seconds, 0) * 10).rounded(.down))
+        return String(format: "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
+    }
+
     /// An OSStatus as its four-character code when it is one (`'fmt?'`), else as a number.
     private static func osStatusText(_ code: Int) -> String {
         let v = UInt32(truncatingIfNeeded: code)
@@ -5875,6 +5919,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             if videoPixelFormat != kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange {
                 chromaFallback(delivered: nil, requested: videoPixelFormat)
                 await beginReading(from: time, resumePlaying: resumePlaying, exactStart: exactStart)
+            } else {
+                await videoReadFailed(newReader.error, lastFrame: nil, start: start.seconds, generation: loadGeneration)
             }
             return
         }
@@ -5916,6 +5962,16 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             vRenderer.enqueue(sb)
             activity.enqueued(pts: CMSampleBufferGetPresentationTimeStamp(sb).seconds)
             frameTap?(sb)
+        }
+        // The reader failed partway: the pump has stopped, as at the end of the file. Logged and shown, once per file.
+        let generation = loadGeneration
+        let startSeconds = start.seconds
+        activeSource.onReadFailure = { [weak self] error in
+            let a = activity.snapshot()
+            let last = a.enqueuedSinceArm > 0 ? a.lastEnqueuedPTS : nil
+            Task { @MainActor [weak self] in
+                await self?.videoReadFailed(error, lastFrame: last, start: startSeconds, generation: generation)
+            }
         }
         self.currentSource = activeSource
         try? activeSource.start()

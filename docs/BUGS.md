@@ -4153,6 +4153,50 @@ The wiring itself (the sink calling it) is app code with no test target: the soa
 
 ---
 
+## ✅ FIXED 2026-12-23 (uncommitted at the time of writing; pending a real session) — PRE-EXISTING, ALL BUILDS — a file that stops decoding partway froze its picture with no banner and no log line
+
+**What happened.** When `AVAssetReader` failed partway (`status == .failed`), `FileFrameSource`'s pump took the nil sample as the end
+of the file. The picture froze while the clock and the sound ran on. Not the freeze in the next entry: there the reader was healthy.
+
+**Reproduced on HEAD** (`03b4802`, Profile, guarded). Fixtures: `make.sh` and `damage.py` in `~/Code/_scratch/manifold-readerfail`, a 12 s
+1080p24 clip with one second of samples (5 to 6 s, decode order) overwritten and the header whole.
+- **Reader alone:** H.264 4:2:0, H.264 4:2:2 10-bit, HEVC 4:2:2 10-bit and ProRes 422 HQ all end `.failed`, −11821 over −12137, up to three
+  frames before the damage. The undamaged file ends `.completed`.
+- **Playback (H.264):** the picture stops at about 4.9 s; the clock and sound run to 12.0 s and stop as at any end of file. Nothing logged.
+- **Loop:** wraps at 12.0 s and freezes again each time. **Seek past the damage:** plays normally.
+- **Scrub:** 55 of 61 bench positions delivered; the 6 empty ones leave the last picture up. It recovers outside the damage.
+- **SDI:** the output kept running with no error logged. That the card repeats the last frame is by reading, not captured on the wire.
+
+**Fix.** `VideoReadEnd` (`CodecSupport`) tells `.failed` from `.completed` and `.cancelled`. On a failure of the current session the pump
+stops exactly as before, then `FrameEngine.videoReadFailed` logs the codes and raises a standing error, once per file. The transport is
+not touched. A reader that will not start at 4:2:0 takes the same path; it was only logged before.
+
+**Which banner** (`ReadFailure`):
+- Frames were read: "Manifold couldn’t read this file’s picture past 01:00:04:21. …"
+- No frame, and either an error that names a missing decoder (`LiveDecodeFailure`'s codes, or AVFoundation's −11833) or a failed
+  capability check: "This file uses H.264 4:2:2 10-bit, which this Mac can’t decode."
+- Anything else, −8969 included: "Manifold couldn’t read this file’s picture. …"
+
+**The capability check** (`DecodeCapability`) decodes a built-in known-good picture of the file's codec, chroma and bit depth, with a plain
+4:2:0 one as the control. It asks whether this Mac can decode the format, NOT whether it has hardware: HEVC 4:2:2 decodes in software, so
+"no hardware" would be false there. Measured with hardware disabled (M4 Max, 2026-12-23): software decodes 8-bit 4:2:0 H.264 and all six
+HEVC formats; it refuses H.264 at 4:2:0 10-bit, 4:2:2 and 4:4:4. ProRes has no reference picture, so nothing is claimed for it.
+
+**Verified.** `VideoReadEndTests` (real readers: whole, damaged in three codecs, canceled) and `ReadFailureTests` (injected Mac). In a
+guarded Profile build: H.264, HEVC and ProRes each show the banner and log the codes; closed, it does not return on the next loop; a file
+with every sample damaged gets the "couldn’t read" banner; an undamaged file through seeks, end, loop, reverse and steps shows neither.
+
+**Not verified.** A Mac without H.264 4:2:2 hardware: whether its reader fails at the start or on the first frame (both are handled),
+with which code, and the "can’t decode" banner on screen. Software-only decode on the M4 Max stands in for it in the tests.
+
+**Same gap elsewhere, NOT fixed (by reading):**
+- **libav (MXF, DNx, routed `.mov`):** `LibavFrameSource.nextFrame()` returns nil for the end, a read error (`av_read_frame` < 0) and an
+  unexpected decoder error alike, ignores `avcodec_send_packet`'s result, and its pump treats nil as the end of the file.
+- **AVFoundation audio:** the audio pump in `beginAudioReading` ends on nil without reading the status, so a damaged audio track goes
+  silent partway with no notice.
+
+---
+
 ## ☐ OPEN 2026-11-08 — TOP 1.0 BUG — PRE-EXISTING (gate off, `d7a4e93`; almost certainly 0.9.2) — A playing file's picture freezes for good while the clock and sound run on
 
 **Decided (Robbie, 2026-11-08): the top 1.0 bug, above the card-clock slips. Not Stage 1b's: it froze with the gate off.** `CARD_CLOCK_FINDINGS.md` §10.12 (Fault 3), §10.13, §10.14, §10.15.

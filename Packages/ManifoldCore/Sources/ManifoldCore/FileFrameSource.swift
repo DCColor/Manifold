@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import CodecSupport
 
 /// A `FrameSource` backed by an `AVAssetReader` reading a local file's video track.
 ///
@@ -43,6 +44,10 @@ public final class FileFrameSource: FrameSource, @unchecked Sendable {
     /// this is the only way frames leave the source. Set by the owner before
     /// `start()`. Called on a background queue; consumers hop threads as needed.
     public var onVideoFrame: ((CMSampleBuffer) -> Void)?
+
+    /// The CURRENT session's reader failed partway (`VideoReadEnd.failed`), with its error; never for the end of the file, a
+    /// cancel or a superseded session. Called on the pump queue after the pump has stopped. Set by the owner before `start()`.
+    public var onReadFailure: ((Error?) -> Void)?
 
     /// The display queue's backpressure (`VideoSinkGate`): while the window's queue is full the pump parks instead of
     /// decoding a frame the queue would have to evict. Set by the owner before `start()`; nil pumps as before.
@@ -112,6 +117,7 @@ public final class FileFrameSource: FrameSource, @unchecked Sendable {
         let out = output
         let rdr = reader
         let emit = onVideoFrame
+        let failed = onReadFailure
         let current = isCurrent
         let gate = sinkGate
         let queue = pumpQueue
@@ -160,7 +166,11 @@ public final class FileFrameSource: FrameSource, @unchecked Sendable {
                     // Genuine end-of-stream for the CURRENT session: stop requesting
                     // so the renderer doesn't spin on an exhausted reader.
                     activity?.ended()
-                    renderer.stopRequestingMediaData(); return
+                    renderer.stopRequestingMediaData()
+                    // A reader that FAILED ends the pump the same way, and says so (docs/BUGS.md, "a file that stops
+                    // decoding partway"). `current()`: a seek or a close that landed meanwhile owns the window now.
+                    if VideoReadEnd(rdr.status) == .failed, current() { failed?(rdr.error) }
+                    return
                 }
                 // Re-checked AFTER the decode: `copyNextSampleBuffer` takes milliseconds, and a step or seek
                 // can retire this session and flush the renderer inside it. Emitting then would put the
