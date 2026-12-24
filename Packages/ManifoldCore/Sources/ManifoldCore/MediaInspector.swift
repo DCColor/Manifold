@@ -408,15 +408,20 @@ public enum MediaInspector {
     /// Read the SOURCE color range from the file's video format description —
     /// specifically the `FullRangeVideo` extension (a CFBoolean), the file's
     /// ORIGINAL signaling. This is deliberately NOT read from the decoded pixel
-    /// buffer: the engine may force a video-range decode, so a buffer could
-    /// report video-range even for a full-range source. This is the single
-    /// source of truth for range — both the inspector display and the engine's
-    /// range-aware decode-format request read it.
+    /// buffer: a buffer's range is the one the engine requested, not the file's.
+    /// This is the single source of truth for range: the inspector display and the
+    /// engine's Auto range read it.
+    ///
+    /// ONE CASE COMES BEFORE THE EXTENSION: an H.264 / HEVC stream whose own SPS says
+    /// full range is `.full`, whatever the container says, because it is decoded to its
+    /// stored full-range codes (`FileChromaResolver.decodesFullRange`: VideoToolbox goes by
+    /// the SPS, the extension by the container's `colr`).
     ///
     /// - flag true  -> `.full`
     /// - flag false -> `.videoLegal`
     /// - flag absent (or unexpected type) -> `.untagged`
     public static func sourceColorRange(for fmt: CMFormatDescription) -> SourceColorRange {
+        if FileChromaProbe.decodesFullRange(fmt) { return .full }
         guard let raw = CMFormatDescriptionGetExtension(
             fmt, extensionKey: kCMFormatDescriptionExtension_FullRangeVideo) else {
             return .untagged

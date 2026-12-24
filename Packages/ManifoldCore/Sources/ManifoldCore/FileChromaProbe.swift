@@ -39,7 +39,14 @@ enum FileChromaProbe {
         return FileChromaResolver.resolve(declared.source, basis: declared.basis,
                                           force420: policy.force420, forceReason: policy.reason,
                                           eightBitSource: FileChromaResolver.eightBitSource(
-                                            codecType: CMFormatDescriptionGetMediaSubType(fmt), atoms: atoms))
+                                            codecType: CMFormatDescriptionGetMediaSubType(fmt), atoms: atoms),
+                                          fullRange: decodesFullRange(fmt))
+    }
+
+    /// Whether the file is decoded at full range (`FileChromaResolver.decodesFullRange`). Asked by `resolve` above and by
+    /// `MediaInspector.sourceColorRange`, so the format requested and the range the shader applies cannot disagree.
+    static func decodesFullRange(_ fmt: CMFormatDescription) -> Bool {
+        FileChromaResolver.decodesFullRange(codecType: CMFormatDescriptionGetMediaSubType(fmt), atoms: atoms(of: fmt))
     }
 
     /// The chroma and bit depths in an H.264 or HEVC file's SPS; nil for every other codec, and when it cannot be read.

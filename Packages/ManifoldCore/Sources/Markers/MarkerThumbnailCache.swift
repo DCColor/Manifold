@@ -20,8 +20,9 @@ import Foundation
 
 public struct MarkerThumbnailCache: Sendable {
     /// Bump when the thumbnail picture changes. 1 was the unversioned first build (2026-11-15). 3: thumbnails are read
-    /// frame-exactly (`ExactFrameGrabber`); 1 and 2 held the NEAREST KEYFRAME's picture on long-GOP files.
-    public static let version = 3
+    /// frame-exactly (`ExactFrameGrabber`); 1 and 2 held the NEAREST KEYFRAME's picture on long-GOP files. 4: full-range
+    /// H.264 / HEVC files are decoded at full range; 3 held 10-bit 4:2:2 ones with their mid-tones too light.
+    public static let version = 4
 
     /// MarkerThumbnails itself; this version's files are in `versionDirectory`.
     public let directory: URL

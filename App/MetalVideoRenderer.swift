@@ -40,6 +40,8 @@ private struct ColorParams {
     /// 1 = this buffer was widened from an 8-bit source (`SourceBitDepth`): the shader takes each sample
     /// to exactly ×4 (clears the two low bits) before anything else. 0 for every other buffer, which
     /// then takes the arithmetic it always did. §6.10, *8-bit sources mapped exactly ×4*.
+    /// 2 = the same, from a full-range H.264 / HEVC FILE (`ChromaSubsampling.isFullRangeTwin`): its white is 8-bit 255, which
+    /// ×4 makes 1020, so the shader's full-range branch divides by 1020 instead of 1023.
     var eightBitSource: Int32 = 0
     /// Interlaced I3: 1 = this x420 buffer is a woven interlaced picture, so the shader reconstructs each line's chroma
     /// from its own field (`InterlacedChroma`, FileScan). 0 for every other buffer, which takes the arithmetic it always did.
@@ -4201,7 +4203,7 @@ final class MetalVideoRenderer {
         // 8-bit constants left legal white ~4 codes low and put neutral chroma off zero,
         // casting grays. The r8/rg8 branch is reached by an 8-bit 4:2:0 FILE and an 8-bit
         // 4:2:0 H.264 STREAM (SRT, WHEP), decoded to 420v because VideoToolbox's x420 filters
-        // their chroma vertically (docs/BUGS.md). Such a buffer always takes the shader's 8-bit path (below), whose
+        // their chroma vertically (docs/BUGS.md), and as 420f by a full-range 8-bit 4:2:0 file. Such a buffer always takes the shader's 8-bit path (below), whose
         // `exactTimes4` maps an r8Unorm sample n/255 to exactly 4n in the 10-bit domain, so
         // the constants stay 10-bit.
         let pixelFormat = CVPixelBufferGetPixelFormatType(pixelBuffer)
@@ -4209,7 +4211,7 @@ final class MetalVideoRenderer {
         // Stage 3b: what this frame carries, for the readout (on change only) and, per ring slot,
         // for the v210 output's chroma reduction.
         noteCarriedPixelFormat(pixelFormat)
-        let frameChroma = ChromaSubsampling(sampledFormat: pixelFormat)
+        let frameChroma = ChromaSubsampling(rendererFormat: pixelFormat)
         let frameOutput = activeOutput   // colour S7 (D1): the state this frame is drawn under
         let lumaFormat: MTLPixelFormat = is10Bit ? .r16Unorm : .r8Unorm
         let chromaFormat: MTLPixelFormat = is10Bit ? .rg16Unorm : .rg8Unorm
@@ -4353,10 +4355,10 @@ final class MetalVideoRenderer {
         if frameChroma == .c422 { params.chromaShiftU = 0.5 / Float(width) }
         // THE 8-BIT FLAG, PER FRAME, FROM THE FRAME: the producer that knew the source's bit depth set
         // it on this buffer (`SourceBitDepth`). Absent = not 8-bit = the arithmetic every 10-bit source
-        // always had. An 8-bit buffer (420v) is 8-bit whatever its flag says: its r8 samples are only right through
-        // the 8-bit path.
+        // always had. An 8-bit buffer (420v, 420f) is 8-bit whatever its flag says: its r8 samples are only right through
+        // the 8-bit path. A full-range format is only ever a file's own full-range codes; 2 says so (`ColorParams`).
         let eightBit = SourceBitDepth.isEightBit(pixelBuffer) || !is10Bit
-        if eightBit { params.eightBitSource = 1 }
+        if eightBit { params.eightBitSource = ChromaSubsampling.isFullRangeTwin(pixelFormat) ? 2 : 1 }
         noteEightBitSource(eightBit)
         // Interlaced I3: a woven interlaced file's 4:2:0 chroma from each line's own field. Only x420 has a vertical
         // upsample to change: x422 and x444 carry a chroma row per line, and every other buffer keeps 0.
@@ -6898,7 +6900,7 @@ final class MetalVideoRenderer {
                             tag: activeDecodeMatrix.map { "\(tag ?? "none"), overridden → CICP \($0)" } ?? tag)
 
         // Range flag comes from ENGINE STATE (override + source range), NOT the
-        // buffer format. The buffer is always 420v raw (unclipped); the engine
+        // buffer format. The buffer holds the source's stored codes, unclipped; the engine
         // decides whether the shader expands (legal/video) or passes through
         // (full). Read per-frame so an override change shows on the next frame.
         let isFull: Int32 = (isFullRangeProvider?() ?? false) ? 1 : 0

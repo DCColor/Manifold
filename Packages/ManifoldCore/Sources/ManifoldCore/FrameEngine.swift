@@ -475,9 +475,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// User range assertion. Transient per-file: reset to `.auto` on each load.
     @Published public private(set) var rangeOverride: RangeOverride = .auto
     /// Effective full-range flag fed to the shader (override resolves source
-    /// range). Decode is ALWAYS 420v (raw, unclipped); this flag — not the buffer
-    /// format — decides whether the shader expands (legal/video) or passes through
-    /// (full). Published for the UI.
+    /// range). The decode delivers the file's stored codes (`fileChroma`); this flag —
+    /// not the buffer format — decides whether the shader expands (legal/video) or
+    /// passes through (full). Published for the UI.
     @Published public private(set) var effectiveIsFullRange: Bool = false
     /// Thread-safe mirror of `effectiveIsFullRange` for the render thread
     /// (CVDisplayLink), which cannot touch main-actor state.
@@ -655,10 +655,13 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// The routed file's video sample-entry fourCC (libav's `codec_tag`), for the inspector's codec name.
     private var containerRouteSampleEntry: FourCharCode = 0
     /// THE FILE'S RESOLVED CHROMA (Stage 3b S2; CLAUDE.md, the native-chroma rule): `x420`, `x422`
-    /// or `x444`, 10-bit biplanar, video range, from `FileChromaProbe` once per load and BEFORE either
-    /// decoder is built. Every consumer below reads `videoPixelFormat`, so the scrub producer and the
-    /// playback source decode the same format by construction, never by two constants agreeing.
-    /// Range expansion stays in the shader (the VideoRange label is just the container). An 8-bit
+    /// or `x444`, 10-bit biplanar, video range, or for a full-range H.264 / HEVC stream `xf20` / `xf22` (`420f` at 8-bit
+    /// 4:2:0), from `FileChromaProbe` once per load and BEFORE either decoder is built. Every consumer below reads
+    /// `videoPixelFormat`, so the scrub producer and the playback source decode the same format by construction, never by
+    /// two constants agreeing.
+    /// Range expansion stays in the shader. ⚠️ THE RANGE IN THE FORMAT IS NOT JUST A LABEL for H.264 / HEVC: VideoToolbox
+    /// converts the picture to it, so a full-range stream must be asked for at full range to be handed over as stored
+    /// (`FileChromaResolver.decodesFullRange`). ProRes comes as stored either way it is flagged. An 8-bit
     /// source is NOT carried exactly: VideoToolbox widens it full-scale (≈ v·1023/255, not ×4), so its
     /// AVFoundation frames are flagged (`eightBitSource`, `SourceBitDepth`) and the shader takes them
     /// back to ×4 (§6.10, *8-bit sources mapped exactly ×4*). libav files are not flagged: sws is ×4.
@@ -1960,9 +1963,13 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // first on a no-op refresh, so this does not pay the 11.9–47.1 ms install on every press
         // of the reload button. `useLibav` is unchanged by a tag rewrite, so it is carried
         // forward rather than re-derived.
-        installScrubProducer(for: url, useLibav: useLibav)
-
-        guard let vTrack = try? await freshAsset.loadTracks(withMediaType: .video).first else { return }
+        //
+        // Installed below, after the file's decode format has been read again: a rewrite can change the stream's range,
+        // and with it the format (`FileChromaResolver.decodesFullRange`). Range and format must move together.
+        guard let vTrack = try? await freshAsset.loadTracks(withMediaType: .video).first else {
+            installScrubProducer(for: url, useLibav: useLibav)
+            return
+        }
         self.videoTrack = vTrack
         if !useLibav { sampleGrid = await Self.makeFrameGrid(for: vTrack, url: url) }
         // A re-inspect follows a rewrite of the SAME file, so the track set is usually identical —
@@ -1980,10 +1987,12 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         rangeOverride = .auto
         if let formats = try? await vTrack.load(.formatDescriptions), let fmt = formats.first {
             sourceRange = MediaInspector.sourceColorRange(for: fmt)
+            if !useLibav { adoptFileChroma(FileChromaProbe.resolve(formatDescription: fmt)) }
         } else {
             sourceRange = .untagged
         }
         updateEffectiveRange()
+        installScrubProducer(for: url, useLibav: useLibav)
 
         // Rebuild the decode at the current position, preserving play state, so the
         // shader reads buffers stamped with the NEW color attachments. The layer
@@ -2726,7 +2735,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// `@Published`: nothing redraws. Only tells; changes nothing in decode, playback or the pull.
     public let frameRouteDecided = PassthroughSubject<URL, Never>()
 
-    /// The pixel format playback and scrub decode this file to (the file's chroma, Stage 3b S2).
+    /// The pixel format playback and scrub decode this file to (the file's chroma, Stage 3b S2, and its stream's range).
     public var decodePixelFormat: OSType { videoPixelFormat }
 
     /// A NEW decoder for frames out of band — marker thumbnails (docs/MARKERS_PLAN.md §4.4) — built exactly as the scrub
@@ -3125,8 +3134,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
 
         // Range (8-bit): capture the SOURCE's signaled range (same format-
         // description determination the inspector uses) and reset the user
-        // override to Auto for the new file (transient per-file). Decode is ALWAYS
-        // 420v; the override drives the shader's expansion via effectiveIsFullRange.
+        // override to Auto for the new file (transient per-file). The override never
+        // changes the decode; it drives the shader's expansion via effectiveIsFullRange.
         rangeOverride = .auto
         useLibav = false
         libavFileFormatDescription = nil
@@ -3421,20 +3430,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// at it). THE FALLBACK: from here on this file is carried at 4:2:0 by BOTH decoders, so scrub
     /// and playback stay equal, and the readout and the banner say why. An 8-bit 4:2:0 file asked for
     /// `420v` falls back to `x420` the same way: still 4:2:0, but with VideoToolbox's vertical chroma filter.
+    /// A full-range stream falls back to `xf20`, never `x420`: the range is part of the answer (`ResolvedChroma.fallback`).
     private func chromaFallback(delivered: OSType?, requested: OSType) {
-        guard fileChroma.pixelFormat == requested,
-              requested != kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange else { return }
-        let outcome = requested == ChromaSubsampling.eightBitCarrier420
-            ? "decoded at x420, which softens vertical color detail" : "converted to 4:2:0"
-        let reason = delivered.map {
-            "the decoder delivered \(ChromaReadout.fourCC($0)) instead of \(ChromaReadout.fourCC(requested)); "
-                + outcome
-        } ?? "the decoder would not start at \(ChromaReadout.fourCC(requested)); \(outcome)"
-        let fallback = ResolvedChroma(pixelFormat: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
-                                      source: fileChroma.source, reason: reason,
-                                      basis: fileChroma.basis + ", fallback",
-                                      eightBitSource: fileChroma.eightBitSource)
-        print("[CHROMA-FILE] ⚠️ FALLBACK: \(reason)")
+        guard let fallback = fileChroma.fallback(requested: requested, delivered: delivered) else { return }
+        print("[CHROMA-FILE] ⚠️ FALLBACK: \(fallback.reason ?? "")")
         adoptFileChroma(fallback)
         deliveredFormatChecked = true
         installScrubProducer(for: currentURL, useLibav: useLibav)
@@ -3789,8 +3788,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
 
     /// Resolve override + source range into the effective full-range flag the
     /// shader uses. Auto trusts the tag (full only if tagged-full); Full and Legal
-    /// force their respective ranges. Decode stays 420v regardless — only this
-    /// flag changes, so the shader expands (legal/video) or passes through (full).
+    /// force their respective ranges. The decode is the same regardless (the file's
+    /// stored codes) — only this flag changes, so the shader expands (legal/video) or
+    /// passes through (full).
     private func updateEffectiveRange() {
         let isFull: Bool
         switch rangeOverride {
@@ -3808,9 +3808,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         return effectiveRangeMirror
     }
 
-    /// Apply a manual range override. Decode is always 420v, so the buffer never
-    /// changes — only the shader's expansion flag does. No reader rebuild needed;
-    /// the next rendered frame (or a forced refresh when paused) reflects it.
+    /// Apply a manual range override. The buffer holds the file's stored codes
+    /// whatever the override says, so only the shader's expansion flag changes. No reader
+    /// rebuild needed; the next rendered frame (or a forced refresh when paused) reflects it.
     public func setRangeOverride(_ override: RangeOverride) {
         guard override != rangeOverride else { return }
         rangeOverride = override
@@ -3876,9 +3876,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                 // "Full" on that file is CORRECT. Only this line moved.
                 //
                 // ⚠️ AND `bufferColorRange` DEFAULTS TO `declaredRange`, so every other source is
-                // bit-for-bit unchanged: libav+swscale, AVFoundation and the streaming paths all
-                // hand over buffers carrying the source's own codes, and this reads exactly what
-                // it read before.
+                // bit-for-bit unchanged: libav+swscale and AVFoundation hand over buffers
+                // carrying the source's own codes (4:4:4 H.264 / HEVC flagged full range is the
+                // known exception, open in docs/BUGS.md), and this reads exactly what it read
+                // before.
                 //
                 // WHY NOT THE OTHER TWO OPTIONS, both considered and rejected:
                 //   • Reporting the buffer's range AS the file's range would have made the
@@ -5956,10 +5957,12 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // The file decode now flows through the FrameSource seam: FileFrameSource
         // owns the video output + pump and emits frames via onVideoFrame (wired to
         // the consumers below). Always decode videoPixelFormat (the file's resolved
-        // x420/x422/x444, raw video-range — Stage 3b S2; the scrub producer reads the
-        // same value): the file's stored values, unclipped — range handling happens in
-        // the shader via effectiveIsFullRange, never by a full-range decode (which
-        // would pre-expand and clip super-white / sub-black content).
+        // format — Stage 3b S2; the scrub producer reads the same value), which delivers
+        // the file's stored values, unclipped: a video-range format, or its full-range
+        // twin when an H.264 / HEVC stream says full range. Range handling happens in the
+        // shader via effectiveIsFullRange. Asking for the OTHER range makes VideoToolbox
+        // convert: a limited stream asked for full is pre-expanded and clipped, and a
+        // full-range stream asked for video range lands on 64…940.
         // Currency is gated by the session token — the SAME monotonic authority the
         // engine already uses (bumped to `token` above). A superseded source's pump
         // sees this go false and bows out without touching the shared renderer, so
@@ -5989,9 +5992,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         guard newReader.startReading() else {
             NSLog("[PLAYBACK] video reader startReading failed: %@", String(describing: newReader.error))
             // A reader that will not start at the file's native chroma gets ONE retry at 4:2:0, said
-            // in the readout and the banner (Stage 3b S2). Never silent, and never a second retry:
-            // a reader that fails at x420 too fails for a reason that is not chroma.
-            if videoPixelFormat != kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange {
+            // in the readout and the banner (Stage 3b S2). Never silent, and never a second retry: a reader
+            // that fails at x420 (xf20 for a full-range stream) too fails for a reason that is not chroma.
+            if fileChroma.canFallBack {
                 chromaFallback(delivered: nil, requested: videoPixelFormat)
                 await beginReading(from: time, resumePlaying: resumePlaying, exactStart: exactStart)
             } else {

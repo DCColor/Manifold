@@ -840,7 +840,7 @@ struct ContentView: View {
         // A slot's selection changed → start newly-active scopes, stop ones that left the tray.
         .onChange(of: activeKinds) { _, _ in updateScopeSampling() }
         .onChange(of: engine.effectiveIsFullRange) { _, _ in
-            // Range override changed: decode is unchanged (always 420v), so just
+            // Range override changed: decode is unchanged (the file's stored codes), so just
             // re-render the current frame with the new shader flag (covers paused).
             metalRenderer?.setNeedsRefresh()
             // …and the chain readout's Source line names the range, so it has to hear about it.

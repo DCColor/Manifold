@@ -28,13 +28,14 @@ import CodecSupport
 public final class FileFrameSource: FrameSource, @unchecked Sendable {
 
     /// The decoded video output format, parameterized rather than hardcoded so a
-    /// non-AVFoundation decoder can vary it without touching the pump. Raw video-range
-    /// either way: the file's stored values, unclipped — range expansion happens in the
-    /// shader, never in the decode.
+    /// non-AVFoundation decoder can vary it without touching the pump. Range expansion
+    /// happens in the shader, so the format must be the one that delivers the file's stored
+    /// values: a video-range one, except for a full-range H.264 / HEVC stream, which
+    /// VideoToolbox converts to 64…940 unless asked for a full-range format
+    /// (`FileChromaResolver.decodesFullRange`).
     ///
     /// x420 = 10-bit 4:2:0 biplanar (M3b). This is only a fallback default — FrameEngine
-    /// always passes `videoPixelFormat` explicitly and both decode paths (AVFoundation and
-    /// libav) request x420. It MUST stay 10-bit: the shader's range-expansion constants are
+    /// always passes `videoPixelFormat` explicitly, the file's resolved format. It MUST stay 10-bit: the shader's range-expansion constants are
     /// in the 10-bit sample domain (see kCodeMax in PassthroughShader.metal), so handing it
     /// an 8-bit buffer would expand with the wrong constants. It previously defaulted to
     /// 8-bit 420v, which was dead but would have been quietly wrong if ever exercised.

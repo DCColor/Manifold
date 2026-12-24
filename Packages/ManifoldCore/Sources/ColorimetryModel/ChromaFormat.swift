@@ -56,11 +56,46 @@ public enum ChromaSubsampling: Int, Comparable, Sendable, CaseIterable {
         self = .c420
     }
 
-    /// The sample depth of a format `init?(sampledFormat:)` accepts: 8 for `420v`, 10 for the rest.
-    public static func sampledBitDepth(_ pf: OSType) -> Int { pf == eightBitCarrier420 ? 8 : 10 }
+    /// The sample depth of a format `init?(rendererFormat:)` accepts: 8 for `420v` and `420f`, 10 for the rest.
+    public static func sampledBitDepth(_ pf: OSType) -> Int { pf == eightBitCarrier420 || pf == eightBitFullCarrier420 ? 8 : 10 }
 
-    /// The 10-bit biplanar video-range format that carries this chroma: `x420`, `x422`, `x444` — the
-    /// renderer's sample domain (stored codes; the shader does any range expansion).
+    // MARK: Full-range H.264 / HEVC files
+    //
+    // VideoToolbox converts an H.264 / HEVC picture to the range of the format it is ASKED for: a stream whose SPS says
+    // full range, asked for `x420` / `x422` / `420v`, is delivered as 64…940, not as its stored codes (10-bit 4:2:2 is
+    // even wrong within that: 512 → 576). Asked for the full-range twin, it delivers the stored codes exactly, 8- and
+    // 10-bit (measured 2026-12-23, docs/BUGS.md, *Full-range H.264 and HEVC files open with wrong levels*).
+
+    /// `420f`: what an 8-bit 4:2:0 FILE whose stream says full range decodes to (`420v`'s full-range twin).
+    public static let eightBitFullCarrier420: OSType = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+
+    /// The full-range twin of a file's 4:2:0 or 4:2:2 decode format. Any other format is returned as it is: `x444` too,
+    /// because full-range 4:4:4 files are measured and open, not fixed (docs/BUGS.md).
+    public static func fullRangeTwin(of pf: OSType) -> OSType {
+        switch pf {
+        case eightBitCarrier420: return eightBitFullCarrier420
+        case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange: return kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+        case kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange: return kCVPixelFormatType_422YpCbCr10BiPlanarFullRange
+        default: return pf
+        }
+    }
+
+    /// Whether a buffer is one of those twins: `420f`, `xf20`, `xf22`.
+    public static func isFullRangeTwin(_ pf: OSType) -> Bool {
+        pf == eightBitFullCarrier420 || pf == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+            || pf == kCVPixelFormatType_422YpCbCr10BiPlanarFullRange
+    }
+
+    /// The chroma of ANY buffer the renderer draws: `init?(sampledFormat:)`'s formats and `420f`, which only a full-range
+    /// 8-bit FILE decodes to. Separate from `init?(sampledFormat:)` because SRT's promote asks that one whether a buffer
+    /// can go to the renderer as it is, and a stream delivered as `420f` must still be promoted, as it always was.
+    public init?(rendererFormat pf: OSType) {
+        if pf == Self.eightBitFullCarrier420 { self = .c420; return }
+        self.init(sampledFormat: pf)
+    }
+
+    /// The 10-bit biplanar video-range format that carries this chroma: `x420`, `x422`, `x444` — the renderer's sample
+    /// domain. A limited-range stream's stored codes; NOT a full-range one's (above). The shader does any expansion.
     public var carrierPixelFormat: OSType {
         switch self {
         case .c420: return kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
@@ -209,7 +244,7 @@ public enum ChromaReadout {
     public static func text(carried: OSType?, source: SourceChroma, reason: String?,
                             note: String? = nil) -> String {
         guard let carried else { return "no picture" }
-        guard let chroma = ChromaSubsampling(sampledFormat: carried) else {
+        guard let chroma = ChromaSubsampling(rendererFormat: carried) else {
             return "\(fourCC(carried)) — not a format the renderer samples" + (note.map { " · \($0)" } ?? "")
         }
         let head = "\(chroma.label) \(ChromaSubsampling.sampledBitDepth(carried))-bit (\(fourCC(carried)))"

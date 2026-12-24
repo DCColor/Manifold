@@ -5116,7 +5116,8 @@ separately measured.
    `h264_metadata` bitstream filter instead, which leaves the samples alone.
 4. **An 8-bit full-range H.264 file asked for video-range `x420`** comes back converted to video range and then
    widened full-scale (white 943), so the clear still lands on ×4 of a video-range code. How the engine's range flag
-   treats such a file was not examined.
+   treats such a file was not examined. **Examined and fixed for files 2026-12-23:** a full-range stream is now asked for at
+   full range (`docs/BUGS.md`, *Full-range H.264 and HEVC files open with wrong levels*).
 
 **Not covered:** codecs without an SPS (MPEG-2, MPEG-4 Part 2, DV and the like in `.mov`) are not flagged, so their
 8-bit decodes still read 1–3 codes high; the `SyntheticLiveSource` harness (⌃⌥L, DEBUG) is not flagged either.

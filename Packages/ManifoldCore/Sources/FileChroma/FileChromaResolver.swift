@@ -16,9 +16,12 @@ import SPSColor
 
 /// The resolver's answer for one file.
 public struct ResolvedChroma: Equatable, Sendable {
-    /// What both decoders are asked for: `x420`, `x422` or `x444` (10-bit biplanar, video range: the
-    /// stored codes, unclipped; the shader does any range expansion, as it always has), or `420v` for an
-    /// 8-bit 4:2:0 file (`ChromaSubsampling.eightBitCarrier420`: VideoToolbox's `x420` filters its chroma).
+    /// What both decoders are asked for: `x420`, `x422` or `x444` (10-bit biplanar, video range), or `420v` for an
+    /// 8-bit 4:2:0 file (`ChromaSubsampling.eightBitCarrier420`: VideoToolbox's `x420` filters its chroma). An H.264 or
+    /// HEVC file whose STREAM says full range gets the full-range twin instead (`xf20`, `xf22`, `420f`;
+    /// `FileChromaResolver.decodesFullRange`). Either way the decoder then hands over the stored codes, unclipped, and
+    /// the shader does any range expansion. ⚠️ A video-range request alone does NOT mean stored codes: VideoToolbox
+    /// converts a full-range H.264 / HEVC stream to 64…940 for it. ProRes is delivered as stored whatever it is flagged.
     public let pixelFormat: OSType
     /// What the file is. `.unknown` for a codec with no table (D8), never a guess.
     public let source: SourceChroma
@@ -48,7 +51,7 @@ public struct ResolvedChroma: Equatable, Sendable {
 
     /// The `[CHROMA-FILE]` log line.
     public var logLine: String {
-        let carried = ChromaSubsampling(sampledFormat: pixelFormat)?.label ?? "?"
+        let carried = ChromaSubsampling(rendererFormat: pixelFormat)?.label ?? "?"
         let src: String
         switch source {
         case .notStated: src = "not stated"
@@ -57,7 +60,36 @@ public struct ResolvedChroma: Equatable, Sendable {
         }
         return "[CHROMA-FILE] source \(src) (\(basis)) → \(ChromaReadout.fourCC(pixelFormat)) \(carried)"
             + (reason.map { " — \($0)" } ?? "")
+            + (ChromaSubsampling.isFullRangeTwin(pixelFormat) ? " · full-range stream" : "")
             + (eightBitSource ? " · 8-bit source (exact ×4)" : "")
+    }
+
+    // MARK: The fallback
+
+    /// The last format to try for this file: 10-bit 4:2:0 in the range it is decoded at. `xf20`, never `x420`, for a
+    /// full-range stream: at `x420` VideoToolbox would convert it to 64…940 and the shader would still read it as full.
+    public var fallbackPixelFormat: OSType {
+        ChromaSubsampling.isFullRangeTwin(pixelFormat) ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+                                                       : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+    }
+
+    /// Whether there is anything left to fall back to: a reader that fails at the last format failed for another reason.
+    public var canFallBack: Bool { pixelFormat != fallbackPixelFormat }
+
+    /// What this file is carried as once the decoder has not delivered `requested` (`delivered` nil: it would not start).
+    /// nil when `requested` is not this answer's format (another fallback already ran) or there is nothing left to try.
+    public func fallback(requested: OSType, delivered: OSType?) -> ResolvedChroma? {
+        guard pixelFormat == requested, canFallBack else { return nil }
+        let eightBit420 = requested == ChromaSubsampling.eightBitCarrier420
+            || requested == ChromaSubsampling.eightBitFullCarrier420
+        let outcome = eightBit420
+            ? "decoded at \(ChromaReadout.fourCC(fallbackPixelFormat)), which softens vertical color detail"
+            : "converted to 4:2:0"
+        let why = delivered.map {
+            "the decoder delivered \(ChromaReadout.fourCC($0)) instead of \(ChromaReadout.fourCC(requested)); " + outcome
+        } ?? "the decoder would not start at \(ChromaReadout.fourCC(requested)); \(outcome)"
+        return ResolvedChroma(pixelFormat: fallbackPixelFormat, source: source, reason: why,
+                              basis: basis + ", fallback", eightBitSource: eightBitSource)
     }
 }
 
@@ -74,20 +106,41 @@ public enum FileChromaResolver {
 
     /// The decision, from what the file is. Unknown carries 4:2:0 (D8): it is what every file got
     /// before S2, so a codec with no table behaves exactly as it did. `force420` is the DEBUG switch
-    /// (`MANIFOLD_FORCE_CHROMA_420`), pushed in from the app with its reason.
+    /// (`MANIFOLD_FORCE_CHROMA_420`), pushed in from the app with its reason. `fullRange`: `decodesFullRange`'s answer.
     public static func resolve(_ source: SourceChroma, basis: String,
                                force420: Bool, forceReason: String,
-                               eightBitSource: Bool = false) -> ResolvedChroma {
+                               eightBitSource: Bool = false, fullRange: Bool = false) -> ResolvedChroma {
+        func ranged(_ pf: OSType) -> OSType { fullRange ? ChromaSubsampling.fullRangeTwin(of: pf) : pf }
         guard case .declared(let chroma) = source else {
-            return ResolvedChroma(pixelFormat: pixelFormat(for: .c420), source: source,
+            return ResolvedChroma(pixelFormat: ranged(pixelFormat(for: .c420)), source: source,
                                   reason: nil, basis: basis, eightBitSource: eightBitSource)
         }
         if force420, chroma > .c420 {
-            return ResolvedChroma(pixelFormat: pixelFormat(for: .c420), source: source,
+            return ResolvedChroma(pixelFormat: ranged(pixelFormat(for: .c420)), source: source,
                                   reason: forceReason, basis: basis, eightBitSource: eightBitSource)
         }
-        return ResolvedChroma(pixelFormat: carrier(for: chroma, eightBitSource: eightBitSource), source: source,
+        return ResolvedChroma(pixelFormat: ranged(carrier(for: chroma, eightBitSource: eightBitSource)), source: source,
                               reason: nil, basis: basis, eightBitSource: eightBitSource)
+    }
+
+    /// Whether a file is decoded at full range: H.264 or HEVC, its SPS says `video_full_range_flag` 1, and it is not
+    /// 4:4:4 (measured to need `xf44`, left open: docs/BUGS.md).
+    ///
+    /// ⚠️ THE STREAM'S FLAG, NOT THE CONTAINER'S. VideoToolbox converts by the SPS and ignores the `colr` box (measured with
+    /// the two set against each other, both ways). CoreMedia's `FullRangeVideo` prefers the box, so asking by it would ask
+    /// for `xf22` on a limited stream in a box that says full, and get codes that are neither. So when this is true the
+    /// file's range IS full whatever the box says (`MediaInspector.sourceColorRange`), and the picture, the Inspector and
+    /// the request agree; when it is false, nothing changes from before.
+    public static func decodesFullRange(codecType: FourCharCode, atoms: [String: [UInt8]]) -> Bool {
+        let sps: SPSColor?
+        switch fourCCName(codecType) {
+        case "avc1", "avc3": sps = atoms["avcC"].flatMap { h264SPS(avcC: $0) }.map { H264SPSColor.parse(nal: $0) }
+        case "hvc1", "hev1": sps = atoms["hvcC"].flatMap { BitstreamColorCheck.hevcSPS(hvcC: $0) }
+                                                .map { HEVCSPSColor.parse(nal: $0) }
+        default:             sps = nil
+        }
+        return sps?.videoFullRangeFlag == true
+            && declared(codecType: codecType, atoms: atoms).source != .declared(.c444)
     }
 
     /// The format a file of KNOWN chroma is decoded to. An 8-bit 4:2:0 file (its SPS says 8 bits) is decoded to

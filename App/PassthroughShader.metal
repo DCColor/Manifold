@@ -24,8 +24,8 @@ struct ColorParams {
     // EXACTLY 0.0 for x420 and x444, so those take the same arithmetic as before (u + 0.0 == u):
     // 4:2:0's own siting is a separate stage, and 4:4:4 has nothing to site.
     float chromaShiftU;
-    // Nonzero = this buffer was widened from an 8-bit source (see "8-bit sources" below). Mirrors
-    // ColorParams.eightBitSource in MetalVideoRenderer.swift.
+    // Nonzero = this buffer was widened from an 8-bit source (see "8-bit sources" below); 2 = and it holds a full-range
+    // file's own codes, whose white is 1020 (kFullEightBit). Mirrors ColorParams.eightBitSource in MetalVideoRenderer.swift.
     int eightBitSource;
     // Interlaced I3: nonzero = an x420 buffer holding a woven interlaced picture; chroma per field (below).
     int fieldChroma;
@@ -35,7 +35,7 @@ struct ColorParams {
 //
 // (Stage 3b: x422 and x444 are sampled too — the SAME 10-bit MSB-aligned encoding, only the chroma plane's
 // size differs, so everything below holds for them unchanged. Native chroma: CLAUDE.md.)
-// The decode contract is ALWAYS x420 (kCVPixelFormatType_420YpCbCr10BiPlanar*, both the AVFoundation
+// The decode contract is ALWAYS x420 (kCVPixelFormatType_420YpCbCr10BiPlanar*, either range, both the AVFoundation
 // and libav paths), whose 10-bit samples are MSB-ALIGNED in a 16-bit word and are sampled here as
 // .r16Unorm / .rg16Unorm. So Metal normalizes a 10-bit code C as:
 //
@@ -60,6 +60,10 @@ constexpr constant float kChromaSwing = kCodeMax / 896.0; // chroma 64..960    (
 // full white (1023) normalizes to 1023/1023.984 = 0.99904 and lands ~1 code short of 1.0. Same family
 // as the legal-branch error above, ~4x smaller. Both branches now scale luma; only the factor differs.
 constexpr constant float kFullLumaSwing = kCodeMax / 1023.0;   // full-range luma 0..1023
+// An 8-bit full-range FILE's codes, taken ×4, end at 1020, not 1023: 8-bit 255 is full white (H.273), and ×4 is the
+// limited-range rule. Applied in the full-range branch only, and only to buffers decoded to a full-range format
+// (eightBitSource 2): without it white read 99.7 % and 937 on SDI.
+constexpr constant float kFullEightBit = 1023.0 / 1020.0;
 // Resolve's full-range chroma factor is a swing RATIO, so it is domain-independent: at 10-bit it is
 // 876/896, which is bit-for-bit the same number as the 8-bit 219/224. Left as-is deliberately.
 constexpr constant float kResolveChromaScale = 219.0 / 224.0;
@@ -89,8 +93,8 @@ constexpr constant float kResolveChromaScale = 219.0 / 224.0;
 // truncation, in one floor: the fraction of v·kCodeMax/4 is at most (3 + 63/64)/4, and 1/1024 absorbs
 // float error below an exact multiple without reaching the next one.
 //
-// 420v (r8Unorm, a sample n/255): v·kCodeMax/4 = n·(1 + 1/256), whose fraction n/256 + 1/1024 stays below 1 for every
-// n ≤ 255, so the same floor gives exactly 4n. The renderer sends every 420v buffer here, flagged or not.
+// 420v and 420f (r8Unorm, a sample n/255): v·kCodeMax/4 = n·(1 + 1/256), whose fraction n/256 + 1/1024 stays below 1 for every
+// n ≤ 255, so the same floor gives exactly 4n. The renderer sends every such buffer here, flagged or not.
 //
 // Unflagged buffers (every 10-bit source, libav files, which sws already widens ×4) never reach these.
 static inline float exactTimes4(float v) {
@@ -362,17 +366,19 @@ static inline float3 passthroughDecode(float2 texCoord, texture2d<float> lumaTex
         // (code/1023), or full white lands ~1 code short of 1.0. This is a domain correction, NOT a
         // range expansion — the black point stays at 0 and the transfer stays straight.
         y *= kFullLumaSwing;
+        float2 c = cbcr - kChromaMid;
+        if (params.eightBitSource == 2) { y *= kFullEightBit; c *= kFullEightBit; }
         // Chroma centered, then scaled per the selected convention (luma is untouched by that).
         if (params.chromaConvention == 1) {
             // Resolve: chroma scaled by 219/224 — Resolve expands full-range
             // chroma by the LUMA factor, so the matching inverse is that swing
             // ratio. Renders a Resolve full file (Cr≈226 @8-bit) correct.
-            cb = (cbcr.r - kChromaMid) * kResolveChromaScale;
-            cr = (cbcr.g - kChromaMid) * kResolveChromaScale;
+            cb = c.r * kResolveChromaScale;
+            cr = c.g * kResolveChromaScale;
         } else {
             // Full-swing / spec: chroma centered only, no expansion.
-            cb = cbcr.r - kChromaMid;
-            cr = cbcr.g - kChromaMid;
+            cb = c.r;
+            cr = c.g;
         }
     } else {
         // Video/legal range: expand luma 64–940→0–1 and chroma 64–960→0–1.

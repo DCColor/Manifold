@@ -2554,13 +2554,89 @@ MediaMTX. Scheduled as the first step of HEVC over WHEP Stage 4 (`docs/HEVC_WHEP
 
 ---
 
-## ☐ OPEN — NEW 2026-12-11, UNVERIFIED — a full-range 10-bit HEVC file lands at about codes 64–943 on the waveform, not 0–1023
+## ✅ FIXED 2026-12-23 (uncommitted at the time of writing; pending a real session) — PRE-EXISTING, ALL BUILDS — Full-range H.264 and HEVC files open with wrong levels
 
-Seen during the scope-combing work on an ffmpeg/x265 fixture tagged full range (pc). Its trace spanned about 64–943 rather than
-the full scale, as if it were video range. **Cause UNKNOWN.** It may be the encode (x265 range-limiting or ignoring the pc flag),
-or Manifold reading the file's range wrongly for HEVC. It needs its own check: confirm the file's actual code values with an
-independent decoder first, then compare Manifold's offscreen export for the same frame. Not changed by the combing or flicker
-fixes (histograms byte-identical to HEAD).
+Replaces the unverified 2026-12-11 entry (*a full-range 10-bit HEVC file lands at about codes 64–943*). The encode was right; Manifold's
+request was wrong.
+
+**What happened.** Black, mid-gray and white of a file flagged full range did not read 0 / 50 / 100 %. Scopes, window, exported frames and
+SDI all agreed on the wrong values, for playback and scrub. Read in the app on HEAD (`af76021`, Profile), 4:2:0 and 4:2:2, both codecs:
+
+| File | Scopes (%) | v210 |
+|---|---|---|
+| 8-bit, and 10-bit 4:2:0 | 6.3 / 49.3 / 92 | 119 / 496 / 869–871 |
+| 10-bit 4:2:2 | 6.3 / **56.3** / 92 | 119 / **558** / 870 |
+
+**Cause.** VideoToolbox converts H.264 and HEVC to the range of the pixel format asked for. It goes by the stream's SPS
+(`video_full_range_flag`), not the container's `colr`. Manifold always asked for video range (`420v`, `x420`, `x422`), so a full-range
+picture arrived already scaled to 64–940, and the shader then passed it through as full range. For 10-bit 4:2:2 VideoToolbox does not even
+scale: it adds 64 and clips (512 → 576), so the original codes cannot be recovered afterwards.
+
+**Fix, files only.** When the SPS says full range, the file is asked for in the full-range twin, which returns the stored codes exactly:
+
+| Chroma | Was | Now |
+|---|---|---|
+| 4:2:0, 8-bit | `420v` | `420f` |
+| 4:2:0, 10-bit (and monochrome) | `x420` | `xf20` |
+| 4:2:2, 8- and 10-bit | `x422` | `xf22` |
+
+- One answer (`FileChromaResolver.resolve`) feeds playback, scrub, thumbnails, export and Share Frame.
+- `chromaFallback` and the reader retry fall back to `xf20` for such a file, never to `x420`.
+- A file rewritten while open is resolved again before its scrub output is made.
+- **Range = Auto follows the stream** when the SPS says full and the container says limited or nothing. The decoder goes by the SPS, so
+  the flag has to as well. The other way round (SPS limited, container full) is unchanged: Auto follows the container.
+- **8-bit white.** 255 widened by exactly 4 is 1020, which read 99.7 % and 937. The shader scales by 1023/1020 for these files only.
+- The thumbnail cache version went from 3 to 4: cached thumbnails of 10-bit 4:2:2 full-range files were too light.
+
+**Verified in the app** (guarded Profile build; tolerance set beforehand: 10-bit ±0.1 point and ±1 code, 8-bit ±0.3 point and ±2 codes).
+- Eight files (both codecs, 4:2:0 and 4:2:2, 8- and 10-bit), playback and scrub: 10-bit reads 0 / 50.05 / 100 % and 64 / 502 / 940. 8-bit
+  reads 0 / 50.2 / 100 % and 64 / 504 / 940; its mid-gray is 128 of 255, which is 50.2 %.
+- Range = Full and Legal act both ways on flagged and unflagged files.
+- **Byte-identical to HEAD**, playback and scrub (float export, PNG, display readback, v210, scope histograms): limited-range H.264 and
+  HEVC, ProRes 422 and 4444 (unflagged, flagged full, set to Full), DNxHR in MXF, and a file whose container alone says full.
+- 4K 59.94 for 13 s (H.264 8-bit 4:2:0, HEVC 10-bit 4:2:0 and 4:2:2): 0 dropped, 0 late, on HEAD and on the fix.
+- `FullRangeFileTests`: on HEAD's logic every test of the fix fails and the two controls pass.
+
+**ProRes is not affected.** A video-range request returns ProRes's stored codes whatever its flag says.
+
+**Not verified in the app:** the fallback and the reader retry (unit tests only; no file here triggers them), and thumbnails and Share
+Frame (thumbnails by a probe of the same path; Share Frame by its shared capture code).
+
+**Known limits.** A file whose SPS cannot be read from its header (parameter sets in-band only), and Dolby Vision `dvh1`, are asked for as
+before. An unflagged 8-bit file set to Range = Full still tops out at 1020 (99.7 %).
+
+Evidence: `~/Code/_scratch/manifold-fullrange422`.
+
+---
+
+## ☐ OPEN — NEW 2026-12-23 — SRT: a full-range 10-bit 4:2:2 stream has wrong levels
+
+`SRTFrameRouter` asks VideoToolbox for a video-range format whatever the stream's range, the fault fixed for files above. Measured on
+SRT's own decode path (a `VTDecompressionSession` with its request, outside the app); black, mid-gray and white of a full-range stream:
+
+| Stream | Asked for | Delivered | Full-range twin |
+|---|---|---|---|
+| **10-bit 4:2:2, H.264 and HEVC** | `x422` | 64 / **576** / 940 | `xf22`: 0 / 512 / 1023 |
+| 10-bit 4:2:0 | `x420` | 64 / 504 / 943 | `xf20`: 0 / 512 / 1023 |
+| 8-bit | `420v`, `x420`, `x422` | 64 / 504 / 940 | 0 / 512 / 1020 |
+
+10-bit 4:2:2 is the worst: mid-gray is wrong by 72 codes and highlights clip, so no Range setting can put it right. The other formats are
+scaled to video range and would read about 6 / 49 / 92 % on Auto. **Not read in the app:** the levels on screen are calculated.
+
+**Fix:** use `ChromaFormat.fullRangeTwin(of:)` when the SPS says full range, in the session request, in the 4:2:0 fallback and in the
+8-bit marking. An SPS that changes range mid-stream needs a new session. Verify on local OBS SRT, limited and full.
+**Not examined:** WHEP and HLS with a full-range stream.
+
+---
+
+## ☐ OPEN — NEW 2026-12-23 — full-range 4:4:4 H.264 and HEVC files have wrong levels
+
+Measured, not fixed (Robbie's scope for the fix above). In the app, 8- and 10-bit: 6.3 / 49.3 / 92 % and 119 / 496 / 869–871, the same on
+HEAD and after the fix. `x444` delivers 64 / 504 / 943; `xf44` delivers the stored 0 / 512 / 1023 (decoder probe). Levels are scaled, not
+clipped. **Workaround:** Range = Legal, to within a code or so, by calculation.
+
+**Fix:** add `x444` → `xf44` to `fullRangeTwin(of:)` and drop the 4:4:4 exclusion in `decodesFullRange`, once the renderer, scopes and
+readout accept `xf44`. ProRes 4444 is not affected.
 
 ---
 
