@@ -1,5 +1,6 @@
 import AVFoundation
 import CFFmpeg
+import CodecSupport       // MXFH264
 import ColorimetryModel   // ChromaReadout.fourCC
 import FrameGrab          // FrameRequest.reaches: the "first frame at or after" rule, shared with marker thumbnails
 
@@ -68,9 +69,9 @@ public final class LibavScrubProducer: ScrubFrameProducer {
     /// `proResHeaderColor`: an MXF — its ProRes scrub frames are tagged as libav's decoder tagged them (container per
     /// axis, else the frame header), as playback's are.
     public init(url: URL, pixelFormat: OSType, fileFormatDescription: CMVideoFormatDescription? = nil,
-                proResVideoToolbox: Bool = false, proResHeaderColor: Bool = false) {
+                proResVideoToolbox: Bool = false, proResHeaderColor: Bool = false, h264: MXFH264? = nil) {
         decoder = Decoder(url: url, cvFormat: pixelFormat, fileFormatDescription: fileFormatDescription,
-                          proResVideoToolbox: proResVideoToolbox, proResHeaderColor: proResHeaderColor)
+                          proResVideoToolbox: proResVideoToolbox, proResHeaderColor: proResHeaderColor, h264: h264)
         decoder.openAsync { [weak self] ok in
             guard let self, ok else { return }
             self.isReady = true
@@ -124,6 +125,9 @@ private final class Decoder: @unchecked Sendable {
     private let proResVideoToolbox: Bool
     private let proResHeaderColor: Bool
     private var proResDecoder: ProResVideoToolboxDecoder?
+    /// H.264 in MXF: playback's decoder class, its own instance. FFmpeg here can't decode it, so `codecCtx` stays nil.
+    private let h264: MXFH264?
+    private var h264Decoder: H264PacketDecoder?
 
     /// Read on `scrubQueue`, written on main at `close()`. A teardown request has to stop an
     /// in-flight decode from touching contexts that are about to be freed.
@@ -140,12 +144,13 @@ private final class Decoder: @unchecked Sendable {
     }()
 
     init(url: URL, cvFormat: OSType, fileFormatDescription: CMVideoFormatDescription?, proResVideoToolbox: Bool,
-         proResHeaderColor: Bool) {
+         proResHeaderColor: Bool, h264: MXFH264?) {
         self.url = url
         self.cvFormat = cvFormat
         self.fileFormatDescription = fileFormatDescription
         self.proResVideoToolbox = proResVideoToolbox
         self.proResHeaderColor = proResHeaderColor
+        self.h264 = h264
     }
 
     deinit { freeOnQueue() }
@@ -177,6 +182,13 @@ private final class Decoder: @unchecked Sendable {
             if st.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_VIDEO, vIdx < 0 {
                 vIdx = Int32(i); par = st.pointee.codecpar; stream = st
             }
+        }
+        if let h264, vIdx >= 0, let par, let stream {
+            containerColor = LibavPixelConversion.ContainerColor(par)
+            h264Decoder = H264PacketDecoder(h264, pixelFormat: cvFormat)
+            hold(ctx, nil, stream, vIdx)
+            print("LibavScrubProducer: \(url.lastPathComponent) ready — H.264 through VideoToolbox, as playback")
+            return true
         }
         guard vIdx >= 0, let par, let stream,
               let codec = avcodec_find_decoder(par.pointee.codec_id),
@@ -226,6 +238,16 @@ private final class Decoder: @unchecked Sendable {
                                         : "no VideoToolbox session; scrub decodes ProRes through libav"))
         }
 
+        hold(ctx, cctx, stream, vIdx)
+        // Reported once per load, like the playback path's thread line, so the SLICE decision is
+        // visible in a diagnostics export rather than only in this comment.
+        print("LibavScrubProducer: \(url.lastPathComponent) ready — FF_THREAD_SLICE, "
+            + "\(cctx.pointee.thread_count) threads")
+        return true
+    }
+
+    private func hold(_ ctx: UnsafeMutablePointer<AVFormatContext>?, _ cctx: UnsafeMutablePointer<AVCodecContext>?,
+                      _ stream: UnsafeMutablePointer<AVStream>, _ vIdx: Int32) {
         self.fmtCtx = ctx
         self.codecCtx = cctx
         self.pkt = av_packet_alloc()
@@ -234,11 +256,6 @@ private final class Decoder: @unchecked Sendable {
         self.timeBase = stream.pointee.time_base
         let st = stream.pointee.start_time
         self.startTimeTicks = (st == Int64.min) ? 0 : st   // AV_NOPTS_VALUE → 0
-        // Reported once per load, like the playback path's thread line, so the SLICE decision is
-        // visible in a diagnostics export rather than only in this comment.
-        print("LibavScrubProducer: \(url.lastPathComponent) ready — FF_THREAD_SLICE, "
-            + "\(cctx.pointee.thread_count) threads")
-        return true
     }
 
     // MARK: - Decode
@@ -259,11 +276,13 @@ private final class Decoder: @unchecked Sendable {
     /// the honest answer is to decode it. A cache here would also have to be invalidated against
     /// the pixel-buffer pool, which is a second lifetime to get wrong for no measured gain.
     private func decodeOnQueue(at seconds: Double) -> ScrubFrame? {
-        guard !closed, let fmtCtx, let codecCtx, let pkt, let frame else { return nil }
+        guard !closed, let fmtCtx, let pkt else { return nil }
 
         let target = startTimeTicks
             + Int64((seconds * Double(timeBase.den) / Double(timeBase.num)).rounded())
         av_seek_frame(fmtCtx, videoStreamIndex, target, AVSEEK_FLAG_BACKWARD)
+        if h264Decoder != nil { return decodeViaH264(at: seconds) }
+        guard let codecCtx, let frame else { return nil }
         avcodec_flush_buffers(codecCtx)
 
         if vtDecoder != nil, let viaPlugin = decodeViaVideoToolbox(at: seconds) {
@@ -382,6 +401,30 @@ private final class Decoder: @unchecked Sendable {
         }
     }
 
+    /// H.264 after the seek: the first packet at or past the target is the frame. One that gives no picture is passed over for the next
+    /// good one, as libav's loop does, and as playback started there would show.
+    private func decodeViaH264(at seconds: Double) -> ScrubFrame? {
+        guard let fmtCtx, let pkt, let h264, let decoder = h264Decoder else { return nil }
+        var failures = 0
+        while !closed, failures < H264PacketDecoder.failureLimit {
+            guard av_read_frame(fmtCtx, pkt) >= 0 else { return nil }
+            defer { av_packet_unref(pkt) }
+            guard pkt.pointee.stream_index == videoStreamIndex else { continue }
+            let ts = pkt.pointee.pts != Int64.min ? pkt.pointee.pts : pkt.pointee.dts
+            let sec = Double(ts - startTimeTicks) * Double(timeBase.num) / Double(timeBase.den)
+            if !FrameRequest.reaches(sec, seconds) { continue }
+            let pts = CMTime(value: (ts - startTimeTicks) &* Int64(timeBase.num), timescale: timeBase.den)
+            switch decoder.decode(UnsafeRawBufferPointer(start: pkt.pointee.data, count: Int(pkt.pointee.size)), pts: pts, duration: .invalid) {
+            case .picture(let image):
+                LibavPixelConversion.stampResolvedColor(image, containerColor, decoder: h264.streamCodes)
+                return ScrubFrame(pixelBuffer: image, pts: sec)
+            case .failed: failures += 1
+            case .streamChanged: return nil
+            }
+        }
+        return nil
+    }
+
     /// A small pool, unlike playback's 20. Only one scrub frame is decoded at a time and the
     /// renderer holds at most the current one plus the last presented; 4 covers that with slack
     /// and keeps a 4K 10-bit (~16 MB) buffer from being reallocated on every position.
@@ -411,6 +454,8 @@ private final class Decoder: @unchecked Sendable {
         vtDecoder = nil
         proResDecoder?.shutdown() // watchdogged likewise
         proResDecoder = nil
+        h264Decoder?.shutdown()
+        h264Decoder = nil
         if codecCtx != nil { avcodec_free_context(&codecCtx) }
         if fmtCtx != nil { avformat_close_input(&fmtCtx) }
         if pkt != nil { av_packet_free(&pkt) }

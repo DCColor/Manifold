@@ -15,8 +15,8 @@ import SPSColor
 
 public enum MXFVideoEssence: Equatable, Sendable {
 
-    /// Progressive, intra-only H.264, 4:2:2 10-bit, up to 4096×2160: what the plan's Stage 2 will play.
-    case decodable(SPSFormat, SPSPicture)
+    /// Progressive, intra-only H.264, 4:2:2 10-bit, up to 4096×2160: played through VideoToolbox (`H264PacketDecoder`).
+    case decodable(MXFH264)
     case refused(Refusal)
 
     public enum Refusal: Equatable, Sendable {
@@ -27,6 +27,8 @@ public enum MXFVideoEssence: Equatable, Sendable {
         case format(SPSFormat)
         /// 4:2:2 10-bit, but larger than 4096×2160.
         case size(SPSPicture)
+        /// The SPS allows fields. VideoToolbox refuses all of a 4:2:2 10-bit stream that does (−8969), progressive frames included
+        /// (measured 2026-12-25), so the SPS decides, not each picture or the MXF.
         case interlaced
 
         /// The window's banner. All say "yet": H.264 and H.265 in MXF are planned (the wording rule in `UnsupportedCodec.message`).
@@ -50,13 +52,13 @@ public enum MXFVideoEssence: Equatable, Sendable {
                                             0x04, 0x01, 0x02, 0x02, 0x01, 0x45, 0x20, 0x01]
 
     /// `codecName` is FFmpeg's short name. `codings` (the header's labels) is asked only for a codec FFmpeg can't name,
-    /// `packet` (the first video packet) only for H.264 and HEVC, and `containerInterlaced` (the MXF's own statement) only
-    /// when the stream doesn't settle it. nil: not H.264 or HEVC, or its parameter sets can't be read, and nothing changes.
+    /// `packet` (the first video packet) only for H.264 and HEVC, and `camera` (Sony's labels and metadata) only for a file that
+    /// plays. nil: not H.264 or HEVC, or its parameter sets can't be read, and nothing changes.
     public static func read(codecName: String, codings: () -> [[UInt8]], extradata: [UInt8], packet: () -> [UInt8]?,
-                            containerInterlaced: () -> Bool?) -> MXFVideoEssence? {
+                            camera: () -> MXFCameraColor) -> MXFVideoEssence? {
         switch codecName {
         case "h264":
-            return packet().flatMap { h264(packet: $0, extradata: extradata, containerInterlaced: containerInterlaced) }
+            return packet().flatMap { h264(packet: $0, extradata: extradata, camera: camera) }
         case "hevc":
             return packet().flatMap { hevc(packet: $0, extradata: extradata) } ?? .refused(.hevc)
         case "none":
@@ -69,19 +71,18 @@ public enum MXFVideoEssence: Equatable, Sendable {
     }
 
     /// In the plan's order; the first match wins.
-    private static func h264(packet: [UInt8], extradata: [UInt8], containerInterlaced: () -> Bool?) -> MXFVideoEssence? {
-        func firstSPS(_ b: [UInt8]) -> ArraySlice<UInt8>? {
-            BitstreamScan.annexBUnits(b).first { ($0.first ?? 0) & 0x9F == 7 }
-        }
-        let inStream = firstSPS(packet)
-        guard let sps = inStream ?? firstSPS(extradata), let format = H264SPSColor.format(nal: sps),
-              let picture = H264SPSColor.picture(nal: sps), let intra = H264SPSColor.isIntraOnly(nal: sps) else { return nil }
+    private static func h264(packet: [UInt8], extradata: [UInt8], camera: () -> MXFCameraColor) -> MXFVideoEssence? {
+        // The packet's own sets, or FFmpeg's header when it has none.
+        let own = MXFH264.Sets(annexB: packet), sets = own.sps.isEmpty ? MXFH264.Sets(annexB: extradata) : own
+        guard let sps = sets.sps.first, let format = H264SPSColor.format(nal: sps), let picture = H264SPSColor.picture(nal: sps),
+              let intra = H264SPSColor.isIntraOnly(nal: sps), let fields = H264SPSColor.allowsFields(nal: sps) else { return nil }
         guard intra else { return .refused(.longGOP) }
         guard format.chromaFormatIdc == 2, format.bitDepthLuma == 10, format.bitDepthChroma == 10 else { return .refused(.format(format)) }
         guard picture.width <= maximumWidth, picture.height <= maximumHeight else { return .refused(.size(picture)) }
-        let scan = BitstreamScan.read(codec: .h264, configuration: [], packet: inStream == nil ? extradata + packet : packet)
-        if scan?.interlaced ?? containerInterlaced() ?? false { return .refused(.interlaced) }
-        return .decodable(format, picture)
+        guard !fields else { return .refused(.interlaced) }
+        guard !sets.pps.isEmpty else { return nil }
+        return .decodable(MXFH264(sets: sets, setsAreTheStreams: !own.sps.isEmpty, format: format, picture: picture,
+                                  color: H264SPSColor.parse(nal: sps), camera: camera()))
     }
 
     private static func hevc(packet: [UInt8], extradata: [UInt8]) -> MXFVideoEssence? {
@@ -94,12 +95,58 @@ public enum MXFVideoEssence: Equatable, Sendable {
     /// For the `[MXF-ESSENCE]` log line.
     public var logText: String {
         switch self {
-        case .decodable(let f, let p):
-            return "\(f.codec.rawValue) \(f.described), \(p.width)x\(p.height) (coded \(p.codedWidth)x\(p.codedHeight)), progressive"
+        case .decodable(let h):
+            let p = h.picture
+            return "\(h.format.codec.rawValue) \(h.format.described), \(p.width)x\(p.height) (coded \(p.codedWidth)x\(p.codedHeight)), progressive, "
+                + "stream range \(h.streamFullRange.map { $0 ? "full" : "limited" } ?? "not stated")"
+                + (h.setsAreTheStreams ? "" : ", parameter sets from FFmpeg's stock header")
+                + ", S-Log \(h.camera.isSLog ? "yes" : "no")"
         case .refused(.format(let f)): return "refused: \(f.codec.rawValue) \(f.described)"
         case .refused(.size(let p)): return "refused: H.264 \(p.width)x\(p.height)"
         case .refused(let r): return "refused: \(r)"
         }
+    }
+}
+
+/// An H.264 MXF that plays: what the decoder is given, and what the file says about its picture.
+public struct MXFH264: Equatable, Sendable {
+
+    /// Parameter sets as NAL units, no start codes.
+    public struct Sets: Equatable, Sendable {
+        public var sps: [[UInt8]]
+        public var pps: [[UInt8]]
+        public init(sps: [[UInt8]], pps: [[UInt8]]) { self.sps = sps; self.pps = pps }
+        init(annexB b: [UInt8]) {
+            self = b.withUnsafeBytes { raw in Sets(H264Packet(raw), in: raw) }
+        }
+        public init(_ p: H264Packet, in bytes: UnsafeRawBufferPointer) {
+            self.init(sps: p.sps.map { Array(bytes[$0]) }, pps: p.pps.map { Array(bytes[$0]) })
+        }
+    }
+
+    public let sets: Sets
+    /// False when the stream carries none and FFmpeg's stock header stands in: it decodes the picture, and says nothing about this file.
+    public let setsAreTheStreams: Bool
+    public let format: SPSFormat
+    public let picture: SPSPicture
+    let color: SPSColor
+    public let camera: MXFCameraColor
+
+    /// The flag in the SPS VideoToolbox is given, which is what it converts by: `xf22` when true, else `x422`, returns the stored codes.
+    public var decoderFullRange: Bool { color.videoFullRangeFlag == true }
+    /// What the stream says about its range; nil when it doesn't.
+    public var streamFullRange: Bool? { setsAreTheStreams ? color.videoFullRangeFlag : nil }
+    /// CICP from the stream, 2 (unspecified) where it says nothing.
+    public var streamCodes: (primaries: Int, transfer: Int, matrix: Int) {
+        guard setsAreTheStreams else { return (2, 2, 2) }
+        return (color.primaries ?? 2, color.transfer ?? 2, color.matrix ?? 2)
+    }
+
+    /// Whether a later packet's SPS keeps the picture as it was opened. The decoder may then be rebuilt with it.
+    public func accepts(sps: [UInt8]) -> Bool {
+        H264SPSColor.format(nal: sps) == format && H264SPSColor.picture(nal: sps) == picture
+            && H264SPSColor.allowsFields(nal: sps) == false
+            && (H264SPSColor.parse(nal: sps).videoFullRangeFlag == true) == decoderFullRange
     }
 }
 

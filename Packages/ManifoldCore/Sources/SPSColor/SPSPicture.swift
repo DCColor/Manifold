@@ -50,6 +50,11 @@ extension H264SPSColor {
         return s.profileIdc == 44 || (s.constraintSet3 && [110, 122, 244].contains(s.profileIdc)) || s.maxNumRefFrames == 0
     }
 
+    /// Whether the SPS allows field coding (`frame_mbs_only_flag` 0), whatever each picture then is. nil when it cannot be read.
+    public static func allowsFields<Bytes: Collection>(nal: Bytes) -> Bool? where Bytes.Element == UInt8 {
+        shape(nal: nal).map { !$0.frameMbsOnly }
+    }
+
     private static func shape<Bytes: Collection>(nal: Bytes) -> Shape? where Bytes.Element == UInt8 {
         guard nal.count >= 5, let header = nal.first, header & 0x80 == 0, header & 0x1F == 7,
               nal.count <= SPSColor.maximumSPSBytes else { return nil }

@@ -3,7 +3,8 @@
 
 One guarded launch of a Profile build under the repo root, about a minute. Opens each file through manifold-proc.sh, reads the banner by
 Accessibility, and compares it with the text below. Quits by PID. The fixtures are make-fixtures.sh's; the clips on the volume are read in
-place, and one that isn't mounted is reported as not checked. "This Mac can't decode" needs a Mac without the hardware: unit test only.
+place, and one that isn't mounted is reported as not checked.
+banners.py <build-folder> refuse: a second launch with MANIFOLD_H264_MXF_REFUSE=open, as on a Mac that can't decode these files.
 """
 import os, re, subprocess, sys, time
 
@@ -21,13 +22,13 @@ CASES = [
     (f'{FIX}/intra_5120.mxf', f'This file uses H.264 at 5120×2160 in MXF, {YET}'),
     (f'{FIX}/i1080_tff.mxf', f'This file uses interlaced H.264 in MXF, {YET}'),
     (f'{FIX}/i1080_bff.mxf', f'This file uses interlaced H.264 in MXF, {YET}'),
-    # What Stage 2 will play, and the damaged files, keep today's sentence.
-    (f'{FIX}/H001C009_2409041K.MXF', f'This file uses H.264 in MXF, {YET}'),
-    (f'{FIX}/H001C008_240904P4.MXF', f'This file uses H.264 in MXF, {YET}'),
-    (f'{FIX}/H001C011_240904F6.MXF', f'This file uses H.264 in MXF, {YET}'),
-    (f'{FIX}/range_none_none.mxf', f'This file uses H.264 in MXF, {YET}'),
-    (f'{FIX}/bad_all.mxf', f'This file uses H.264 in MXF, {YET}'),
-    (f'{FIX}/truncated.mxf', f'This file uses H.264 in MXF, {YET}'),
+    # What plays: no banner.
+    (f'{FIX}/H001C009_2409041K.MXF', None), (f'{FIX}/H001C008_240904P4.MXF', None), (f'{FIX}/H001C011_240904F6.MXF', None),
+    (f'{FIX}/avci100.mxf', None), (f'{FIX}/range_full_lim.mxf', None), (f'{FIX}/range_none_none.mxf', None),
+    # Damage. One bad frame or 24 are passed over with a log line; the other two say what was lost, the last once playback reaches it.
+    (f'{FIX}/bad_1.mxf', None, 'play'), (f'{FIX}/bad_24.mxf', None, 'play'),
+    (f'{FIX}/bad_all.mxf', 'Manifold couldn’t read this file’s picture. The file may be damaged or incomplete.'),
+    (f'{FIX}/truncated.mxf', 'Manifold couldn’t read this file’s picture past 00:00:02:08. The file may be damaged or incomplete there. Later parts may still play.', 'play'),
     (f'{VOLUME}/Test footage/Sony Test Footage/Sony_Scene 3_Flowers/H001CJPV_XD/Clip/H001C003_2409040W.MXF', f'This file is 8K H.265 in MXF, {YET}'),
     (f'{VOLUME}/TEST FLIP/New Corpus/Premiere Pro /MONO_STEREO_51_PrPro_AS11_16Channel.mxf', f'This file uses interlaced H.264 in MXF, {YET}'),
     (f'{VOLUME}/TEST FLIP/New Corpus/Premiere Pro /MONO_STEREO_51_PrPro_XAVC_10Channel.mxf', f'This file uses long-GOP H.264 in MXF, {YET}'),
@@ -38,7 +39,12 @@ def sh(*a, t=40):
     r = subprocess.run(a, capture_output=True, text=True, timeout=t); return r.returncode, (r.stdout + r.stderr).strip()
 
 
-def main(build):
+REFUSED = [(f'{FIX}/{f}', 'This file uses H.264 4:2:2 10-bit, which this Mac can’t decode.') for f in ('H001C009_2409041K.MXF', 'range_lim_lim.mxf')] \
+    + [(f'{FIX}/longgop.mxf', f'This file uses long-GOP H.264 in MXF, {YET}'), (f'{IDENTITY}/prores_422_mxf_lim.mxf', None)]
+
+
+def main(build, refuse):
+    cases = REFUSED if refuse else CASES
     app = f'{REPO}/{build}/Build/Products/Profile/Manifold.app/Contents/MacOS/Manifold'
     if not os.path.exists(app) or not os.path.exists(AX): sys.exit(f'missing {app} or {AX}')
     rc, o = sh(PROC, 'guard')
@@ -46,6 +52,7 @@ def main(build):
     if 'Manifold.app/Contents/MacOS/Manifold' in sh('ps', '-axo', 'comm=')[1]: sys.exit('another Manifold build is running')
     log = os.path.expanduser('~/Code/_scratch/manifold-xavc/banners.log'); os.makedirs(os.path.dirname(log), exist_ok=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith('MANIFOLD_')}
+    if refuse: env['MANIFOLD_H264_MXF_REFUSE'] = 'open'
     p = subprocess.Popen([app], stdout=open(log, 'w'), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
     pid = str(p.pid); print('launched', build, 'pid', pid, flush=True); bad = skipped = 0
     text = lambda: open(log, errors='replace').read()
@@ -53,16 +60,17 @@ def main(build):
         end = time.time() + 25
         while '[LICENSE] state' not in text() and time.time() < end: time.sleep(.1)
         time.sleep(1.5)
-        for path, want in CASES:
+        for path, want, *play in cases:
             name = os.path.basename(path)
             if not os.path.exists(path): skipped += 1; print(f'NOT CHECKED  {name}: not mounted'); continue
             at = len(text()); sh(PROC, 'open', pid, path); end = time.time() + 15
-            done = r'libav opened' if want is None else r'libav open failed'
+            done = r'libav opened|libav open failed|video read failed'
             while not re.search(done, text()[at:]) and time.time() < end and p.poll() is None: time.sleep(.05)
             time.sleep(.7)       # past the window's update, and past the off-main decode check
+            if play: sh(AX, pid, 'menu', 'View', 'Always Show Controls'); sh(AX, pid, 'press', '0', 'Play'); time.sleep(5.5)
             tree = sh(AX, pid, 'tree', '0')[1]
             # A static text's value is cut at 80 characters by mfax: enough to tell every banner apart.
-            shown = [m for m in re.findall(r'AXStaticText .*? v=(This (?:file|Mac) .*?)(?: \[disabled\])?$', tree, re.M)]
+            shown = [m for m in re.findall(r'AXStaticText .*? v=((?:This (?:file|Mac)|Manifold couldn’t) .*?)(?: \[disabled\])?$', tree, re.M)]
             ok = shown == [] if want is None else any(s.rstrip('…') and want.startswith(s.rstrip('…')) for s in shown) and len(shown) == 1
             bad += not ok
             essence = re.findall(r'\[MXF-ESSENCE\] (.*)', text()[at:])
@@ -72,9 +80,9 @@ def main(build):
         try: print('exit', p.wait(8))
         except subprocess.TimeoutExpired: print('still running after quit')
         print('guard after', sh(PROC, 'guard'))
-    print(f'{len(CASES)} files, {bad} wrong, {skipped} not checked'); return 1 if bad else 0
+    print(f'{len(cases)} files, {bad} wrong, {skipped} not checked'); return 1 if bad else 0
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2: sys.exit(__doc__)
-    sys.exit(main(sys.argv[1]))
+    if len(sys.argv) not in (2, 3): sys.exit(__doc__)
+    sys.exit(main(sys.argv[1], sys.argv[2:] == ['refuse']))

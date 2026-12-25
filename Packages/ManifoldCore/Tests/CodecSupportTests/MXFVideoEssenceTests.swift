@@ -31,15 +31,18 @@ final class MXFVideoEssenceTests: XCTestCase {
     private var hevcHD: [UInt8] { packet("4201010408000003009d28000003000078b003c0801107c4b65ba4a4c2f0168080000003008000000c84") }
 
     private func read(_ name: String, _ packet: [UInt8]?, extradata: [UInt8] = [], codings: [[UInt8]] = [],
-                      container: Bool? = nil) -> E? {
-        E.read(codecName: name, codings: { codings }, extradata: extradata, packet: { packet }, containerInterlaced: { container })
+                      camera: MXFCameraColor = MXFCameraColor()) -> E? {
+        E.read(codecName: name, codings: { codings }, extradata: extradata, packet: { packet }, camera: { camera })
     }
+    private func h264(_ e: E?) -> MXFH264? { if case .decodable(let h)? = e { return h }; return nil }
     private func message(_ e: E?) -> String? { if case .refused(let r)? = e { return r.message }; return nil }
 
     func testProgressive422TenBitIntraIsDecodable() {
-        guard case .decodable(let f, let p)? = read("h264", hd) else { return XCTFail("not decodable") }
-        XCTAssertEqual(ReadFailure.formatName(f), "H.264 4:2:2 10-bit")
-        XCTAssertEqual([p.width, p.height], [1920, 1080])
+        guard let h = h264(read("h264", hd)) else { return XCTFail("not decodable") }
+        XCTAssertEqual(ReadFailure.formatName(h.format), "H.264 4:2:2 10-bit")
+        XCTAssertEqual([h.picture.width, h.picture.height], [1920, 1080])
+        XCTAssertEqual([h.sets.sps.count, h.sets.pps.count], [1, 1])
+        XCTAssertTrue(h.setsAreTheStreams)
     }
 
     func testEveryRefusalHasItsBanner() {
@@ -66,14 +69,32 @@ final class MXFVideoEssenceTests: XCTestCase {
         XCTAssertNil(MXFEssenceCoding.recognize(E.hevcLabel), "not camera raw")
     }
 
-    /// The stream settles the scan; the MXF is asked only when it doesn't.
-    func testScanComesFromTheStreamFirst() {
-        guard case .decodable? = read("h264", hd, container: true) else { return XCTFail("the MXF overrode a progressive stream") }
-        XCTAssertEqual(read("h264", topFirst, container: false), .refused(.interlaced))
-        // The interlaced SPS with no PPS or slice to read: the stream may code fields and doesn't say.
-        let silent = packet("677a1028b6cf01e0113f2c2000000300200000064280")
-        XCTAssertEqual(read("h264", silent, container: true), .refused(.interlaced))
-        guard case .decodable? = read("h264", silent, container: nil) else { return XCTFail("refused with nothing said") }
+    /// VideoToolbox refuses every frame of a 4:2:2 10-bit stream whose SPS allows fields, so the SPS settles it with no slice read.
+    func testAnSPSThatAllowsFieldsIsInterlaced() {
+        XCTAssertEqual(read("h264", packet("677a1028b6cf01e0113f2c2000000300200000064280")), .refused(.interlaced))
+    }
+
+    /// FFmpeg's stock header decodes the picture and says nothing about the file.
+    func testAStockHeaderSaysNothing() {
+        guard let h = h264(read("h264", packet("6588843afef7d4b7"), extradata: hd)) else { return XCTFail("not decodable") }
+        XCTAssertFalse(h.setsAreTheStreams)
+        XCTAssertNil(h.streamFullRange)
+        XCTAssertEqual([h.streamCodes.primaries, h.streamCodes.transfer, h.streamCodes.matrix], [2, 2, 2])
+    }
+
+    /// The camera's color is read only for a file that plays.
+    func testCameraIsReadOnlyForAFileThatPlays() {
+        for p in [topFirst, longGOP, c420, wide] {
+            _ = E.read(codecName: "h264", codings: { [] }, extradata: [], packet: { p }, camera: { XCTFail("read"); return MXFCameraColor() })
+        }
+        XCTAssertEqual(h264(read("h264", hd, camera: MXFCameraColor(gamma: "s-log3-cine")))?.camera.isSLog, true)
+    }
+
+    func testOnlyTheSamePictureIsAcceptedLater() {
+        guard let h = h264(read("h264", hd)) else { return XCTFail("not decodable") }
+        func sps(_ p: [UInt8]) -> [UInt8] { p.withUnsafeBytes { b in Array(b[H264Packet(b).sps[0]]) } }
+        XCTAssertTrue(h.accepts(sps: sps(hd)))
+        for other in [topFirst, longGOP, c420, eightBit, wide] { XCTAssertFalse(h.accepts(sps: sps(other))) }
     }
 
     /// The packet's own parameter sets come before FFmpeg's stock ones, which are used only when it has none.
@@ -90,11 +111,11 @@ final class MXFVideoEssenceTests: XCTestCase {
     func testOtherCodecsReadNothing() {
         for name in ["prores", "dnxhd", "jpeg2000", "mpeg2video"] {
             XCTAssertNil(E.read(codecName: name, codings: { XCTFail(name); return [] }, extradata: [], packet: { XCTFail(name); return nil },
-                                containerInterlaced: { XCTFail(name); return nil }))
+                                camera: { XCTFail(name); return MXFCameraColor() }))
         }
         // A camera-raw MXF: its label is read, its first frame is not.
         XCTAssertNil(E.read(codecName: "none", codings: { [MXFEssenceCoding.sonyXOCN] }, extradata: [],
-                            packet: { XCTFail("read a raw frame"); return nil }, containerInterlaced: { nil }))
+                            packet: { XCTFail("read a raw frame"); return nil }, camera: { MXFCameraColor() }))
     }
 
     func testCapabilityIsAskedOncePerFormat() {

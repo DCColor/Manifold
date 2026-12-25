@@ -5,14 +5,21 @@ Written 2026-12-24 against `1681204`. Plan only: nothing in the repo was changed
 **Scope for 1.0.1:** intra-only H.264, 4:2:2 10-bit, in MXF, HD to 4K (up to 4096×2160).
 **Planned separately:** Long GOP (§8) and 8K HEVC intra (§9).
 
-## Status, 2026-12-24
+## Status, 2026-12-25
 
 The plan below is as written, except where this section says otherwise.
 
 **Decided (Robbie, 2026-12-24)**
 
 - **Interlaced is out of 1.0.1** unless he says otherwise (question 2). Stage 3 is not built; the file gets a banner.
-- **The range rule (§4.2) is under review** and is not built. He is checking the AS-11 file in Resolve (question 1).
+- **The range rule was under review.** Decided 2026-12-25: §4.2 has the new rule.
+
+**Decided (Robbie, 2026-12-25)**
+
+- **Range:** the MXF's tag, with one exception for S-Log (§4.2). Question 1 is closed.
+- **AVC-Intra 100 and AS-11 play too**, progressive only (question 3).
+- **Inspector:** "S-Log3" and "S-Gamut3.Cine" by name; the picture stays as it is (question 4).
+- **All five new banners** approved as written.
 
 **Stage 0: done.**
 
@@ -31,13 +38,39 @@ The plan below is as written, except where this section says otherwise.
 - `scripts/xavc/banners.py <build>` checks every banner in a running build.
 - Not checked live: "this Mac can't decode", which needs a Mac without the hardware.
 
+**Stage 2: built 2026-12-25.** Progressive H.264 4:2:2 10-bit intra in MXF plays, up to 4096×2160: playback, scrub, marker thumbnails, Export Frame,
+Share Frame and SDI.
+
+- **Code:** `ManifoldCore/H264PacketDecoder.swift` is the one decode path. `CodecSupport/H264Packet.swift` splits a packet, `CodecSupport/MXFCameraColor.swift`
+  reads Sony's labels and metadata, and holds the range rule (`MXFRange`).
+- **Any stream whose SPS allows fields is refused as interlaced**, even if each frame is progressive. VideoToolbox refused every frame of such a 4:2:2
+  10-bit stream (−8969, measured 2026-12-25). So the SPS decides, and the MXF's own scan is no longer asked. A progressive file coded that way (PsF) gets
+  the interlaced banner.
+- **Checks:** `scripts/xavc/`. `codes.sh` and `transport.sh` run the real engine without the app, `levels.py`, `app.py` and `banners.py` run the app.
+
+| Check | Result |
+|---|---|
+| Codes against FFmpeg's decode | every frame identical, luma and chroma: BURANO HD, UHD and 4K, Sony FX6 UHD 29.97, two Canon-labeled groups, one with standard labels, AVC-Intra 100, and nine synthetic range files. First, middle and last frame identical again from scrub and thumbnails |
+| Seek, step, play, reverse, loop | every frame handed over is the right one, on the three BURANO clips |
+| Scopes, float export, PNG, v210 | 240 readings at Auto, Legal and Full within ±0.1 point and ±1 code. One expected value was wrong and was corrected: v210 has always clipped luma to 64–940 |
+| SDI, 1080p25 and 2160p24 on the loop | every received frame equals the one sent; HD luma within 1 code of FFmpeg's; 0 late, 0 dropped on the card |
+| Real time | 4K24 locally, 4K24 from the DCCOLOR volume (43 s), UHD 59.94, 4K24 with thumbnails, two 4K/UHD windows: 0 dropped and 0 late, except at a loop's wrap (1 to 2 late, once 1 dropped at 59.94), where ProRes does the same |
+| Damage | as §5.5, and a seek past it plays |
+| A lost decoder session | rebuilt; every frame still identical |
+| `scripts/file-identity` against `13143c6-mxf` | 540 of 540 byte-identical |
+
+- **The AVC-Intra 100 file is synthetic** (`avci100.mxf`, made with x264). No progressive AVC-Intra or AS-11 file was found on the DCCOLOR volume.
+- **Not checked:** 4K beside a live SRT or WHEP stream; any Mac but the M4 Max; a Mac without the hardware (test hook only).
+- **Known limits:** some damage decodes with no error, so it can show as a broken picture with no banner. Sony's metadata is read only from the MXF's
+  header, not after the picture data or from a sidecar file. Canon's private labels are not named. A 1088-line stream with no crop would show 1088 lines.
+
 `scripts/decode-test/` builds a folder that tests H.264 4:2:2 decoding on another Mac (question 6).
 
 ## 1. Summary
 
 - **Progressive XAVC-I is straightforward.** The packets, seeking and hardware decode all work on the camera originals. The work is in opening a file that has no FFmpeg decoder, and sharing one decode path.
 - **Interlaced can't use the normal decoder.** VideoToolbox refused every interlaced 4:2:2 or 10-bit H.264 frame tried on this M4 Max. Apple's AVC-Intra plug-in (part of Pro Video Formats) decodes them exactly. So interlaced is its own stage, and it works only where that package is installed (§5.1).
-- **The range rule has a counterexample.** An Adobe AS-11 MXF says full range in its stream, but its picture is limited. The decided rule would show it with the wrong levels (§4.2, question 1). The plan builds the rule as decided.
+- **The first range rule had a counterexample.** An Adobe AS-11 MXF says full range in its stream, but its picture is limited. The rule was replaced on 2026-12-25 (§4.2).
 - **`scripts/file-identity` doesn't cover ProRes in MXF yet.** Its ProRes files are `.mov`. It needs MXF fixtures, and a baseline taken before the first code change (§7, stage 0).
 
 ## 2. What is known
@@ -160,28 +193,41 @@ Both sources get the same resolver answer, so scrub and playback request the sam
 
 ### 4.2 Range
 
-As decided:
+**Decided 2026-12-25. Replaces the first rule, which always believed the stream.**
 
-| Stream | MXF | Picture is |
+| MXF | Stream | Camera says S-Log | Picture is |
+|---|---|---|---|
+| full | anything | either | full |
+| limited | limited or silent | either | limited |
+| limited | full | yes | full |
+| limited | full | no | limited |
+| silent | full or limited | either | what the stream says |
+| silent | silent | either | untagged, as today |
+
+- **"Camera says S-Log"** means Sony's transfer label in the MXF, or `CaptureGammaEquation` in its camera metadata (§5.4).
+- **The Range menu still overrides.**
+- **The pixel format is a separate question.** VideoToolbox converts by the stream's flag alone. So `xf22` is asked for when the stream says full, else `x422`,
+  which returns the file's own codes. The rule then sets only how the shader reads them.
+- **A disagreement is shown** in the log and the Tags line, for example "the MXF says limited range, the stream says full; the footage is S-Log, so full is used".
+
+**Evidence: three checks in DaVinci Resolve (Robbie).** In all three the stream says full and the MXF says limited.
+
+| Date | File | Resolve |
 |---|---|---|
-| full | anything | full |
-| limited | anything | limited |
-| says nothing | full or limited | what the MXF says |
-| says nothing | says nothing | untagged, as today |
+| 2026-12-23 | BURANO H.264 4K, S-Log3 | Data Levels Auto picks Full, and matches the X-OCN of the same take at Full |
+| 2026-12-23 | BURANO HEVC 8K, S-Log3 | the same |
+| 2026-12-25 | Premiere AS-11, Rec. 709 | Auto matches Video, black at 0. Full lifts black and lowers white |
 
-- **Reuse:** `fullRangeTwin` for the format, and the renderer's `xf22` support from the 2026-12-23 fix. The Range override still changes only the shader.
-- **A disagreement is shown:** a log line and the Tags line, for example "the MXF says limited, the stream says full; the stream is used".
-- **Set it where today's code does:** `bufferColorRange` and `declaredRange` (`FrameEngine.swift:3894`), so the picture and the Inspector agree.
+The AS-11's own codes agree: its color bars put black at 64 and 75 % white near 720, which is limited range.
 
-**The counterexample.** `MONO_STEREO_51_PrPro_AS11_16Channel.mxf`, exported from Premiere:
+**H.264 MXF files on the DCCOLOR volume** (787, headers only, 2026-12-25):
 
-- the stream says full, and tags Rec. 709; the MXF says limited;
-- the picture is color bars, and its most common luma codes are 64, 720, 416, 196 and 580. Limited-range 75 % bars put black at 64 and white at 721. In full range they would be 0 and 767;
-- so this file is limited, and the rule would show black at about 6 % and 75 % white at about 70 %.
+- 30 Sony clips say limited in the MXF and full in the stream: the 22 BURANO clips and 8 from an FX6. All are S-Log3 / S-Gamut3.Cine.
+- 756 others, progressive, from cameras that use Canon's or standard labels: the MXF and the stream agree in every one, so the rule changes nothing.
+- One interlaced AS-11, above. It doesn't play, so a unit test covers its range.
 
-FFmpeg's stock AVC-Intra headers carry the same full flag beside Rec. 709 tags. So the flag may be routine in AVC-Intra-style encoders, and may mean nothing for Rec. 709 material. **The BURANO check doesn't cover that case**, because all those clips are S-Log3. A Rec. 709 XAVC-I camera clip would settle it.
-
-Workaround under the current rule: Range = Legal.
+**UNTESTED: Rec. 709 from a Sony camera.** None was found. If a camera writes full-range Rec. 709 with a limited MXF tag, this rule shows it as limited, which
+would be wrong. Range = Full is the workaround.
 
 ## 5. The rest of the file
 

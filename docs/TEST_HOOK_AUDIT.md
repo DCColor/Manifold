@@ -195,6 +195,7 @@ These change what the app does, not just what it logs.
 | `MANIFOLD_DECKLINK_ENABLE_HR` | `DeckLinkBridge.mm:2884-2891` | `#ifdef DEBUG` | Every `EnableVideoOutput` fails with the given HRESULT | none found | Remove |
 | `MANIFOLD_IDLE_FAIL_START` | `MetalVideoRenderer.swift:775-779` | DEBUG | Every display-link restart fails | none found | Remove |
 | `MANIFOLD_PRORES_VT_REFUSE` | `ManifoldApp.swift:85-87` | DEBUG | ProRes VideoToolbox route refuses at open or at frame N | none found | Remove (`docs/BUGS.md:5563`) |
+| `MANIFOLD_H264_MXF_REFUSE` | `ManifoldApp.swift:93-94` | DEBUG | H.264 MXF opens as on a Mac that can't decode it, or loses its session at frame N (added 2026-12-25) | scripts/xavc | Remove (`docs/BUGS.md`, pre-ship list) |
 | `MANIFOLD_FORCE_CHROMA_420` | `MetalVideoRenderer.swift:1674-1684`, `ManifoldApp.swift:93-97`, `NDIService.swift:2831-2851` | DEBUG | Forces 4:2:0 everywhere; the readout says so | scripts/chroma/README.md | Remove (`docs/BUGS.md:1656`) |
 | `MANIFOLD_FORCE_SOFTWARE_DECODE` | `App/Live/LiveVideoDecoder.swift:192-196` | DEBUG | Live H.264/HEVC decode in software | scripts/chroma/README.md | Remove (`docs/BUGS.md:1656`) |
 | `MANIFOLD_WHEP_TARGET_DEPTH` | `App/WebRTC/WHEPFrameRouter.swift:440-447` | DEBUG | WHEP live clock target depth, 0.15–1.0 s | none found | Remove |

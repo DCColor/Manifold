@@ -4,6 +4,7 @@
 #   range_<stream>_<mxf>   4:2:2 10-bit intra; what the stream and the MXF each say about range (full, lim, none)
 #   i1080_tff, i1080_bff   interlaced, coded as whole frames (MBAFF)
 #   longgop, intra_420_10, intra_422_8, intra_5120   progressive H.264 that 1.0.1 refuses
+#   avci100                progressive AVC-Intra 100 (1920x1080p25): full-range stream, limited MXF, no camera metadata. No real one was found
 #   uhd5994                the UHD camera clip's own frames at 59.94, not re-encoded
 #   bad_1, bad_24, bad_all, truncated   96 frames: slice data of frame 40, of frames 40-63 or of every frame overwritten; or cut at 60 %
 set -euo pipefail
@@ -31,6 +32,10 @@ interlaced() { local n=i1080_$1; have "$n" && return 0
   enc yuv422p10le 1920x1080 25 "$n" "$n.mxf" "$INTRA:$1=1" -vf "setfield=$1" -flags +ildct+ilme; put "$n"; }
 refused() { local n=$1 pix=$2 size=$3 x=$4; have "$n" && return 0
   raw "$5" "$6" lim "$n" "$size"; enc "$pix" "$size" 24 "$n" "$n.mxf" "$x"; put "$n"; }
+avci() { have avci100 && return 0
+  raw 422 10 full avci 1920x1080
+  enc yuv422p10le 1920x1080 25 avci avci.h264 "avcintra-class=100:fullrange=on:colorprim=bt709:transfer=bt709:colormatrix=bt709"
+  ff -r 25 -i "$TMP/avci.h264" -c copy -color_range tv "$TMP/avci100.mxf"; put avci100; }
 fast() { have uhd5994 && return 0; local c="$OUT/H001C008_240904P4.MXF"; [ -s "$c" ] || { echo "no H001C008: uhd5994 skipped"; return 0; }
   ff -i "$c" -map 0:v:0 -c copy -f h264 "$TMP/uhd.h264"; ff -r 60000/1001 -i "$TMP/uhd.h264" -c copy "$TMP/uhd5994.mxf"; put uhd5994; }
 damaged() { have bad_1 && have bad_24 && have bad_all && have truncated && return 0
@@ -44,6 +49,6 @@ refused longgop yuv422p10le 1280x720 keyint=12:bframes=2 422 10 & pids+=($!)
 refused intra_420_10 yuv420p10le 1280x720 $INTRA 420 10 & pids+=($!)
 refused intra_422_8 yuv422p 1280x720 $INTRA 422 8 & pids+=($!)
 refused intra_5120 yuv422p10le 5120x2160 $INTRA 422 10 & pids+=($!)
-fast & pids+=($!); damaged & pids+=($!)
+avci & pids+=($!); fast & pids+=($!); damaged & pids+=($!)
 for p in "${pids[@]}"; do wait "$p"; done
 ls -l "$OUT"

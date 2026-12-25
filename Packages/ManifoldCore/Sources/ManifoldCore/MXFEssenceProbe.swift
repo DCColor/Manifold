@@ -1,6 +1,5 @@
 import CFFmpeg
 import CodecSupport
-import FileScan
 import Foundation
 
 /// The libav reads behind `MXFVideoEssence` (docs/XAVC_MXF_PLAN.md §3.1), on the context `FileChromaProbe.resolveLibav` has
@@ -20,7 +19,7 @@ enum MXFEssenceProbe {
             codings: { MXFEssenceCoding.pictureEssenceCodings(url: url) },
             extradata: extradata,
             packet: { firstPacket(ctx, videoIndex: videoIndex) },
-            containerInterlaced: { FileScanProbe.mxfHeader(url: url).flatMap { ContainerScan.mxf(header: $0) }?.interlaced })
+            camera: { MXFCameraColor.read(url: url) })
         print("[MXF-ESSENCE] " + (essence?.logText ?? "not read as H.264 or HEVC")
             + String(format: " (%.1f ms)", (CFAbsoluteTimeGetCurrent() - t0) * 1000))
         return essence

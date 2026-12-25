@@ -90,6 +90,8 @@ struct ManifoldApp: App {
         if let spec = ProcessInfo.processInfo.environment["MANIFOLD_PRORES_VT_REFUSE"] {
             ProResVideoToolboxRefusal.set(spec)
         }
+        // H.264 in MXF: `open` or `lose:N` (`H264MXFRefusal`), as above. Pre-ship removal (docs/BUGS.md).
+        if let spec = ProcessInfo.processInfo.environment["MANIFOLD_H264_MXF_REFUSE"] { H264MXFRefusal.set(spec) }
         #endif
         // FIRST LINE OF EVERY LOG, before anything else can emit. A log that cannot state which
         // build produced it is not evidence — see BuildInfo for why this is derived rather than

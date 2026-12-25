@@ -167,8 +167,15 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     private var libavOpenFailed = false
 
     /// What an MXF holding H.264 or HEVC was found to be, read once at the load (`MXFEssenceProbe`); nil for every other file.
-    /// Only the failed open reads it, for the banner: neither codec plays from MXF yet (docs/XAVC_MXF_PLAN.md, Stage 1).
+    /// It decides the decoder for a file that plays, and the banner for one that doesn't (docs/XAVC_MXF_PLAN.md).
     private var mxfEssence: MXFVideoEssence?
+    /// The H.264 MXF that plays, handed alike to playback, scrub and the marker thumbnails; nil for every other file.
+    private var mxfH264: MXFH264? {
+        if case .decodable(let h)? = mxfEssence { return h }
+        return nil
+    }
+    /// Asked at the load: this Mac has no decoder for `mxfH264`.
+    private var mxfCannotDecode = false
 
     /// `videoReadFailed` has raised its banner for this load. Once per file: every loop, and every seek back to the damage,
     /// fails again, and a closed banner must stay closed. Cleared with `playbackError` at the next load, and in `stop()`.
@@ -2752,7 +2759,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             ? LibavScrubProducer(url: route.url, pixelFormat: videoPixelFormat,
                                  fileFormatDescription: libavFileFormatDescription,
                                  proResVideoToolbox: proResVideoToolbox(for: route.url),
-                                 proResHeaderColor: proResHeaderColor(for: route.url))
+                                 proResHeaderColor: proResHeaderColor(for: route.url), h264: mxfH264)
             : AVPlayerScrubProducer(url: route.url, pixelFormat: videoPixelFormat)
     }
 
@@ -2782,7 +2789,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             ? LibavScrubProducer(url: url, pixelFormat: videoPixelFormat,
                                  fileFormatDescription: libavFileFormatDescription,
                                  proResVideoToolbox: proResVideoToolbox(for: url),
-                                 proResHeaderColor: proResHeaderColor(for: url))
+                                 proResHeaderColor: proResHeaderColor(for: url), h264: mxfH264)
             : AVPlayerScrubProducer(url: url, pixelFormat: videoPixelFormat)
         // The 8-bit flag, as playback sets it (`beginReading`): AVFoundation frames only.
         let eightBit = !useLibav && fileChroma.eightBitSource
@@ -3040,6 +3047,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         resetReadFailures()
         libavOpenFailed = false
         mxfEssence = nil
+        mxfCannotDecode = false
         pictureCaveat = nil
         audioCaveat = nil
         audioFallbackAnnounced = false
@@ -3314,17 +3322,12 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         audioPresence = .unknown
     }
 
-    /// On a Mac that can't decode `format`, say that instead of `message`, if the banner still reads `message`. Off the main
-    /// actor: the first check in a run decodes a picture.
-    private func nameMissingDecoder(for format: SPSFormat, replacing message: String) {
-        let generation = loadGeneration
-        Task { [weak self] in
-            let answer = await Task.detached(priority: .userInitiated) { DecodeCapability.remembered(format) }.value
-            guard let self, self.loadGeneration == generation else { return }
-            NSLog("[PLAYBACK] decode capability for %@: %@", ReadFailure.formatName(format), "\(answer)")
-            guard answer == .cannotDecode, self.playbackError == message else { return }
-            self.playbackError = ReadFailure.macCannotDecode(format: ReadFailure.formatName(format)).message
-        }
+    /// Whether this Mac lacks a decoder for `format`, for an H.264 MXF. Off the main actor: the first check in a run decodes a picture.
+    private func macCannotDecode(_ format: SPSFormat) async -> Bool {
+        if H264MXFRefusal.current.open { return true }
+        let answer = await Task.detached(priority: .userInitiated) { DecodeCapability.remembered(format) }.value
+        NSLog("[PLAYBACK] decode capability for %@: %@", ReadFailure.formatName(format), "\(answer)")
+        return answer == .cannotDecode
     }
 
     /// Everything a file with nothing for the renderer has to end and state as "none", so the previous file's colour,
@@ -3580,7 +3583,19 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         var essence: MXFVideoEssence?
         let chroma = FileChromaProbe.resolveLibav(url: url) { essence = MXFEssenceProbe.read($0, videoIndex: $1, url: url) }
         mxfEssence = essence
-        adoptFileChroma(chroma)
+        if let h264 = mxfH264 {
+            let generation = loadGeneration
+            let missing = await macCannotDecode(h264.format)
+            if loadAbandoned(generation, url, at: "the H.264 decoder check") { return }
+            mxfCannotDecode = missing
+            // FFmpeg has no pix_fmt for it. The range half of the format follows the stream's flag, which VideoToolbox converts by.
+            let policy = FileChromaPolicy.current
+            adoptFileChroma(FileChromaResolver.resolve(.declared(.c422), basis: "H.264 SPS chroma_format_idc 2",
+                                                       force420: policy.force420, forceReason: policy.reason,
+                                                       fullRange: h264.decoderFullRange))
+        } else {
+            adoptFileChroma(chroma)
+        }
         // Both commit paths call this, so neither can forget it. MXF resolves to the LIBAV
         // producer inside — AVFoundation is blind to MXF for scrub exactly as it is for playback.
         installScrubProducer(for: url, useLibav: true)
@@ -3629,6 +3644,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         meta.colorPrimaries = MediaInspector.primariesName(forCode: info.primariesCode)
         meta.transferFunction = MediaInspector.transferName(forCode: info.transferCode)
         meta.colorMatrix = MediaInspector.matrixName(forCode: info.matrixCode)
+        // Sony's own names, where no code exists (H.264 in MXF).
+        if info.primariesCode == nil, let name = info.cameraPrimaries { meta.colorPrimaries = name }
+        if info.transferCode == nil, let name = info.cameraTransfer { meta.transferFunction = name }
         // ⚠️ Carry the DECLARED state through, all three of it. This used to be a ternary on a
         // Bool, so the libav path could print "Video (Legal)" for a file that had said nothing —
         // a positive claim the file never made. `.untagged` renders as "Untagged".
@@ -3870,6 +3888,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                                           fileFormatDescription: libavFileFormatDescription,
                                           proResVideoToolbox: proResVideoToolbox(for: url),
                                           proResHeaderColor: proResHeaderColor(for: url),
+                                          h264: mxfH264,
                                           pacingRenderer: videoRenderer,
                                           pumpQueue: videoPumpQueue)
             source.sinkGate = videoSinkGate
@@ -3880,6 +3899,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             do {
                 // open() enables auto-threaded decode so the 4K 10-bit source cost
                 // doesn't contend with the render pipeline (locks 23.976fps).
+                if mxfCannotDecode, let h264 = mxfH264 { throw LibavFrameSource.LibavError.macCannotDecode(h264.format) }
                 let info = try source.open()
                 // ⚠️ THE RENDER DECISION FOLLOWS THE BUFFER, NOT THE FILE — AND THOSE ARE NOT
                 // ALWAYS THE SAME FACT. `updateEffectiveRange` maps `.full` to shader passthrough
@@ -3954,7 +3974,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                 // The container drives this path's picture now (`ContainerColorPolicy`). Where the decoder's frames
                 // state something else (ffmpeg's DNxHR decoder: bt709 on every frame), the readout's Tags line says
                 // so, as it does for an H.264 / HEVC file's bitstream. The note is cleared at unload (`stop()`).
-                onSourceColorNote?(nil)
+                onSourceColorNote?(info.colorNote)   // H.264 in MXF states its own at once; nil for every other file
                 source.onColorDisagreement = { [weak self] line in
                     Task { @MainActor in self?.onSourceColorNote?(line) }
                 }
@@ -4018,11 +4038,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                         name: name, longName: longName, container: isMXF ? "MXF" : nil)
                     switch mxfEssence {
                     case .refused(let refusal): playbackError = refusal.message
-                    case .decodable(let format, _):
-                        playbackError = general
-                        nameMissingDecoder(for: format, replacing: general)
-                    case nil: playbackError = general
+                    case .decodable, nil: playbackError = general
                     }
+                case LibavFrameSource.LibavError.macCannotDecode(let format):
+                    playbackError = ReadFailure.macCannotDecode(format: ReadFailure.formatName(format)).message
                 case LibavFrameSource.LibavError.open(let code):
                     playbackError = OpenFailure.message(OpenFailure.reason(libavCode: code))
                 case LibavFrameSource.LibavError.noVideoStream:
@@ -5818,12 +5837,22 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     }
 
     /// The libav pump's read stopped before the end of the file: a read or decode error, or a truncated file. As
-    /// `videoReadFailed`, without the capability check: libav has its decoder open, so "this Mac can't" is never the answer.
+    /// `videoReadFailed`, without the capability check: libav has its decoder open, so "this Mac can't" is never the answer. H.264 in
+    /// MXF has no libav decoder; its check ran at the load, and runs again here only if that one couldn't tell and nothing decoded.
     private func libavVideoReadFailed(_ failure: LibavReadTracker.Failure, start: Double, generation: Int) {
         guard loadGeneration == generation,
               noteVideoReadFailure(failure.detail, lastFrame: failure.lastFrame, start: start) else { return }
-        let past = failure.lastFrame ?? (start > 0 ? start : nil)
-        showReadFailure(ReadFailure.unreadable(past: past.map { positionText(at: $0) }).message, isPicture: true)
+        let past = (failure.lastFrame ?? (start > 0 ? start : nil)).map { positionText(at: $0) }
+        guard failure.lastFrame == nil, let format = mxfH264?.format else {
+            return showReadFailure(ReadFailure.unreadable(past: past).message, isPicture: true)
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            let missing = await self.macCannotDecode(format)
+            guard self.loadGeneration == generation, self.readFailureAnnounced else { return }
+            self.showReadFailure((missing ? ReadFailure.macCannotDecode(format: ReadFailure.formatName(format))
+                                          : .unreadable(past: past)).message, isPicture: true)
+        }
     }
 
     /// Log it, every time. True the first time in this load, when it is also shown.

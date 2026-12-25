@@ -555,6 +555,8 @@ What: give the controls the release soak drives stable accessibility identifiers
 ## Route B: H.264 and HEVC in MXF, decoded by VideoToolbox
 Version: next after 0.9.6 (Robbie, 2026-12-03)
 
+**2026-12-25: progressive intra H.264 4:2:2 10-bit, up to 4096×2160, is built** (`docs/XAVC_MXF_PLAN.md`, Stage 2). Long GOP, interlaced and HEVC are still open.
+
 What: play H.264 and HEVC essence in MXF (XAVC, AVC-Intra, AS-11). libav already demuxes these files; its build has no H.264 or HEVC decoder (`scripts/build_ffmpeg.sh`, `--disable-everything`), so today they reach `LibavError.noDecoder` and show the 0.9.6 banner "This file uses H.264 in MXF, which Manifold doesn't play yet." (or H.265). Route B hands their packets to a `VTDecompressionSession`, the way the MXF route already does for ProRes (`ProResVideoToolboxDecoder`) and DNxHR 4:4:4 (`DNxHRVideoToolboxDecoder`). No FFmpeg rebuild and no new libav decoder, so the LGPL posture and the dylib set are unchanged.
 
 Probe findings (`vt422probe`, one built-in IDR per format, kept outside the repo in `~/Code/_scratch/manifold-vt422probe`; M4 Max, macOS 26.7.1, 2026-12-02):

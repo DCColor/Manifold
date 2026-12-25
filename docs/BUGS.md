@@ -704,7 +704,7 @@ for:
 
 **Unchanged, still to remove:** fault injectors no harness uses, `MANIFOLD_SRT_DEBUG_URL`, `MANIFOLD_STREAM_DEBUG_URL` and
 `_BOOKMARK`, the streams sandbox, the PLI trigger, `MANIFOLD_FORCE_CHROMA_420`, `MANIFOLD_FORCE_SOFTWARE_DECODE`,
-`MANIFOLD_PRORES_VT_REFUSE` (audit §5.1, §5.3). **Not decided here:** logging that runs with no variable set (`[AV-LAG]`,
+`MANIFOLD_PRORES_VT_REFUSE` and, since 2026-12-25, `MANIFOLD_H264_MXF_REFUSE` (audit §5.1, §5.3). **Not decided here:** logging that runs with no variable set (`[AV-LAG]`,
 `[AV-CONTENT]`, `[LIVECLOCK]`, the DataChannelBridge 1 Hz lines). That is batch B, 0.9.7 (audit §7). The `MANIFOLD_CARDCLOCK`
 build's hooks are compiled out of every normal build and need nothing.
 
@@ -1817,6 +1817,9 @@ What stays and what goes at Stage 3: `CARD_CLOCK_FINDINGS.md` §10.6. The comple
     VideoToolbox route refuses its sessions, or fails its Nth decode, so the libav fallback can be tested
     (*ProRes MXF decodes in software*, above). Set by the app under `#if DEBUG` (`ProResVideoToolboxRefusal` ships
     in ManifoldCore, never set in Release).
+  - **`MANIFOLD_H264_MXF_REFUSE=open` / `=lose:N`** (launch environment, added 2026-12-25): an H.264 MXF opens as on a Mac that can't
+    decode it, or the Nth decode of each decoder finds its session gone, so the banner and the rebuild can be tested
+    (`docs/XAVC_MXF_PLAN.md`, Stage 2). Set by the app under `#if DEBUG` (`H264MXFRefusal` ships in ManifoldCore, never set in Release).
   - **`MANIFOLD_DECKLINK_REFUSE_MODE_ONCE=1`** (launch environment, added 2026-10-22): the first DeckLink mode check
     of the process reads as refused, so the log-and-retry path can be run on a card that never refuses (*a mode
     switch to 1080p25 was refused once*, below). `#ifdef DEBUG` in `App/DeckLink/DeckLinkBridge.mm`.
@@ -2765,6 +2768,19 @@ covered by unit tests only. **The WHEP limit is gone since HEVC over WHEP Stage 
 HEVC.
 
 Evidence: `~/Code/_scratch/manifold-fullrange-live`.
+
+---
+
+## ☐ OPEN — NEW 2026-12-25 — PRE-EXISTING — scrubbing a truncated MXF can show the wrong frame
+
+Found on a truncated H.264 fixture, then confirmed on a truncated ProRes 422 MXF, whose path Stage 2 of `docs/XAVC_MXF_PLAN.md` didn't change. The
+scrub frame is an earlier or later one than asked for, stamped with the time asked for: frames 3, 7 and 10 of the ProRes file all showed frame 0.
+A seek and a marker thumbnail go through the same call. Playing from the start is right.
+
+**Cause, not traced in FFmpeg's source:** both files keep their index at the end, so the cut removed it, and FFmpeg then appears to estimate the
+position from the bit rate. A BURANO HD clip cut at 60 % is right at every frame asked for (5, 40, 80, 120, 140).
+
+**Affects** only an incomplete MXF whose index is lost. It gets the "couldn't read this file's picture past …" banner once playback reaches the cut.
 
 ---
 

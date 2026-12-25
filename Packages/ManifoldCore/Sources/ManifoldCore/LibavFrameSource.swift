@@ -1,10 +1,12 @@
 import Foundation
 import CoreMedia
 import CoreVideo
+import VideoToolbox       // its status codes, for the H.264 route
 @preconcurrency import AVFoundation
 import CFFmpeg
 import ColorimetryModel   // ContainerColorPolicy — the container drives the picture
-import CodecSupport       // LibavReadTracker — why a read ended
+import CodecSupport       // LibavReadTracker — why a read ended; MXFH264
+import SPSColor           // SPSFormat
 
 /// A `FrameSource` that decodes with static libav (FFmpeg) instead of
 /// AVFoundation/VideoToolbox — for formats VT can't decode (DNxHR → -12906).
@@ -38,7 +40,8 @@ public final class LibavFrameSource: @unchecked Sendable {
     /// when this build has no decoder for it), for the window's error (`UnsupportedCodec`, J2K audit Stage 0). `open`
     /// carries libav's return code (`avformat_open_input` / `avformat_find_stream_info`), which the window's other error
     /// turns into plain words (`OpenFailure`).
-    public enum LibavError: Error { case open(code: Int32), noVideoStream, noDecoder(name: String, longName: String?), decoderOpen }
+    public enum LibavError: Error { case open(code: Int32), noVideoStream, noDecoder(name: String, longName: String?), decoderOpen,
+                                 macCannotDecode(SPSFormat) }
 
     /// Color/format facts read from the stream — the engine uses `declaredRange` to
     /// set its range flag. `hasAudio` reports whether an audio decode path would be
@@ -98,6 +101,12 @@ public final class LibavFrameSource: @unchecked Sendable {
         /// libav read it. nil when the stream carries none (MXF has no such field). The engine reduces it to a
         /// `PictureOrientation`, which the renderer applies (docs/BUGS.md, iPhone clips, 2026-10-29).
         public let displayMatrix: [Int32]?
+        /// H.264 in MXF only. Sony's names for color no CICP code covers ("S-Gamut3.Cine", "S-Log3"), for the Inspector; the
+        /// codes beside them are then nil, and the picture is drawn as Rec. 709.
+        public var cameraPrimaries: String? = nil
+        public var cameraTransfer: String? = nil
+        /// H.264 in MXF only: the readout's Tags line, where the MXF and the stream disagree or the color has a camera name.
+        public var colorNote: String? = nil
     }
 
     public var onVideoFrame: ((CMSampleBuffer) -> Void)?
@@ -156,6 +165,9 @@ public final class LibavFrameSource: @unchecked Sendable {
     private var proResDecoder: ProResVideoToolboxDecoder?
     private var proResFallbackAnnounced = false
     private var proResFormatConfirmed = false
+    /// H.264 in MXF, which FFmpeg here can't decode: `codecCtx` stays nil and this is the only decoder. nil for every other file.
+    private let h264: MXFH264?
+    private var h264Decoder: H264PacketDecoder?
     /// The requested format is CONFIRMED on the first frame rather than assumed. See `nextFrame()`.
     private var vtFormatConfirmed = false
     /// The colour the CONTAINER states (the video stream's `codecpar`, read at open). Every buffer is tagged with
@@ -250,6 +262,7 @@ public final class LibavFrameSource: @unchecked Sendable {
                 fileFormatDescription: CMVideoFormatDescription? = nil,
                 proResVideoToolbox: Bool = false,
                 proResHeaderColor: Bool = false,
+                h264: MXFH264? = nil,
                 pacingRenderer: AVSampleBufferVideoRenderer,
                 pumpQueue: DispatchQueue) {
         self.url = url
@@ -257,6 +270,7 @@ public final class LibavFrameSource: @unchecked Sendable {
         self.fileFormatDescription = fileFormatDescription
         self.proResVideoToolbox = proResVideoToolbox
         self.proResHeaderColor = proResHeaderColor
+        self.h264 = h264
         self.pacingRenderer = pacingRenderer
         self.pumpQueue = pumpQueue
     }
@@ -299,27 +313,30 @@ public final class LibavFrameSource: @unchecked Sendable {
 
         containerColor = LibavPixelConversion.ContainerColor(par)
         let cid = par.pointee.codec_id
-        guard let codec = avcodec_find_decoder(cid) else {
-            avformat_close_input(&ctx)
-            throw LibavError.noDecoder(name: String(cString: avcodec_get_name(cid)),
-                                       longName: avcodec_descriptor_get(cid)?.pointee.long_name.map { String(cString: $0) })
-        }
-        guard let cctx = avcodec_alloc_context3(codec) else { avformat_close_input(&ctx); throw LibavError.decoderOpen }
-        avcodec_parameters_to_context(cctx, par)
-        // Multithreaded decode: HQX frame/slice-threads give ~11×, so the 4K 10-bit decode
-        // cost stops contending with the render pipeline (locks 23.976fps). BUT thread_count=0
-        // (= one thread per core) saturated EVERY core at decode priority, starving the Metal
-        // scope-compute completion callbacks — they waited ~190ms for a free GCD thread,
-        // landing the scopes ~5 frames behind the picture. Leave ONE core free so completion
-        // callbacks + UI get scheduled promptly. Re-verify 24fps holds: decode has ample
-        // headroom (one fewer worker on an N-core machine), and the freed core removes the
-        // scope-latency starvation. (Cores−1, floor 1.)
-        let decodeThreads = max(1, ProcessInfo.processInfo.activeProcessorCount - 1)
-        cctx.pointee.thread_count = Int32(decodeThreads)
-        print("FrameEngine: libav decode threads = \(decodeThreads) (of \(ProcessInfo.processInfo.activeProcessorCount) cores)")
-        var cctxOpt: UnsafeMutablePointer<AVCodecContext>? = cctx
-        guard avcodec_open2(cctx, codec, nil) == 0 else {
-            avcodec_free_context(&cctxOpt); avformat_close_input(&ctx); throw LibavError.decoderOpen
+        var cctxOpt: UnsafeMutablePointer<AVCodecContext>?
+        if h264 == nil {
+            guard let codec = avcodec_find_decoder(cid) else {
+                avformat_close_input(&ctx)
+                throw LibavError.noDecoder(name: String(cString: avcodec_get_name(cid)),
+                                           longName: avcodec_descriptor_get(cid)?.pointee.long_name.map { String(cString: $0) })
+            }
+            guard let cctx = avcodec_alloc_context3(codec) else { avformat_close_input(&ctx); throw LibavError.decoderOpen }
+            avcodec_parameters_to_context(cctx, par)
+            // Multithreaded decode: HQX frame/slice-threads give ~11×, so the 4K 10-bit decode
+            // cost stops contending with the render pipeline (locks 23.976fps). BUT thread_count=0
+            // (= one thread per core) saturated EVERY core at decode priority, starving the Metal
+            // scope-compute completion callbacks — they waited ~190ms for a free GCD thread,
+            // landing the scopes ~5 frames behind the picture. Leave ONE core free so completion
+            // callbacks + UI get scheduled promptly. Re-verify 24fps holds: decode has ample
+            // headroom (one fewer worker on an N-core machine), and the freed core removes the
+            // scope-latency starvation. (Cores−1, floor 1.)
+            let decodeThreads = max(1, ProcessInfo.processInfo.activeProcessorCount - 1)
+            cctx.pointee.thread_count = Int32(decodeThreads)
+            print("FrameEngine: libav decode threads = \(decodeThreads) (of \(ProcessInfo.processInfo.activeProcessorCount) cores)")
+            cctxOpt = cctx
+            guard avcodec_open2(cctx, codec, nil) == 0 else {
+                avcodec_free_context(&cctxOpt); avformat_close_input(&ctx); throw LibavError.decoderOpen
+            }
         }
 
         // ── THE ROUTE DECISION. Once per file, and this is the ONLY place it is made. ──
@@ -368,18 +385,20 @@ public final class LibavFrameSource: @unchecked Sendable {
         }
 
         self.fmtCtx = ctx
-        self.codecCtx = cctx
+        self.codecCtx = cctxOpt
+        self.h264Decoder = h264.map { H264PacketDecoder($0, pixelFormat: pixelFormat) }
         self.pkt = av_packet_alloc()
         self.frame = av_frame_alloc()
         self.videoStreamIndex = vIdx
         self.timeBase = stream.pointee.time_base
         let st = stream.pointee.start_time
         self.startTimeTicks = (st == Int64.min) ? 0 : st     // AV_NOPTS_VALUE → 0
-        self.width = Int(par.pointee.width)
-        self.height = Int(par.pointee.height)
+        // H.264: the SPS's size, its crop applied. FFmpeg's is the coded one for a Sony HD clip (1088).
+        self.width = h264?.picture.width ?? Int(par.pointee.width)
+        self.height = h264?.picture.height ?? Int(par.pointee.height)
 
         let range = par.pointee.color_range
-        let srcPix = av_get_pix_fmt_name(AVPixelFormat(par.pointee.format)).map { String(cString: $0) } ?? "?"
+        let srcPix = h264 != nil ? "yuv422p10 (SPS)" : av_get_pix_fmt_name(AVPixelFormat(par.pointee.format)).map { String(cString: $0) } ?? "?"
 
         // Container facts for the AVFoundation-blind (MXF) load path.
         let durTicks = ctx!.pointee.duration
@@ -403,6 +422,7 @@ public final class LibavFrameSource: @unchecked Sendable {
         readTracker = LibavDeclaredEnd.tracker(ctx!, stream, url: url, frameDuration: frameDuration?.seconds ?? 0)
         var codecName = String(cString: avcodec_get_name(cid))
         if codecName == "dnxhd" { codecName = "DNxHR" }
+        if let h264 { codecName = "H.264 \(h264.format.profileName)" }
         func cicp(_ raw: some BinaryInteger) -> Int? {   // 0 reserved, 2 unspecified → nil
             let v = Int(raw); return (v == 0 || v == 2) ? nil : v
         }
@@ -427,7 +447,7 @@ public final class LibavFrameSource: @unchecked Sendable {
         // ComponentMin/MaxRef it does not read. So the fallback FILLS SILENCE and never overrides
         // a stated answer — the two can never disagree, because the second reader is not asked
         // unless the first abstained. See MXFDeclaredRange for why that is deliberate.
-        let declaredRange: MediaInspector.SourceColorRange
+        var declaredRange: MediaInspector.SourceColorRange
         var rangeProvenance: String
         let rangeAssumed = (range == AVCOL_RANGE_JPEG || range == AVCOL_RANGE_MPEG)
             && containerRange == AVCOL_RANGE_UNSPECIFIED
@@ -441,6 +461,29 @@ public final class LibavFrameSource: @unchecked Sendable {
             rangeProvenance = declaredRange == .untagged
                 ? "libav silent, container declares nothing"
                 : "libav silent, MXF picture descriptor"
+        }
+
+        var codes = (primaries: Int(par.pointee.color_primaries.rawValue), transfer: Int(par.pointee.color_trc.rawValue),
+                     matrix: Int(par.pointee.color_space.rawValue))
+        var note: String?
+        if let h264 {
+            // No decoder filled anything in, so what is above is the MXF's own statement (`MXFRange`).
+            let mxf: Bool? = declaredRange == .untagged ? nil : declaredRange == .full
+            let range = MXFRange.resolve(container: mxf, stream: h264.streamFullRange, sLog: h264.camera.isSLog)
+            declaredRange = range.fullRange.map { $0 ? .full : .videoLegal } ?? .untagged
+            rangeProvenance = range.note ?? (mxf == nil ? "the MXF states none; the stream's flag" : "the MXF")
+            // Each axis: the MXF's statement, else the stream's, as the buffers are tagged.
+            let stream = h264.streamCodes, stated = codes
+            codes = (ContainerColorPolicy.resolve(container: stated.primaries, decoder: stream.primaries, .primaries),
+                     ContainerColorPolicy.resolve(container: stated.transfer, decoder: stream.transfer, .transfer),
+                     ContainerColorPolicy.resolve(container: stated.matrix, decoder: stream.matrix, .matrix))
+            let differ = ContainerColorPolicy.disagreements(container: stated, decoder: stream)
+            let camera = [h264.camera.transferName, h264.camera.primariesName].compactMap { $0 }
+            note = [ContainerColorPolicy.readout(differ, decoder: "H.264"), range.note,
+                    camera.isEmpty ? nil : camera.joined(separator: " / ") + ", shown as Rec. 709"]
+                .compactMap { $0 }.joined(separator: " · ")
+            print("[H264-MXF] range \(declaredRange.displayName) (\(rangeProvenance)) · color \(codes.primaries)-\(codes.transfer)-\(codes.matrix)"
+                + " · camera \(camera.isEmpty ? "states none" : camera.joined(separator: " / "))")
         }
 
         // ⚠️ THE RENDER DECISION FOLLOWS THE BUFFER; THE INSPECTOR KEEPS FOLLOWING THE FILE.
@@ -464,15 +507,18 @@ public final class LibavFrameSource: @unchecked Sendable {
             durationSeconds: durationSeconds,
             frameRate: frameRate,
             codecName: codecName,
-            primariesCode: cicp(par.pointee.color_primaries.rawValue),
-            transferCode: cicp(par.pointee.color_trc.rawValue),
-            matrixCode: cicp(par.pointee.color_space.rawValue),
+            primariesCode: cicp(codes.primaries),
+            transferCode: cicp(codes.transfer),
+            matrixCode: cicp(codes.matrix),
             startTimecode: startTimecode,
             rangeAssumed: rangeAssumed,
             frameDuration: frameDuration,
             videoFrameCount: videoFrameCount,
             videoFrameCountBasis: videoFrameCountBasis,
-            displayMatrix: Self.displayMatrix(par))
+            displayMatrix: Self.displayMatrix(par),
+            cameraPrimaries: h264?.camera.primariesName,
+            cameraTransfer: h264?.camera.transferName,
+            colorNote: note?.isEmpty == false ? note : nil)
     }
 
     /// The stream's display matrix from its coded side data, or nil. Read from the parameters, which is where the
@@ -547,7 +593,14 @@ public final class LibavFrameSource: @unchecked Sendable {
                     #endif
                     return
                 }
-                guard let sb = source.nextFrame() else {
+                guard let sb = source.nextFrame(isCurrent: current) else {
+                    // H.264 looking for a good frame gives up when a seek or a new file takes over: not the end of anything.
+                    if source.h264 != nil, !current() {
+                        #if MANIFOLD_CARDCLOCK
+                        watch?.exit(.superseded)
+                        #endif
+                        return
+                    }
                     #if MANIFOLD_CARDCLOCK
                     watch?.exit(.endOfStream, detail: "libav nextFrame returned nil")
                     #endif
@@ -596,6 +649,8 @@ public final class LibavFrameSource: @unchecked Sendable {
         vtDecoder = nil
         proResDecoder?.shutdown()
         proResDecoder = nil
+        h264Decoder?.shutdown()
+        h264Decoder = nil
         pool = nil
     }
 
@@ -603,18 +658,19 @@ public final class LibavFrameSource: @unchecked Sendable {
 
     private func seekOnPump(toSeconds time: Double) {
         readTracker.begin(at: time)
-        guard let fmtCtx, let codecCtx else { return }
+        guard let fmtCtx else { return }
         let target = startTimeTicks
             + Int64((time * Double(timeBase.den) / Double(timeBase.num)).rounded())
         av_seek_frame(fmtCtx, videoStreamIndex, target, AVSEEK_FLAG_BACKWARD)
-        avcodec_flush_buffers(codecCtx)
+        if let codecCtx { avcodec_flush_buffers(codecCtx) }
         skipToSeconds = time
     }
 
     /// Decode the next video frame and convert it, discarding frames before a pending
     /// seek target. Returns nil at end-of-stream. Robust send/receive loop (works for
     /// intra DNxHR and reordered codecs alike).
-    private func nextFrame() -> CMSampleBuffer? {
+    private func nextFrame(isCurrent: () -> Bool) -> CMSampleBuffer? {
+        if h264Decoder != nil { return nextFrameViaH264(isCurrent: isCurrent) }
         guard let fmtCtx, let codecCtx, let pkt, let frame else { return nil }
         // ⚠️ ONE Bool TEST — this is the whole per-frame cost on files that do not take the route.
         if vtDecoder != nil, let sb = nextFrameViaVideoToolbox() { return sb }
@@ -791,6 +847,42 @@ public final class LibavFrameSource: @unchecked Sendable {
             }
             return Self.makeSampleBuffer(pixelBuffer, pts: pts, duration: duration)
         }
+    }
+
+    /// The H.264 route: libav reads the packet, VideoToolbox decodes it. nil ends the read; there is nothing to fall back to.
+    ///
+    /// A packet that gives no picture is counted, as one libav refuses is, and the next is tried: the last picture holds. After
+    /// `failureLimit` in a row the read stops and says so, or a hopeless file would be read to its end at disk speed first.
+    private func nextFrameViaH264(isCurrent: () -> Bool) -> CMSampleBuffer? {
+        guard let fmtCtx, let pkt, let h264, let decoder = h264Decoder else { return nil }
+        var failures = 0
+        while isCurrent() {
+            let rret = av_read_frame(fmtCtx, pkt)
+            if rret < 0 { readTracker.ended(rret); return nil }
+            defer { av_packet_unref(pkt) }
+            guard pkt.pointee.stream_index == videoStreamIndex else { continue }
+            let ts = pkt.pointee.pts != Int64.min ? pkt.pointee.pts : pkt.pointee.dts
+            // Every frame stands alone: a pre-target packet is dropped without decoding it.
+            if skipToSeconds >= 0, ptsSeconds(ts) + 1e-6 < skipToSeconds { continue }
+            let pts = ptsCMTime(ts)
+            let duration = pkt.pointee.duration > 0
+                ? CMTime(value: pkt.pointee.duration &* Int64(timeBase.num), timescale: timeBase.den)
+                : CMTime.invalid
+            switch decoder.decode(UnsafeRawBufferPointer(start: pkt.pointee.data, count: Int(pkt.pointee.size)), pts: pts, duration: duration) {
+            case .picture(let image):
+                skipToSeconds = -1
+                LibavPixelConversion.stampResolvedColor(image, containerColor, decoder: h264.streamCodes)
+                return Self.makeSampleBuffer(image, pts: pts, duration: duration)
+            case .failed(let status):
+                readTracker.packetFailed(status)
+                failures += 1
+                if failures == H264PacketDecoder.failureLimit { readTracker.ended(status); return nil }
+            case .streamChanged:
+                readTracker.ended(kVTFormatDescriptionChangeNotSupportedErr)
+                return nil
+            }
+        }
+        return nil
     }
 
     private func fourCCString(_ code: OSType) -> String {
