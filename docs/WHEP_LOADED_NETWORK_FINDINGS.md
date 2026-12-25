@@ -1031,7 +1031,8 @@ there; nothing waits when nothing is missing. Design and full results: `HEVC_WHE
 - **Reordering without loss (§4, Run B's signature) no longer costs a frame** in simulation: 3,859 skipped to 0 for H.264.
 - **A loss that is never repaired costs what it did:** H.264 breaks up, HEVC freezes, until the next keyframe.
 - **The one-in-ten control group (§12) is off,** because a request that is not sent now costs a frame. `MANIFOLD_WHEP_NACK_CONTROL_PER_MILLE` turns it on.
-- Not yet confirmed live over Cloudflare.
+- **Confirmed live over Cloudflare 2026-12-25,** both codecs: about 570 packets lost on purpose in each 10-minute run, all repaired in time, no frame lost to
+  them (`HEVC_WHEP_PLAN.md`, *Stage 3b live check over Cloudflare*).
 
 ---
 

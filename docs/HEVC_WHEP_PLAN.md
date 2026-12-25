@@ -617,9 +617,57 @@ compared with a clean run. Before is `1681204`.
 **Gates:** the C harness (376 and 1,015 checks, 341 of them new), the simulation under ASan and UBSan, `swift test`, the Profile build with no new source
 warnings, the spelling and log-gate checks. The file-identity rule does not apply: `MetalVideoRenderer`, `PassthroughShader` and `ChromaFormat` are untouched.
 
-**Still open:** both codecs live over Cloudflare (Robbie). A/V sync during a wait was not measured. A sender with temporal layers was not tested.
+**Still open:** ~~both codecs live over Cloudflare~~ (done 2026-12-25, below). A/V sync during a wait was not measured. A sender with temporal layers was not tested.
 
 Evidence: `~/Code/_scratch/manifold-hevc-hold`.
+
+#### Stage 3b live check over Cloudflare (2026-12-25)
+
+**In short:** with about 570 packets lost on purpose in each run, Cloudflare's repairs all came back in time, for both codecs. No loss cost a frame, and
+nothing froze.
+
+Three 10-minute sessions at 1080p23.976, OBS on the profile named, its log matching the profile's row each time.
+
+**HEVC PQ (WHIP Cloudflare HEVC PQ, no added loss, 18:09):** 418,732 video packets, 1 missing, which arrived in under 1 ms. 0 frames skipped, 0 freezes, 0 decode
+errors; buffer median 0.283 s, lowest 0.257 s. Too little loss to judge repairs: it shows only that a clean link is unaffected.
+
+**HEVC SDR (WHIP Cloudflare HEVC, 18:28) and H.264 (WHIP Cloudflare, 18:40), with loss added.** `MANIFOLD_WHEP_DROP_PLAN` (`TEST_HOOK_AUDIT.md` §5.3) loses packets inside
+Manifold before SRTP, so the requests and repairs are real. Repairs are never dropped. Plan: `30:0,210:20,120:30x2-12,120:200x1-4`, then clean.
+Each cell is HEVC, then H.264.
+
+| | Clean, 30 s | Singles, 210 s | Bursts of 2 to 12, 120 s | Rough, 1 to 4, 120 s | Clean, 120 s |
+|---|---|---|---|---|---|
+| Dropped | 0, 0 | 29, 28 (0.02%) | 190, 196 (0.24%) | 345, 345 (0.43%) | 0, 0 |
+| Came back | | 29, 28 | 190, 196 | 345, 345 | |
+| Waits repaired in time (the network's own losses included) | 0, 0 | 30, 32 | 30, 28 | 136, 132 | 0, 2 |
+| Waits given up on | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Back after the first request, median (longest), ms | | 44 (46), 46 (48) | 44 (46), 47 (53) | 44 (48), 46 (50) | |
+| Frames skipped | 0, 1* | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Freezes | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Buffer (`[WHEP-FLOW]`), median, s | 0.279, 0.288 | 0.283, 0.283 | 0.283, 0.282 | 0.285, 0.285 | 0.283, 0.283 |
+| Buffer, lowest, s | 0.261, 0.262 | 0.164, 0.192 | 0.210, 0.171 | 0.134, 0.167 | 0.232, 0.203 |
+
+\* In the session's first second, with nothing dropped or missing.
+
+- **Before the fix,** Run A (the same HEVC profile) lost 60 packets, skipped 21 frames and froze 14 times, 8.3 s in total.
+- **Decode errors:** 0 in all three. **Audio clock against the video clock** after 30 s: means +0.1, +0.1 and +0.3 ms, never beyond ±8.0 ms.
+- **Not exercised:** a repair that never comes, or comes late. Cloudflare resent everything. H.264 breakup was judged from the counters (nothing skipped, nothing
+  refused), not from the picture.
+
+**Cloudflare ignored the first repair request and answered the second.** Manifold asks at once and again 40 ms later. Packets asked for at once came back 42 to
+53 ms after that first request (1,048 packets, both runs), which is typically 4 to 6 ms after the second. Packets first asked for late, because the loss was not
+visible until the next frame, show where the change is:
+
+| First asked, after the packet was dropped | Back after that request |
+|---|---|
+| Up to 27.8 ms (HEVC), 23.3 ms (H.264) | 44 to 48 ms: only the second request was answered |
+| From 30.9 ms (HEVC), 27.8 ms (H.264) | 3 to 11 ms: the first request was answered |
+
+- So the round trip is about 5 to 7 ms, and most of the 44 ms is our own retry interval. The likely reason is that the server will not resend a packet it sent
+  less than about 28 ms ago; that is read from the timings, not confirmed.
+- **The retry timing is not changed** (Robbie, 2026-12-25). It is one server's behavior, and it cost nothing here. Stage 5 tests longer round trips first.
+
+Evidence: `~/Code/_scratch/manifold-hevc-live4`.
 
 ### Stage 4 — Negotiation and H.264 fallback. ~1 session plus Run C
 
@@ -650,6 +698,11 @@ Evidence: `~/Code/_scratch/manifold-hevc-hold`.
 - **Loss:** the Run C Wi-Fi method (`WHEP_LOADED_NETWORK_FINDINGS.md` §8), HEVC and H.264 at the same 6 Mbps, same
   path. Compare skipped AUs, repairs used in time, frames to screen. Fragment exposure per frame should
   be close to H.264's (both are FU-dominant).
+- **Repairs over a longer round trip (added 2026-12-25):** repeat the live check's drop plan (`MANIFOLD_WHEP_DROP_PLAN=30:0,210:20,120:30x2-12,120:200x1-4`,
+  Stage 3b's live check) on local MediaMTX with 50, 100 and 150 ms of added round-trip delay, for HEVC and H.264. The delay must cover the
+  requests as well as the media. For each: repaired in time, given up on, resend time, frames skipped, freezes, buffer. **Report where repairs
+  stop arriving in time.** Cloudflare's round trip was about 5 to 7 ms, so neither live run says anything about a distant server. The retry timing (40 ms, two
+  retries) stays as it is until this has run.
 - **Latency:** the §7 method against a browser, HEVC vs H.264 at the same cushion. Expected parity: no reordering (F5), the
   same 90 kHz timeline, 10-bit decodes straight to `x420` (no 8-bit promote).
 - ~~Freeze or tear, for HEVC.~~ Decided 2026-12-24 without the comparison: Stage 3b.

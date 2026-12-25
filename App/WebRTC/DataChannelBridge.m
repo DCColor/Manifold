@@ -43,6 +43,10 @@
 
 #include <rtc/rtc.h>
 
+#if DEBUG
+#import "WHEPDropRelay.h"          // MANIFOLD_WHEP_DROP_PLAN only (docs/TEST_HOOK_AUDIT.md §5.3)
+#endif
+
 static void ManifoldRTCLog(rtcLogLevel level, const char *message) {
     // Any address libdatachannel/libjuice names (a candidate, a binding) is withheld before it
     // reaches the log (privacy P1).
@@ -935,6 +939,9 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // 1 s throttle and the real send path are what is exercised). 0 / unset = off.
     int _debugPliEverySeconds;
     int _debugPliTicks;
+
+    // NULL unless MANIFOLD_WHEP_DROP_PLAN is set. Main sets it before any media and clears it after the PeerConnection is gone.
+    ManifoldWHEPDropRelay *_dropRelay;
 #endif
 
     // Audio track thread only: the SSRC the audio SRs are matched against, latched from the first
@@ -1222,6 +1229,9 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     free(buffer);
 
     if (sdp.length == 0) { completion(nil, @"local description was empty"); return; }
+#if DEBUG
+    if (getenv("MANIFOLD_WHEP_DROP_PLAN")) sdp = ManifoldWHEPDropOffer(sdp);
+#endif
     completion(sdp, nil);
 }
 
@@ -1231,6 +1241,12 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         if (outError) *outError = @"session is closed";
         return NO;
     }
+#if DEBUG
+    const char *dropPlan = getenv("MANIFOLD_WHEP_DROP_PLAN");
+    if (dropPlan && !_dropRelay) {
+        _dropRelay = ManifoldWHEPDropStart(dropPlan, &answerSDP, MANIFOLD_WHEP_HEVC_PAYLOAD_TYPE, ManifoldWHEPOfferedH264PayloadType);
+    }
+#endif
     int rc = rtcSetRemoteDescription(_pc, answerSDP.UTF8String, "answer");
     if (rc < 0) {
         if (outError) *outError = [NSString stringWithFormat:@"rtcSetRemoteDescription failed (%d)", rc];
@@ -1497,6 +1513,9 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // Network thread or the hold timer's queue, `_rtpLock` held, called from inside the depacketizer. Build and
     // hand off; no logging beyond the two one-shots below, and nothing that can block.
     if (_nackSendGivenUp || _videoTrack <= 0 || count == 0) return;
+#if DEBUG
+    if (_dropRelay) ManifoldWHEPDropNoteAsked(_dropRelay, seqs, count);
+#endif
 
     uint8_t packet[MANIFOLD_RTCP_NACK_MAX_BYTES];
     const size_t size = ManifoldRTCPBuildNack(packet, sizeof(packet), ssrc, seqs, count);
@@ -2175,6 +2194,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // Before the early return below: a PLI's verdict must not wait for video to resume.
     [self resolvePendingPli];
 #if DEBUG
+    if (_dropRelay) ManifoldWHEPDropLog(_dropRelay, false);
     // ⚠️ DEBUG-ONLY VERIFICATION CONTROL — REMOVE BEFORE SHIP. See `_debugPliEverySeconds`.
     if (_debugPliEverySeconds > 0 && ++_debugPliTicks % _debugPliEverySeconds == 0) {
         if ([self requestKeyframe]) {
@@ -2698,6 +2718,13 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         NSLog(@"[WHEP-BRIDGE] pc %d closed and deleted", _pc);
         _pc = 0;
     }
+#if DEBUG
+    if (_dropRelay) {
+        ManifoldWHEPDropLog(_dropRelay, true);
+        ManifoldWHEPDropStop(_dropRelay);
+        _dropRelay = NULL;
+    }
+#endif
 }
 
 - (void)dealloc {
