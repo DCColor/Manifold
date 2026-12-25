@@ -4,16 +4,12 @@
 //
 //  The codec-neutral half of WHEP's video depacketizer. See RTPReceiver.h for the contract.
 //
-//  Split out of H264Depacketizer.c unchanged (docs/HEVC_WHEP_PLAN.md §4, Stage 1a): a session replay
-//  gives the same counters, access units and NACK requests before and after.
+//  Split out of H264Depacketizer.c (docs/HEVC_WHEP_PLAN.md §4, Stage 1a). Packets behind a missing one are
+//  held for its repair since Stage 3b: HOLDING FOR A REPAIR, below.
 //
-//  ── WHAT IS DELIBERATELY NOT IMPLEMENTED ───────────────────────────────────
+//  ── NACK, AND WHAT IS DELIBERATELY NOT IMPLEMENTED ─────────────────────────
 //
-//    * A jitter buffer / reorder queue. Out-of-order arrivals are DETECTED and
-//      counted; they are not held and re-sequenced. A recovered packet is
-//      therefore depacketized where it lands, not where it belongs.
-//
-//      NACK, however, now lives here. libdatachannel has no receive-side NACK
+//    * NACK lives here. libdatachannel has no receive-side NACK
 //      generator in any version — rtcpnackresponder.hpp is the SEND side, and
 //      there is no rtcpnackrequester.hpp on master either — so the decision of
 //      WHICH sequence numbers to ask for, WHEN, and when to stop is made in
@@ -177,12 +173,41 @@
 // boundaries; the cost of guessing the other way is a submitted partial frame, which is the
 // second of video this whole block exists to stop. Cheap insurance, bought knowingly.
 //
-// ⚠️ A RECOVERED PACKET THAT ARRIVES AFTER ITS FRAME CLOSED DOES NOT UN-DAMAGE IT. There is no
-// jitter buffer here (see the file header) — NALs are appended in ARRIVAL order, so a slice that
-// turns up after its successors would be assembled out of order, which main and high profile
-// forbid and VideoToolbox rejects. Such a frame is still lost; it is now lost CLEANLY. That is
-// also why `packetsRecovered` can climb while frames still skip: only a retransmit that beats
-// the next packet of the same frame can actually save it.
+// ⚠️ THIS RULE SEES PACKETS IN SEQUENCE ORDER, NOT ARRIVAL ORDER. What reaches it has been through
+// HOLDING FOR A REPAIR, below, so a hole here is one that was waited for and never filled. A packet
+// that arrives after its place has passed is not shown to it at all: NAL units appended out of order
+// are forbidden by main and high profile, and VideoToolbox rejects them.
+
+// ── HOLDING FOR A REPAIR ─────────────────────────────────────────────────────────────
+//
+// Until Stage 3b (docs/HEVC_WHEP_PLAN.md §4) a missing packet condemned its frame on the spot. The
+// repair then arrived 11 to 27 ms later on average, into a stream with some 280 ms still in hand, and
+// was thrown away: `packetsRecovered` climbed while frames were skipped.
+//
+// Now the packets behind a hole WAIT, in order, until one of these ends the wait:
+//
+//   1. the missing packet arrives: everything up to the next hole is released;
+//   2. the frame with the hole is DUE (`ManifoldRTPTimeLeftHandler`). This is the only deadline that
+//      matters, and it is not a constant: it is asked for again on every packet;
+//   3. nothing is coming: the hole is too wide to have been asked for, or `recoveryWindowMs` has
+//      written its packets off;
+//   4. there is no room (MD_HOLD_CAP).
+//
+// 2, 3 and 4 give the hole up: that frame is skipped by the rule above, its packets are not asked for
+// again, and what was behind it is released.
+//
+// WITH NOTHING MISSING THIS IS ONE COMPARISON. The next expected packet goes straight through, without
+// being copied and without the clock being asked anything.
+//
+// WHICH FRAME HAS THE HOLE. The missing packets took their timestamps with them. If the last frame
+// released is still open, the hole starts in it. If it had closed, the hole is taken to belong to the
+// first frame held: a frame missing altogether was due earlier than that, but it is still worth having
+// late, because the ones after it are decoded from it.
+
+#define MD_HOLD_CAP               2048u  // packets, a power of two. 300 ms at about 65 Mb/s
+/// A packet this far behind, never declared missing, and followed by its successor, is a sender that
+/// restarted its numbering (RFC 3550 A.1's MAX_MISORDER and its two-in-sequence test).
+#define MD_RESTART_DISTANCE       100
 
 #define MD_OUTSTANDING_CAP        512u   // fixed; the receive path never allocates
 #define MD_OUTSTANDING_SWEEP      8u     // slots aged per packet — bounds the per-packet cost
@@ -202,13 +227,10 @@
 /// why the minimum rather than the mean.
 #define MD_DEFAULT_FLOOR_RTT_DIVISOR 2u
 
-/// One declared-missing sequence number in ten is deliberately NOT requested, forming a control
-/// group. See MDDeclareMissing for the experiment and why it has to exist.
-///
-/// A tenth is a compromise: large enough that a few hundred loss events produce a usable control
-/// sample, small enough that withholding the request costs the viewer almost nothing even if
-/// retransmission turns out to work perfectly.
-#define MD_DEFAULT_CONTROL_PER_MILLE 100u
+/// The control group, declared-missing sequence numbers deliberately NOT requested, is OFF. See
+/// MDDeclareMissing for the experiment. It ran at 100 until 2026-12-24, when a withheld request cost
+/// nothing because a repair could not be used anyway. It can now, so each one would cost a frame.
+#define MD_DEFAULT_CONTROL_PER_MILLE 0u
 
 /// The signalling POST is TCP+TLS to an HTTP endpoint including the server's SDP work, so it
 /// OVERSTATES the UDP media round trip. Quartered before use: still far above any real floor,
@@ -244,6 +266,17 @@ typedef struct {
     /// has not reached yet — those are accidents, this is the experiment.
     uint8_t  control;
 } MDOutstanding;
+
+/// One packet waiting behind a hole, in the slot its sequence number names.
+typedef struct {
+    uint8_t *data;               ///< The payload alone. Buffers move between slots; see MDHold.
+    size_t   capacity;
+    size_t   size;
+    uint64_t arrivedNs;
+    uint32_t timestamp;
+    bool     marker;
+    bool     held;
+} MDHeld;
 
 struct ManifoldRTPReceiver {
     int      payloadType;          // -1 = latch the first one seen
@@ -283,6 +316,24 @@ struct ManifoldRTPReceiver {
 
     ManifoldRTPNackRequestHandler nackHandler;
     void                      *nackContext;
+
+    // ── Holding for a repair (see HOLDING FOR A REPAIR above) ────────────────
+    bool     haveNext;
+    uint16_t nextSeq;              // the next one to release; anything past it waits
+    MDHeld   hold[MD_HOLD_CAP];    // indexed by seq % MD_HOLD_CAP; only seqs past nextSeq are held
+    unsigned int heldCount;
+    /// Buffers of released packets, kept for the next ones: a stack of slots with a buffer and no packet.
+    uint8_t *spare[MD_HOLD_CAP];
+    size_t   spareCapacity[MD_HOLD_CAP];
+    unsigned int spareCount;
+    bool     waiting;              // the hole at nextSeq is being waited at
+    uint16_t waitBehind;           // the first packet held behind it when the wait began
+    uint64_t waitSinceNs;
+    uint64_t waitUntilNs;
+    bool     restartSuspected;
+    uint16_t restartSeq;
+    ManifoldRTPTimeLeftHandler timeLeftHandler;
+    void                      *timeLeftContext;
 
     // ── AU completeness (see AU COMPLETENESS above) ──────────────────────────
     // The packet run of the timestamp group currently arriving. `tsRunNextSeq` is the sequence
@@ -384,7 +435,8 @@ static void MDDeclareMissing(ManifoldRTPReceiver *dp, uint16_t seq, uint64_t now
         // consistent with the server retransmitting everything and equally consistent with it
         // ignoring us entirely while a congested queue delivers late.
         //
-        // So one in ten declared-missing sequence numbers is NEVER REQUESTED. Those recoveries
+        // So, when `controlGroupPerMille` is set, that share of the declared-missing sequence numbers
+        // (it was one in ten) is NEVER REQUESTED. Those recoveries
         // are late originals BY CONSTRUCTION — nothing was sent that could have caused them. The
         // comparison is then a controlled one:
         //
@@ -392,7 +444,7 @@ static void MDDeclareMissing(ManifoldRTPReceiver *dp, uint16_t seq, uint64_t now
         //     recovery rate(asked) >  recovery rate(control)  →  retransmission is real, and the
         //                                                        excess IS the measured benefit
         //
-        // DETERMINISTIC, NOT RANDOM: every tenth declaration, counted. A receive path has no
+        // DETERMINISTIC, NOT RANDOM: a fixed stride of declarations, counted. A receive path has no
         // business holding an RNG, and a fixed stride makes a session reproducible and the
         // arithmetic checkable by hand. The stride is uncorrelated with anything about the
         // network — loss events do not arrive in tens — so it does not bias the sample.
@@ -430,11 +482,12 @@ static unsigned int MDLatencyBucket(uint64_t us);
 
 /// A packet arrived with a sequence number at or below the highest seen. If it is one we had
 /// declared missing, reach a verdict on it — and distinguish the two ways it can be too late.
-static void MDClaimLate(ManifoldRTPReceiver *dp, uint16_t seq, uint64_t now) {
+/// True if it was one of those.
+static bool MDClaimLate(ManifoldRTPReceiver *dp, uint16_t seq, uint64_t now) {
     for (unsigned int n = 0; n < MD_OUTSTANDING_CAP; n++) {
         const unsigned int i = (seq + n) % MD_OUTSTANDING_CAP;
         MDOutstanding *slot = &dp->outstanding[i];
-        if (slot->state == MD_SLOT_FREE) return;         // a free slot ends the probe run
+        if (slot->state == MD_SLOT_FREE) return false;   // a free slot ends the probe run
         if (slot->seq != seq) continue;
 
         const uint64_t delay = now - slot->declaredNs;
@@ -513,6 +566,18 @@ static void MDClaimLate(ManifoldRTPReceiver *dp, uint16_t seq, uint64_t now) {
             }
         }
         MDFreeSlot(dp, i);
+        return true;
+    }
+    return false;
+}
+
+/// This one's place has been given up: a repair could no longer be used, so stop asking.
+static void MDStopAsking(ManifoldRTPReceiver *dp, uint16_t seq) {
+    for (unsigned int n = 0; n < MD_OUTSTANDING_CAP; n++) {
+        MDOutstanding *slot = &dp->outstanding[(seq + n) % MD_OUTSTANDING_CAP];
+        if (slot->state == MD_SLOT_FREE) return;
+        if (slot->seq != seq) continue;
+        slot->nextAskNs = MD_NEVER_ASK;
         return;
     }
 }
@@ -713,6 +778,9 @@ ManifoldRTPReceiver *ManifoldRTPReceiverCreate(const ManifoldRTPPayloadFormat *f
 }
 
 void ManifoldRTPReceiverDestroy(ManifoldRTPReceiver *dp) {
+    if (!dp) return;
+    for (unsigned int i = 0; i < MD_HOLD_CAP; i++) free(dp->hold[i].data);
+    for (unsigned int i = 0; i < dp->spareCount; i++) free(dp->spare[i]);
     free(dp);
 }
 
@@ -782,125 +850,16 @@ void ManifoldRTPReceiverSetNackRequestHandler(ManifoldRTPReceiver *dp,
     dp->nackContext = context;
 }
 
-void ManifoldRTPReceiverSubmit(ManifoldRTPReceiver *dp, const uint8_t *packet, size_t size) {
-    if (!dp || !packet) return;
+void ManifoldRTPReceiverSetTimeLeftHandler(ManifoldRTPReceiver *dp,
+                                           ManifoldRTPTimeLeftHandler handler, void *context) {
+    if (!dp) return;
+    dp->timeLeftHandler = handler;
+    dp->timeLeftContext = context;
+}
 
-    dp->stats.packetsReceived++;
-
-    if (size < MD_RTP_HEADER_BYTES)  { dp->stats.packetsMalformed++; return; }
-    if ((packet[0] >> 6) != 2)       { dp->stats.packetsMalformed++; return; }   // version must be 2
-
-    const uint8_t payloadType = packet[1] & 0x7Fu;
-
-    // RTCP multiplexed onto the same 5-tuple (RFC 5761 §4 reserves 64–95 for the
-    // RTCP packet types 200–206 mapped down). The bridge takes the video track's
-    // RTCP in -ingestRTP: before it reaches this function (step 4e-1: no
-    // RtcpReceivingSession is chained any more) — so a non-zero count here means
-    // that interception has been bypassed.
-    if (payloadType >= 72 && payloadType <= 76) { dp->stats.packetsRTCP++; return; }
-
-    if (dp->payloadType < 0) {
-        dp->payloadType       = payloadType;
-        dp->stats.payloadType = payloadType;
-    }
-    if (payloadType != dp->payloadType) { dp->stats.packetsWrongPayloadType++; return; }
-
-    const bool     marker    = (packet[1] & 0x80u) != 0;
-    const uint16_t seq       = MDReadBE16(packet + 2);
-    const uint32_t timestamp = MDReadBE32(packet + 4);
-    const uint32_t ssrc      = MDReadBE32(packet + 8);
-
-    // First SSRC wins. A second one is RTX or a simulcast layer we did not ask
-    // for; mixing it into the same reassembly state would corrupt every NAL.
-    if (!dp->haveSSRC) {
-        dp->haveSSRC   = true;
-        dp->ssrc       = ssrc;
-        dp->stats.ssrc = ssrc;
-    } else if (ssrc != dp->ssrc) {
-        dp->stats.packetsWrongSSRC++;
-        return;
-    }
-
-    // ── Header geometry: CSRCs, then the optional extension, then padding ────
-    size_t offset = MD_RTP_HEADER_BYTES + 4u * (size_t)(packet[0] & 0x0Fu);
-    if (size < offset) { dp->stats.packetsMalformed++; return; }
-
-    if (packet[0] & 0x10u) {                       // X bit: one extension header
-        if (size < offset + 4) { dp->stats.packetsMalformed++; return; }
-        const size_t words = MDReadBE16(packet + offset + 2);
-        offset += 4 + 4 * words;
-        if (size < offset) { dp->stats.packetsMalformed++; return; }
-    }
-
-    size_t end = size;
-    if (packet[0] & 0x20u) {                       // P bit: last byte is the pad count
-        const uint8_t padding = packet[size - 1];
-        if (padding == 0 || (size_t)padding > size - offset) { dp->stats.packetsMalformed++; return; }
-        end = size - padding;
-    }
-    if (end <= offset) { dp->stats.packetsMalformed++; return; }
-
-    // ── Sequence accounting (detect only — no reordering, see the file header) ─
-    const uint64_t nowNs = MDNowNs();
-    MDSweepOutstanding(dp, nowNs);
-    // RFC 3550 A.8, per received packet of this source, 90 kHz (RFC 6184 §8.2.1 and RFC 7798 §7.1
-    // fix the clock for H.264 and HEVC). Arrival is the monotonic clock scaled into the same units;
-    // only differences are used, so its origin is irrelevant.
-    ManifoldRTCPJitterUpdate(&dp->jitter, (uint32_t)(nowNs * 9u / 100000u), timestamp);
-    if (!dp->haveSeq) {
-        dp->haveSeq    = true;
-        dp->highestSeq = seq;
-        dp->baseSeq    = seq;
-    } else {
-        const int16_t delta = (int16_t)(seq - dp->highestSeq);   // wraps correctly at 65535
-        if (delta > 1) {
-            const unsigned int missing = (unsigned int)(delta - 1);
-            dp->stats.seqGaps++;
-            dp->stats.packetsLost += missing;
-            if (missing > dp->policy.maxGapToRequest) {
-                // AN OUTAGE, NOT A LOSS EVENT. Written off whole, never tracked and never asked
-                // for; the keyframe path is the recovery mechanism for a hole this wide. See
-                // BURSTS AND STORMS, mechanism 3 — this branch is also what keeps the declare
-                // loop below from walking a gap of tens of thousands of sequence numbers.
-                //
-                // The identity still balances: both terms move by the same `missing`.
-                dp->stats.nackGapsTooLarge++;
-                dp->stats.packetsStillMissing += missing;
-            } else {
-                // Each implied-missing seq is tracked until it arrives or ages out — see the
-                // LOSS ACCOUNTING note — and requested in the meantime if a sink is installed.
-                for (int16_t k = 1; k < delta; k++) {
-                    MDDeclareMissing(dp, (uint16_t)(dp->highestSeq + (uint16_t)k), nowNs, true);
-                }
-            }
-            // A gap mid-NAL means the reassembled NAL would be silently corrupt.
-            // Throwing it away is the only honest option without a jitter buffer.
-            dp->format.abandonFragment(dp->formatContext);
-            if (seq < dp->highestSeq) dp->seqCycles += 65536u;   // advanced across the wrap
-            dp->highestSeq = seq;
-        } else if (delta <= 0) {
-            dp->stats.packetsReordered++;
-            // Was this one we had given up on? `packetsRecovered` is derived HERE — from the
-            // outstanding table — and not from `packetsReordered`, which also counts
-            // duplicates and stragglers we were never waiting for.
-            MDClaimLate(dp, seq, nowNs);
-            // Deliberately NOT rewinding highestSeq: this packet is late or a
-            // duplicate. We still depacketize it — for a single-NAL packet that
-            // is a win, and for a fragment the start/end bits keep it self-consistent.
-        } else {
-            if (seq < dp->highestSeq) dp->seqCycles += 65536u;   // advanced across the wrap
-            dp->highestSeq = seq;
-        }
-    }
-
-    // AFTER the sequence accounting, never before: servicing sorts by distance behind
-    // `highestSeq`, and a request built from a stale highest would order the list wrongly across
-    // the 16-bit wrap. Costs one comparison per packet when nothing is outstanding.
-    MDServiceNacks(dp, nowNs);
-
-    dp->stats.packetsAccepted++;
-    dp->stats.lastRTPTimestamp = timestamp;
-
+/// One packet, in its turn. `seq` is `nextSeq`, or past it when the packets between were given up.
+static void MDReleasePacket(ManifoldRTPReceiver *dp, uint16_t seq, uint32_t timestamp, bool marker,
+                            const uint8_t *payload, size_t payloadSize) {
     // ── AU COMPLETENESS: IS THIS PACKET THE NEXT ONE OF THE GROUP IT JOINS? ──────────────
     //
     // Both questions are answered by the SAME two comparisons, taken here, BEFORE anything
@@ -909,9 +868,9 @@ void ManifoldRTPReceiverSubmit(ManifoldRTPReceiver *dp, const uint8_t *packet, s
     // JOINS. They are the same reading. See AU COMPLETENESS at the top of this file.
     const bool sameGroup  = dp->tsRunValid && timestamp == dp->tsRunTimestamp;
     const bool contiguous = dp->tsRunValid && seq == dp->tsRunNextSeq;
-    /// How many sequence numbers are missing immediately before this packet. Wrap-correct, and
-    /// for a REORDERED packet it wraps to something enormous — which is the right answer, since a
-    /// packet from the past tells us nothing about what is missing from the present.
+    /// How many sequence numbers are missing immediately before this packet: the hole that was given
+    /// up. Wrap-correct; after a sender restarts its numbering it is meaningless and enormous, which
+    /// marks the damage it should.
     const uint16_t missingBefore = dp->tsRunValid ? (uint16_t)(seq - dp->tsRunNextSeq) : 0;
 
     if (sameGroup) {
@@ -988,9 +947,6 @@ void ManifoldRTPReceiverSubmit(ManifoldRTPReceiver *dp, const uint8_t *packet, s
     }
     dp->tsRunNextSeq = (uint16_t)(seq + 1u);
 
-    const uint8_t *payload     = packet + offset;
-    const size_t   payloadSize = end - offset;
-
     dp->format.handlePayload(dp->formatContext, payload, payloadSize, timestamp);
 
     if (marker) {
@@ -999,8 +955,294 @@ void ManifoldRTPReceiverSubmit(ManifoldRTPReceiver *dp, const uint8_t *packet, s
     }
 }
 
+/// The packets from `nextSeq` to just before `seq` will not be used, whether or not they still arrive.
+static void MDGiveUpHole(ManifoldRTPReceiver *dp, uint16_t seq, uint64_t now) {
+    const uint16_t missing = (uint16_t)(seq - dp->nextSeq);
+    if (missing == 0) return;
+    if (missing <= dp->policy.maxGapToRequest) {
+        for (uint16_t k = 0; k < missing; k++) MDStopAsking(dp, (uint16_t)(dp->nextSeq + k));
+    }
+    if (dp->waiting) {
+        const uint64_t us = (now - dp->waitSinceNs) / 1000u;
+        dp->stats.holdWaitsExpired++;
+        if (us > dp->stats.holdExpiredUsMax) dp->stats.holdExpiredUsMax = us;
+        dp->waiting = false;
+    } else {
+        dp->stats.holdGapsNotWaited++;
+    }
+    // A gap mid-NAL means the reassembled NAL would be silently corrupt.
+    dp->format.abandonFragment(dp->formatContext);
+    dp->nextSeq = seq;
+}
+
+/// How many are missing before the first packet held. Only with something held.
+static uint16_t MDHoleWidth(const ManifoldRTPReceiver *dp) {
+    uint16_t width = 0;
+    while (width < MD_HOLD_CAP && !dp->hold[(uint16_t)(dp->nextSeq + width) % MD_HOLD_CAP].held) width++;
+    return width;
+}
+
+/// Releases the first packet held, giving up the hole before it if there is one. Only with something held.
+static void MDReleaseNext(ManifoldRTPReceiver *dp, uint64_t now) {
+    const uint16_t seq = (uint16_t)(dp->nextSeq + MDHoleWidth(dp));
+    MDGiveUpHole(dp, seq, now);
+    MDHeld *slot = &dp->hold[seq % MD_HOLD_CAP];
+    MDReleasePacket(dp, seq, slot->timestamp, slot->marker, slot->data, slot->size);
+    dp->spare[dp->spareCount]           = slot->data;
+    dp->spareCapacity[dp->spareCount++] = slot->capacity;
+    memset(slot, 0, sizeof *slot);
+    dp->heldCount--;
+    dp->nextSeq = (uint16_t)(seq + 1u);
+}
+
+/// Keeps a copy of a packet that is not the next one. False only when there is no memory for it.
+static bool MDHold(ManifoldRTPReceiver *dp, uint16_t seq, uint32_t timestamp, bool marker,
+                   const uint8_t *payload, size_t size, uint64_t now) {
+    MDHeld *slot = &dp->hold[seq % MD_HOLD_CAP];
+    if (slot->held) return true;                       // a duplicate of one already held
+    uint8_t *data = NULL;
+    size_t capacity = 0;
+    if (dp->spareCount > 0) { data = dp->spare[--dp->spareCount]; capacity = dp->spareCapacity[dp->spareCount]; }
+    if (capacity < size) {
+        const size_t wanted = size > 1500u ? size : 1500u;
+        uint8_t *grown = realloc(data, wanted);
+        if (!grown) { free(data); return false; }
+        data = grown;
+        capacity = wanted;
+    }
+    memcpy(data, payload, size);
+    *slot = (MDHeld){ .data = data, .capacity = capacity, .size = size, .arrivedNs = now,
+                      .timestamp = timestamp, .marker = marker, .held = true };
+    dp->heldCount++;
+    if (dp->heldCount > dp->stats.holdPacketsMax) dp->stats.holdPacketsMax = dp->heldCount;
+    return true;
+}
+
+/// Whether the hole at `nextSeq` is still worth waiting at. Begins the wait if so, and moves its deadline.
+static bool MDKeepWaiting(ManifoldRTPReceiver *dp, uint16_t missing, uint64_t now) {
+    if (!dp->timeLeftHandler || missing > dp->policy.maxGapToRequest) return false;
+    const uint16_t behind = (uint16_t)(dp->nextSeq + missing);
+    const MDHeld  *first  = &dp->hold[behind % MD_HOLD_CAP];
+
+    // The first of these packets was missed when the one behind them arrived, and written off this long after.
+    const uint64_t since     = dp->waiting ? dp->waitSinceNs : first->arrivedNs;
+    const uint64_t writeOff  = since + dp->recoveryWindowNs;
+    if (now >= writeOff) return false;
+
+    const bool open = dp->tsRunValid && !dp->tsRunClosedByMarker;
+    const int64_t left = dp->timeLeftHandler(open ? dp->tsRunTimestamp : first->timestamp, dp->timeLeftContext);
+    if (left <= 0) return false;
+
+    if (!dp->waiting) {
+        dp->waiting     = true;
+        dp->waitSinceNs = since;
+        dp->waitBehind  = behind;
+        dp->stats.holdWaits++;
+    }
+    dp->waitUntilNs = (uint64_t)left < writeOff - now ? now + (uint64_t)left : writeOff;
+    return true;
+}
+
+/// Releases everything that is in order, and every hole whose wait is over. Leaves nothing held, or a hole
+/// that is being waited at.
+static void MDReleaseWhatIsReady(ManifoldRTPReceiver *dp, uint64_t now) {
+    for (;;) {
+        // The packet the wait began behind has had its turn, or it is next: nothing before it is missing.
+        if (dp->waiting && (int16_t)(dp->nextSeq - dp->waitBehind) >= 0) {
+            const uint64_t us = (now - dp->waitSinceNs) / 1000u;
+            dp->waiting = false;
+            dp->stats.holdWaitsFilled++;
+            dp->stats.holdFilledUsTotal += us;
+            if (us > dp->stats.holdFilledUsMax) dp->stats.holdFilledUsMax = us;
+        }
+        if (dp->heldCount == 0) return;
+        const uint16_t missing = MDHoleWidth(dp);
+        if (missing > 0 && MDKeepWaiting(dp, missing, now)) return;
+        MDReleaseNext(dp, now);
+    }
+}
+
+void ManifoldRTPReceiverSubmit(ManifoldRTPReceiver *dp, const uint8_t *packet, size_t size) {
+    if (!dp || !packet) return;
+
+    dp->stats.packetsReceived++;
+
+    if (size < MD_RTP_HEADER_BYTES)  { dp->stats.packetsMalformed++; return; }
+    if ((packet[0] >> 6) != 2)       { dp->stats.packetsMalformed++; return; }   // version must be 2
+
+    const uint8_t payloadType = packet[1] & 0x7Fu;
+
+    // RTCP multiplexed onto the same 5-tuple (RFC 5761 §4 reserves 64–95 for the
+    // RTCP packet types 200–206 mapped down). The bridge takes the video track's
+    // RTCP in -ingestRTP: before it reaches this function (step 4e-1: no
+    // RtcpReceivingSession is chained any more) — so a non-zero count here means
+    // that interception has been bypassed.
+    if (payloadType >= 72 && payloadType <= 76) { dp->stats.packetsRTCP++; return; }
+
+    if (dp->payloadType < 0) {
+        dp->payloadType       = payloadType;
+        dp->stats.payloadType = payloadType;
+    }
+    if (payloadType != dp->payloadType) { dp->stats.packetsWrongPayloadType++; return; }
+
+    const bool     marker    = (packet[1] & 0x80u) != 0;
+    const uint16_t seq       = MDReadBE16(packet + 2);
+    const uint32_t timestamp = MDReadBE32(packet + 4);
+    const uint32_t ssrc      = MDReadBE32(packet + 8);
+
+    // First SSRC wins. A second one is RTX or a simulcast layer we did not ask
+    // for; mixing it into the same reassembly state would corrupt every NAL.
+    if (!dp->haveSSRC) {
+        dp->haveSSRC   = true;
+        dp->ssrc       = ssrc;
+        dp->stats.ssrc = ssrc;
+    } else if (ssrc != dp->ssrc) {
+        dp->stats.packetsWrongSSRC++;
+        return;
+    }
+
+    // ── Header geometry: CSRCs, then the optional extension, then padding ────
+    size_t offset = MD_RTP_HEADER_BYTES + 4u * (size_t)(packet[0] & 0x0Fu);
+    if (size < offset) { dp->stats.packetsMalformed++; return; }
+
+    if (packet[0] & 0x10u) {                       // X bit: one extension header
+        if (size < offset + 4) { dp->stats.packetsMalformed++; return; }
+        const size_t words = MDReadBE16(packet + offset + 2);
+        offset += 4 + 4 * words;
+        if (size < offset) { dp->stats.packetsMalformed++; return; }
+    }
+
+    size_t end = size;
+    if (packet[0] & 0x20u) {                       // P bit: last byte is the pad count
+        const uint8_t padding = packet[size - 1];
+        if (padding == 0 || (size_t)padding > size - offset) { dp->stats.packetsMalformed++; return; }
+        end = size - padding;
+    }
+    if (end <= offset) { dp->stats.packetsMalformed++; return; }
+
+    // ── Sequence accounting, on arrival: what is missing is asked for at once ──
+    bool wasMissing = false;
+    const uint64_t nowNs = MDNowNs();
+    MDSweepOutstanding(dp, nowNs);
+    // RFC 3550 A.8, per received packet of this source, 90 kHz (RFC 6184 §8.2.1 and RFC 7798 §7.1
+    // fix the clock for H.264 and HEVC). Arrival is the monotonic clock scaled into the same units;
+    // only differences are used, so its origin is irrelevant.
+    ManifoldRTCPJitterUpdate(&dp->jitter, (uint32_t)(nowNs * 9u / 100000u), timestamp);
+    if (!dp->haveSeq) {
+        dp->haveSeq    = true;
+        dp->highestSeq = seq;
+        dp->baseSeq    = seq;
+    } else {
+        const int16_t delta = (int16_t)(seq - dp->highestSeq);   // wraps correctly at 65535
+        if (delta > 1) {
+            const unsigned int missing = (unsigned int)(delta - 1);
+            dp->stats.seqGaps++;
+            dp->stats.packetsLost += missing;
+            if (missing > dp->policy.maxGapToRequest) {
+                // AN OUTAGE, NOT A LOSS EVENT. Written off whole, never tracked and never asked
+                // for; the keyframe path is the recovery mechanism for a hole this wide. See
+                // BURSTS AND STORMS, mechanism 3 — this branch is also what keeps the declare
+                // loop below from walking a gap of tens of thousands of sequence numbers.
+                //
+                // The identity still balances: both terms move by the same `missing`.
+                dp->stats.nackGapsTooLarge++;
+                dp->stats.packetsStillMissing += missing;
+            } else {
+                // Each implied-missing seq is tracked until it arrives or ages out — see the
+                // LOSS ACCOUNTING note — and requested in the meantime if a sink is installed.
+                for (int16_t k = 1; k < delta; k++) {
+                    MDDeclareMissing(dp, (uint16_t)(dp->highestSeq + (uint16_t)k), nowNs, true);
+                }
+            }
+            if (seq < dp->highestSeq) dp->seqCycles += 65536u;   // advanced across the wrap
+            dp->highestSeq = seq;
+        } else if (delta <= 0) {
+            dp->stats.packetsReordered++;
+            // Was this one we had given up on? `packetsRecovered` is derived HERE — from the
+            // outstanding table — and not from `packetsReordered`, which also counts
+            // duplicates and stragglers we were never waiting for.
+            wasMissing = MDClaimLate(dp, seq, nowNs);
+            // Deliberately NOT rewinding highestSeq: this packet is late or a
+            // duplicate. Whether it is still of use is decided below, by its place in the order.
+        } else {
+            if (seq < dp->highestSeq) dp->seqCycles += 65536u;   // advanced across the wrap
+            dp->highestSeq = seq;
+        }
+    }
+
+    // AFTER the sequence accounting, never before: servicing sorts by distance behind
+    // `highestSeq`, and a request built from a stale highest would order the list wrongly across
+    // the 16-bit wrap. Costs one comparison per packet when nothing is outstanding.
+    MDServiceNacks(dp, nowNs);
+
+    dp->stats.packetsAccepted++;
+    dp->stats.lastRTPTimestamp = timestamp;
+
+    const uint8_t *payload     = packet + offset;
+    const size_t   payloadSize = end - offset;
+
+    // ── ORDER ─ see HOLDING FOR A REPAIR at the top of this file ─────────────────────────
+    if (!dp->haveNext) { dp->haveNext = true; dp->nextSeq = seq; }
+    int16_t ahead = (int16_t)(seq - dp->nextSeq);
+
+    if (ahead < 0) {
+        const bool restarted = !wasMissing && -(int)ahead > MD_RESTART_DISTANCE
+                            && dp->restartSuspected && seq == dp->restartSeq;
+        if (!restarted) {
+            // Its place has passed: a repair that lost the race, or a duplicate.
+            dp->restartSuspected = !wasMissing && -(int)ahead > MD_RESTART_DISTANCE;
+            dp->restartSeq       = (uint16_t)(seq + 1u);
+            dp->stats.packetsTooLateToPlace++;
+            return;
+        }
+        while (dp->heldCount > 0) MDReleaseNext(dp, nowNs);
+        dp->nextSeq = seq;
+        ahead       = 0;
+    }
+    dp->restartSuspected = false;
+
+    if (ahead == 0) {
+        MDReleasePacket(dp, seq, timestamp, marker, payload, payloadSize);
+        dp->nextSeq = (uint16_t)(seq + 1u);
+    } else {
+        // Out of room: the oldest hole is given up, and the next, until this packet has a slot.
+        while ((uint16_t)(seq - dp->nextSeq) >= MD_HOLD_CAP) {
+            if (dp->heldCount == 0) { MDGiveUpHole(dp, seq, nowNs); break; }
+            MDReleaseNext(dp, nowNs);
+        }
+        if (seq == dp->nextSeq || !MDHold(dp, seq, timestamp, marker, payload, payloadSize, nowNs)) {
+            // Its turn after all, or no memory to keep it in.
+            while (dp->heldCount > 0 && dp->nextSeq != seq) MDReleaseNext(dp, nowNs);
+            if (dp->nextSeq != seq) MDGiveUpHole(dp, seq, nowNs);
+            MDReleasePacket(dp, seq, timestamp, marker, payload, payloadSize);
+            dp->nextSeq = (uint16_t)(seq + 1u);
+        }
+    }
+    MDReleaseWhatIsReady(dp, nowNs);
+}
+
+void ManifoldRTPReceiverService(ManifoldRTPReceiver *dp) {
+    if (!dp || dp->heldCount == 0) return;
+    const uint64_t nowNs = MDNowNs();
+    MDSweepOutstanding(dp, nowNs);
+    MDServiceNacks(dp, nowNs);
+    MDReleaseWhatIsReady(dp, nowNs);
+}
+
+uint64_t ManifoldRTPReceiverServiceDelayNs(const ManifoldRTPReceiver *dp) {
+    if (!dp || dp->heldCount == 0) return 0;
+    uint64_t at = dp->waitUntilNs;
+    if (dp->nackHandler && dp->outstandingCount > 0 && dp->nextServiceNs < at) at = dp->nextServiceNs;
+    const uint64_t nowNs = MDNowNs();
+    return at > nowNs ? at - nowNs : 1u;
+}
+
 void ManifoldRTPReceiverFlush(ManifoldRTPReceiver *dp) {
     if (!dp) return;
+    const uint64_t nowNs = MDNowNs();
+    while (dp->heldCount > 0) MDReleaseNext(dp, nowNs);   // nothing more is coming
+    dp->waiting  = false;
+    dp->haveNext = false;
     dp->format.abandonFragment(dp->formatContext);
     // END OF STREAM. An access unit still open here never saw its marker bit and never saw the
     // next timestamp either, so by the rule above it is UNVERIFIABLE — and a frame caught

@@ -494,6 +494,25 @@ static void ManifoldWHEPNackReady(const uint16_t *seqs, unsigned int count,
     [session sendNackForSequences:seqs count:count ssrc:ssrc];
 }
 
+/// Fires inside Submit or Service, `_rtpLock` held, only while a packet is missing.
+static int64_t ManifoldWHEPTimeLeft(uint32_t rtpTimestamp, void *context) {
+    ManifoldWHEPSession *session = (__bridge ManifoldWHEPSession *)context;
+    int64_t (^timeLeft)(uint32_t) = session.timeLeftForFrame;   // atomic property
+    return timeLeft ? timeLeft(rtpTimestamp) : 0;
+}
+
+/// The default loss policy, with the NACK control group if the environment asks for one (docs/TEST_HOOK_AUDIT.md §5.3).
+/// It is never on otherwise: with packets held for their repair, every request withheld costs a frame.
+static ManifoldRTPLossPolicy ManifoldWHEPLossPolicy(void) {
+    ManifoldRTPLossPolicy policy = ManifoldRTPDefaultLossPolicy();
+#if DEBUG
+    const char *control = getenv("MANIFOLD_WHEP_NACK_CONTROL_PER_MILLE");
+    const int perMille = control ? atoi(control) : 0;
+    if (perMille > 0 && perMille <= 1000) policy.controlGroupPerMille = (unsigned int)perMille;
+#endif
+    return policy;
+}
+
 static void ManifoldWHEPTrackOpen(int tr, void *ptr) {
     (void)ptr;
     NSLog(@"[WHEP-BRIDGE] video track %d open — RTP will start arriving", tr);
@@ -613,6 +632,17 @@ static NSString *ManifoldWHEPDescribeReferenceCensus(const ManifoldH264Depacketi
                 : @"Almost all are reference pictures, which is what §13 rejected the "
                   @"hold-for-a-keyframe remedy on: it would fire on essentially every loss. The "
                   @"tearing these frames cause is shipped deliberately."];
+}
+
+/// What waiting for repairs achieved, from the start of the session.
+static NSString *ManifoldWHEPDescribeHold(const ManifoldRTPReceiverStats *r) {
+    return [NSString stringWithFormat:
+            @"waits=%llu (repaired=%llu, avg %llu ms, max %llu ms | gave up=%llu, max %llu ms) notWaitedFor=%llu "
+            @"mostHeld=%llu tooLateOrDuplicate=%llu",
+            r->holdWaits, r->holdWaitsFilled,
+            r->holdWaitsFilled ? r->holdFilledUsTotal / r->holdWaitsFilled / 1000 : 0, r->holdFilledUsMax / 1000,
+            r->holdWaitsExpired, r->holdExpiredUsMax / 1000, r->holdGapsNotWaited, r->holdPacketsMax,
+            r->packetsTooLateToPlace];
 }
 
 static NSString *ManifoldWHEPDescribeNackBenefit(const ManifoldH264DepacketizerStats *s) {
@@ -847,6 +877,13 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     uint64_t _accessUnitsHandedOff;      // network thread, under _rtpLock
     uint64_t _accessUnitsDroppedBusy;    // network thread, under _rtpLock
 
+    // ── The wait for a repair (Stage 3b), all under `_rtpLock` ──
+    dispatch_source_t _holdTimer;        // one shot, set only while packets are held
+    uint64_t _holdTimerAtNs;             // when it will fire; 0 = not set
+    int      _accessUnitsThisCall;       // completed by the packet (or timer) being handled
+    int      _releasedTogether;          // the decode queue's allowance for frames released from one wait
+    NSMutableArray<NSData *> *_deferredNacks;   // non-nil only while the timer is being serviced
+
     dispatch_source_t _statsTimer;
     ManifoldH264DepacketizerStats _previousStats;
     uint64_t _previousHandedOff;
@@ -1070,6 +1107,18 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         DISPATCH_QUEUE_SERIAL_WITH_AUTORELEASE_POOL, QOS_CLASS_USER_INITIATED, 0);
     session->_decodeQueue = dispatch_queue_create("com.graviton.manifold.whep.decode", decodeAttr);
 
+    // For a stream that stops while packets are held: their deadline must not wait for the next packet. STRICT, because
+    // a timer allowed to coalesce would spend the wait's margin.
+    session->_holdTimer = dispatch_source_create(
+        DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT,
+        dispatch_queue_create("com.graviton.manifold.whep.hold",
+                              dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)));
+    __weak ManifoldWHEPSession *weakSession = session;
+    dispatch_source_set_event_handler(session->_holdTimer, ^{ [weakSession serviceHeldPackets]; });
+    dispatch_source_set_timer(session->_holdTimer, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
+    dispatch_resume(session->_holdTimer);
+
+    ManifoldH264DepacketizerSetTimeLeftHandler(session->_depacketizer, ManifoldWHEPTimeLeft, (__bridge void *)session);
     ManifoldH264DepacketizerSetAccessUnitHandler(session->_depacketizer,
                                                  ManifoldWHEPAccessUnitReady,
                                                  (__bridge void *)session);
@@ -1080,6 +1129,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
             [session close];
             return nil;
         }
+        ManifoldRTPReceiverSetTimeLeftHandler(ManifoldHEVCDepacketizerReceiver(session->_hevcDepacketizer),
+                                              ManifoldWHEPTimeLeft, (__bridge void *)session);
         ManifoldHEVCDepacketizerSetAccessUnitHandler(session->_hevcDepacketizer, ManifoldWHEPHEVCAccessUnitReady,
                                                      (__bridge void *)session);
         NSLog(@"[WHEP-BRIDGE] offering H.265 (pt %d, Main) and H.264 (pt 96) — the first video packet's "
@@ -1328,7 +1379,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // deliberate: it means a server that refuses NACK still produces the numbers that say so.
     _nackArmed = feedback.acceptsNack;
 
-    const ManifoldRTPLossPolicy policy = ManifoldRTPDefaultLossPolicy();
+    const ManifoldRTPLossPolicy policy = ManifoldWHEPLossPolicy();
 
     os_unfair_lock_lock(&_rtpLock);
     if (_depacketizer) {
@@ -1370,10 +1421,11 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
           @"always labeled COARSE. Without one there is NO floor and recoveries are counted as "
           @"`unattributed` rather than guessed into a bucket.",
           policy.attributionFloorRttDivisor);
-    NSLog(@"[WHEP-RTP] NACK control arm: %u per mille of declared-missing sequence numbers are "
+    if (policy.controlGroupPerMille > 0)
+    NSLog(@"[WHEP-RTP] ⚠️ NACK control arm ON (MANIFOLD_WHEP_NACK_CONTROL_PER_MILLE): %u per mille of declared-missing sequence numbers are "
           @"deliberately NOT requested. Their recoveries are late originals by construction, so "
           @"comparing the two arms' recovery rates is the only thing here that can show whether "
-          @"asking achieves anything. 0 disables the experiment.",
+          @"asking achieves anything. Each one costs a frame.",
           policy.controlGroupPerMille);
 }
 
@@ -1407,7 +1459,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         }
     }
 
-    const ManifoldRTPLossPolicy policy = ManifoldRTPDefaultLossPolicy();
+    const ManifoldRTPLossPolicy policy = ManifoldWHEPLossPolicy();
     os_unfair_lock_lock(&_rtpLock);
     if (_hevcDepacketizer) {
         ManifoldRTPReceiver *receiver = ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer);
@@ -1442,13 +1494,17 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 }
 
 - (void)sendNackForSequences:(const uint16_t *)seqs count:(unsigned int)count ssrc:(uint32_t)ssrc {
-    // Network thread, `_rtpLock` held, called from inside the depacketizer. Build and hand off;
-    // no logging beyond the two one-shots below, and nothing that can block.
+    // Network thread or the hold timer's queue, `_rtpLock` held, called from inside the depacketizer. Build and
+    // hand off; no logging beyond the two one-shots below, and nothing that can block.
     if (_nackSendGivenUp || _videoTrack <= 0 || count == 0) return;
 
     uint8_t packet[MANIFOLD_RTCP_NACK_MAX_BYTES];
     const size_t size = ManifoldRTCPBuildNack(packet, sizeof(packet), ssrc, seqs, count);
     if (size == 0) return;
+    if (_deferredNacks) {   // the timer's: sent once the lock is released, see -serviceHeldPackets
+        [_deferredNacks addObject:[NSData dataWithBytes:packet length:size]];
+        return;
+    }
 
     // ⚠️ REENTRANCY: this calls INTO libdatachannel from one of its own track callbacks, which
     // the note above the callbacks in this file warns against. It is safe here, and the reason is
@@ -1804,12 +1860,56 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
     // libdatachannel's track thread. See the callback comment above: no hop, no logging.
     os_unfair_lock_lock(&_rtpLock);
+    _accessUnitsThisCall = 0;
     if (_videoCodec == ManifoldWHEPVideoCodecUndecided) [self decideCodecFromPacket:packet length:length];
     if (_videoCodec == ManifoldWHEPVideoCodecHEVC) {
         ManifoldRTPReceiverSubmit(ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer), packet, length);
     } else if (_videoCodec == ManifoldWHEPVideoCodecH264 && _depacketizer) {
         ManifoldH264DepacketizerSubmitRTP(_depacketizer, packet, length);
     }
+    [self setHoldTimerLocked];
+    os_unfair_lock_unlock(&_rtpLock);
+}
+
+/// Sets the timer for the held packets' deadline, or the next request for a missing one. `_rtpLock` held. Does nothing
+/// when nothing is held, which without loss is always; a timer already set for sooner is left to look again.
+- (void)setHoldTimerLocked {
+    const uint64_t delay = _videoCodec == ManifoldWHEPVideoCodecHEVC
+        ? ManifoldRTPReceiverServiceDelayNs(ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer))
+        : ManifoldH264DepacketizerServiceDelayNs(_depacketizer);
+    if (delay == 0) return;
+    const uint64_t at = ManifoldWHEPNowNs() + delay;
+    if (_holdTimerAtNs != 0 && _holdTimerAtNs <= at) return;
+    _holdTimerAtNs = at;
+    dispatch_source_set_timer(_holdTimer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)delay), DISPATCH_TIME_FOREVER, 0);
+}
+
+/// The hold timer's queue. Requests made here are sent after the lock is released: this is not libdatachannel's thread,
+/// so holding our lock while taking one of its own could meet its thread doing the opposite.
+- (void)serviceHeldPackets {
+    NSMutableArray<NSData *> *requests = [NSMutableArray array];
+    os_unfair_lock_lock(&_rtpLock);
+    _holdTimerAtNs       = 0;
+    _accessUnitsThisCall = 0;
+    _deferredNacks       = requests;
+    if (_videoCodec == ManifoldWHEPVideoCodecHEVC) {
+        ManifoldRTPReceiverService(ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer));
+    } else {
+        ManifoldH264DepacketizerService(_depacketizer);
+    }
+    _deferredNacks = nil;
+    [self setHoldTimerLocked];
+    const int track = _depacketizer ? _videoTrack : 0;   // closed: nothing left to ask
+    os_unfair_lock_unlock(&_rtpLock);
+
+    if (track <= 0 || requests.count == 0) return;
+    uint64_t sent = 0;
+    for (NSData *request in requests) {
+        if (rtcSendMessage(track, (const char *)request.bytes, (int)request.length) >= 0) sent++;
+    }
+    os_unfair_lock_lock(&_rtpLock);
+    _nacksSentToWire  += sent;
+    _nackSendFailures += requests.count - sent;
     os_unfair_lock_unlock(&_rtpLock);
 }
 
@@ -2007,8 +2107,14 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // the queue until memory ran out. Shed non-keyframes instead — a dropped P-frame costs
     // one glitch, a dropped IDR costs everything until the next one, so keyframes always go
     // through however deep the backlog is.
+    //
+    // Frames released together from a wait are not a backlog the decoder caused, so they are allowed on top, until
+    // the queue is back under the limit.
     static const int kMaxPendingAccessUnits = 8;
-    if (atomic_load_explicit(&_pendingAccessUnits, memory_order_relaxed) >= kMaxPendingAccessUnits && !keyframe) {
+    const int pending = atomic_load_explicit(&_pendingAccessUnits, memory_order_relaxed);
+    if (++_accessUnitsThisCall > 1) _releasedTogether++;
+    else if (pending < kMaxPendingAccessUnits) _releasedTogether = 0;
+    if (pending >= kMaxPendingAccessUnits + _releasedTogether && !keyframe) {
         _accessUnitsDroppedBusy++;
         return NO;
     }
@@ -2166,6 +2272,14 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
           MD_DELTA(rtp.nacksSent), MD_DELTA(rtp.nackSeqsRequested),
           MD_DELTA(fuaPackets), MD_DELTA(fuaReassembled), MD_DELTA(fuaDropped),
           handedOffDelta, droppedBusyDelta);
+
+    // A repair that was waited for and used, or not. Seconds with no loss say nothing.
+    if (MD_DELTA(rtp.holdWaitsFilled) || MD_DELTA(rtp.holdWaitsExpired) || MD_DELTA(rtp.holdGapsNotWaited)) {
+        NSLog(@"[WHEP-RTP]   repairs: %llu gap(s) filled in time (avg %llu ms), %llu given up when the frame came due, "
+              @"%llu not waited for", MD_DELTA(rtp.holdWaitsFilled),
+              MD_DELTA(rtp.holdWaitsFilled) ? MD_DELTA(rtp.holdFilledUsTotal) / MD_DELTA(rtp.holdWaitsFilled) / 1000 : 0,
+              MD_DELTA(rtp.holdWaitsExpired), MD_DELTA(rtp.holdGapsNotWaited));
+    }
 
     // ── THE WINDOW WAS THE LIMIT, NOT THE LINK ───────────────────────────────────────
     //
@@ -2401,6 +2515,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
 - (nullable NSString *)nackBenefitSummary {
     if (!_depacketizer) return nil;
+    if (ManifoldWHEPLossPolicy().controlGroupPerMille == 0) return nil;
     const ManifoldH264DepacketizerStats stats = [self snapshotStats];
     return ManifoldWHEPDescribeNackBenefit(&stats);
 }
@@ -2431,8 +2546,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
             @"%llu pkts (%llu accepted) → %llu frames (%llu key) | "
             @"SPS=%llu PPS=%llu IDR=%llu slice=%llu SEI=%llu | "
             @"seqGaps=%llu declaredLost=%llu (=recovered %llu + stillMissing %llu + outstanding %llu) | "
-            @"overflow=%llu | "
-            @"RTT %@ | NACK benefit: %@ | arrival latency (UNFILTERED, no floor): %@ | "
+            @"overflow=%llu | hold: %@ | "
+            @"RTT %@ | %@arrival latency (UNFILTERED, no floor): %@ | "
             @"attribution: attributable=%llu tooFastToBeOurs=%llu neverAsked=%llu unattributed=%llu "
             @"(recoveryUs[attributable] avg=%llu max=%llu | sinceAsk min=%@ avg=%llu max=%llu) | "
             @"allArrivalsUs avg=%llu max=%llu (legacy, pre-attribution baselines) | "
@@ -2450,7 +2565,9 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
             stats.rtp.seqGaps, stats.rtp.packetsLost,
             stats.rtp.packetsRecovered, stats.rtp.packetsStillMissing, stats.rtp.packetsOutstanding,
             stats.rtp.outstandingOverflow,
-            ManifoldWHEPDescribeRtt(&stats), ManifoldWHEPDescribeNackBenefit(&stats),
+            ManifoldWHEPDescribeHold(&stats.rtp), ManifoldWHEPDescribeRtt(&stats),
+            ManifoldWHEPLossPolicy().controlGroupPerMille == 0 ? @""
+                : [NSString stringWithFormat:@"NACK benefit: %@ | ", ManifoldWHEPDescribeNackBenefit(&stats)],
             ManifoldWHEPDescribeLatencyHistograms(&stats),
             stats.rtp.recoveredAttributable, stats.rtp.recoveredBeforeFloor,
             stats.rtp.recoveredUnrequested, stats.rtp.recoveredUnattributed,
@@ -2544,6 +2661,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     self.onVideoCodec = nil;
     self.onAudioPacket = nil;   // same reason: the network thread must not reach a torn-down sink
     self.onSenderReport = nil;
+    self.timeLeftForFrame = nil;
+    if (_holdTimer) dispatch_source_cancel(_holdTimer);   // one already running finds NULL below
 
     // A message callback may be running RIGHT NOW on the track thread, already past the
     // unregister above. Detach the depacketizer under the lock so that callback either
@@ -2593,6 +2712,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         rtcDeletePeerConnection(_pc);
     }
     if (_statsTimer) dispatch_source_cancel(_statsTimer);
+    if (_holdTimer) dispatch_source_cancel(_holdTimer);
     if (_depacketizer) ManifoldH264DepacketizerDestroy(_depacketizer);
     if (_hevcDepacketizer) ManifoldHEVCDepacketizerDestroy(_hevcDepacketizer);
 }

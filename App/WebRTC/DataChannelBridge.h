@@ -194,6 +194,13 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 /// fires in a session. SET THIS BEFORE -setRemoteAnswer:, for the same reason. Atomic, likewise.
 @property (copy, nullable) void (^onHEVCAccessUnit)(ManifoldWHEPHEVCAccessUnit *accessUnit);
 
+/// Nanoseconds left before the frame with this RTP timestamp must be handed over to be on screen on time; zero or less
+/// if it is due, or if its due time is not known. How long packets behind a missing one wait for its repair
+/// (docs/HEVC_WHEP_PLAN.md, Stage 3b); unset, they never wait. Asked only while a packet is missing, on the network
+/// thread or the session's timer queue with a lock held: it must not block, or call the session. Atomic.
+/// SET THIS BEFORE -setRemoteAnswer:.
+@property (copy, nullable) int64_t (^timeLeftForFrame)(uint32_t rtpTimestamp);
+
 /// Fires once on the MAIN queue when the codec is decided. Only in a session that offers H.265.
 @property (nonatomic, copy, nullable) void (^onVideoCodec)(ManifoldWHEPVideoCodec codec);
 
@@ -255,7 +262,8 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 
 /// The controlled comparison — recovery rate for losses we asked about versus losses we
 /// deliberately did not. The only figure in the app that speaks to whether NACK achieves
-/// anything, rather than to what arrived. nil when no WHEP session is up.
+/// anything, rather than to what arrived. nil when no WHEP session is up, or with no control group, which is every
+/// launch without MANIFOLD_WHEP_NACK_CONTROL_PER_MILLE.
 - (nullable NSString *)nackBenefitSummary;
 
 /// Arrival-latency histograms for asked vs never-asked losses, taken before any attribution floor

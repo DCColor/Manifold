@@ -353,9 +353,33 @@ final class LiveVideoDecoder {
 
     // MARK: - Lifecycle
 
-    init(logTag: String, codec: Codec = .h264) {
+    init(logTag: String, codec: Codec = .h264, feedsAfterFailure: Bool = false) {
         self.logTag = logTag
         self.codec = codec
+        self.feedsAfterFailure = feedsAfterFailure
+    }
+
+    /// AFTER A REFUSED PICTURE, KEEP FEEDING (HEVC over WHEP; docs/HEVC_WHEP_PLAN.md, Stage 3b). False, the default and
+    /// SRT's: a refusal closes the keyframe gate. True: every later picture is still submitted, a keyframe is asked for,
+    /// and the picture resumes at the first one VideoToolbox accepts. H.264 keeps the gate, and seldom meets
+    /// it: VideoToolbox nearly always decodes an H.264 picture whose reference is missing, damaged. It refuses every such
+    /// HEVC picture (−12909, measured), so on HEVC the last good picture stays up until then.
+    ///
+    /// Only once this session has decoded something: before that a refusal may mean the stream cannot be decoded at
+    /// all, which is `noteFailedAttempt`'s count to keep.
+    private let feedsAfterFailure: Bool
+    /// Pictures refused since the last one accepted. Decode queue.
+    private var refusedInARow = 0
+
+    /// A mid-stream refusal, from either surface. True if it is handled by feeding on.
+    private func feedsOnAfter(_ status: OSStatus) -> Bool {
+        guard feedsAfterFailure, framesSinceSessionBuild > 0, !awaitingKeyframe else { return false }
+        refusedInARow += 1
+        if refusedInARow == 1 {
+            NSLog("[\(logTag)] picture refused (%d) — holding the last one, still submitting, keyframe requested", status)
+        }
+        requestKeyframe()
+        return true
     }
 
     /// Every "start over from the next keyframe" goes through here, so the H.264 flag and the HEVC
@@ -388,6 +412,7 @@ final class LiveVideoDecoder {
         usingHardwareDecoder = nil
         closeKeyframeGate()
         keyframeAskedAt = 0
+        refusedInARow = 0
     }
 
     /// Main thread. The next decoded frame is written to a PNG.
@@ -545,11 +570,14 @@ final class LiveVideoDecoder {
                 $0.decodeErrors += 1
                 $0.lastDecodeError = status
             }
+            if feedsOnAfter(status) { return }
             // Resync rather than keep feeding a session that just rejected a frame: whatever
             // reference state it had is now suspect.
             closeKeyframeGate()
             mutateStats { $0.awaitingKeyframe = true }
             requestKeyframe()
+        } else if feedsAfterFailure, keyframe, !callbackFailedThisDecode {
+            keyframeAskedAt = 0   // the answer arrived with the gate open; see the acquisition above
         }
     }
 
@@ -700,6 +728,7 @@ final class LiveVideoDecoder {
         ]
         failuresSinceSessionBuild = 0
         framesSinceSessionBuild = 0
+        refusedInARow = 0
         usingHardwareDecoder = nil
         let preferred = requestedPixelFormat
         let preferredName = ChromaReadout.fourCC(preferred)
@@ -829,6 +858,7 @@ final class LiveVideoDecoder {
         guard status == noErr else {
             callbackFailedThisDecode = true
             mutateStats { $0.decodeErrors += 1; $0.lastDecodeError = status }
+            if feedsOnAfter(status) { return }
             // Surface 2: kVTVideoDecoderBadDataErr (-12909) from a corrupt reference picture
             // arrives HERE, on the output callback, not on the submit return — so this is where
             // a mid-stream decode failure must re-arm the gate. Reuse the SAME startup gate the
@@ -854,6 +884,10 @@ final class LiveVideoDecoder {
         let height = CVPixelBufferGetHeight(pixelBuffer)
         let format = CVPixelBufferGetPixelFormatType(pixelBuffer)
         framesSinceSessionBuild += 1
+        if refusedInARow > 0 {
+            NSLog("[\(logTag)] pictures accepted again after %d refused", refusedInARow)
+            refusedInARow = 0
+        }
         mutateStats {
             $0.framesDecoded += 1
             $0.width = width

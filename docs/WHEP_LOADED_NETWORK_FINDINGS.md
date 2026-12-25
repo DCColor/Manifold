@@ -604,6 +604,8 @@ the one measured run, the refuted "invisible receiver" hypothesis, and what the 
 
 ### 10.4 The reorder window stays on the board, demoted
 
+*Built 2026-12-24, for both codecs: §13.8. This section and §10.5 are kept as the reasoning of the time.*
+
 **Not withdrawn.** Run B is real, reproducible, and a saturated wired link is a plausible post
 workflow — a facility pulling dailies while a review runs. The rationale in §10.5 stands
 unchanged and should not be relitigated when it is picked up.
@@ -616,6 +618,9 @@ and not before.
 
 
 ### 10.5 Design shape for the reorder window
+
+*What was built differs: it sits inside `RTPReceiver.c`, and a packet is released when its frame is due on screen, not at a depth of N. A depth
+of 32 packets would have given up on most repairs.*
 
 Recorded now so implementation does not relitigate it. **Demoted, not withdrawn** — see §10.4.
 
@@ -990,13 +995,16 @@ This section describes H.264. For HEVC, VideoToolbox does raise an error (-12909
 up to two keyframe intervals; H.264 showed 332 damaged of 758 (`HEVC_WHEP_PLAN.md`, Stage 3 results). Measured on one Mac and one encoder
 per codec. The H.264 decision above stands.
 
+**Decided and measured the same day (Robbie):** HEVC should follow H.264's rule, skipping the incomplete frame and feeding the rest. It now does, but
+VideoToolbox refuses each of those frames until the next keyframe, SDR and PQ, so HEVC still freezes there. Manifold does not work around it.
+
 ### 13.7 What was NOT done, and is still on the board
 
 Both halves of this are consequences of a high skip rate, and the skip rate is high for a
 structural reason: at ~8 packets per picture, each picture gets eight independent chances to lose
 one, so **0.45% packet loss costs ~3.5% of frames before anything else goes wrong**.
 
-- **A bounded reorder buffer.** Our NACK recoveries can never arrive in time today: a picture's
+- **A bounded reorder buffer (✅ built 2026-12-24, §13.8).** Our NACK recoveries can never arrive in time today: a picture's
   packets arrive within a millisecond or two of each other, a retransmit takes 10–60 ms, and by
   then the marker bit has closed the AU. Holding packets and assembling a picture only when its
   sequence range is complete is what libwebrtc does, and it is the only option that improves
@@ -1012,6 +1020,18 @@ one, so **0.45% packet loss costs ~3.5% of frames before anything else goes wron
   Exp-Golomb reader, no emulation-prevention handling. Validated offline: it identified exactly
   120 pictures in a 120-frame encode. `accessUnitsIncompleteHead` is what says whether it is worth
   the change.
+
+### 13.8 Repairs are now used, for both codecs (2026-12-24)
+
+Packets behind a missing one wait for its repair, until the frame with the hole is due on screen. The wait spends the 300 ms buffer that is already
+there; nothing waits when nothing is missing. Design and full results: `HEVC_WHEP_PLAN.md`, Stage 3b.
+
+- **Local MediaMTX, singles, bursts and reordering, repairs 30 ms late:** H.264 went from 203 skipped frames and 258 broken-up ones in 30 s to 0 and 0.
+  HEVC went from 210 skipped and 11 freezes (longest 88 frames) to 0 and 0. The median buffer stayed at 0.300 s.
+- **Reordering without loss (§4, Run B's signature) no longer costs a frame** in simulation: 3,859 skipped to 0 for H.264.
+- **A loss that is never repaired costs what it did:** H.264 breaks up, HEVC freezes, until the next keyframe.
+- **The one-in-ten control group (§12) is off,** because a request that is not sent now costs a frame. `MANIFOLD_WHEP_NACK_CONTROL_PER_MILLE` turns it on.
+- Not yet confirmed live over Cloudflare.
 
 ---
 

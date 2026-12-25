@@ -38,6 +38,7 @@
 //
 
 import Combine
+import CoreMedia       // CMTimeGetSeconds
 import Foundation
 import QuartzCore      // CACurrentMediaTime — the monotonic host clock the media watchdog measures on
 import PrivacyRedaction // LogRedaction — the selected ICE pair's addresses are withheld (privacy P1)
@@ -226,9 +227,13 @@ final class WHEPClient: ObservableObject {
         self.rtpUnwrapper = unwrapper
         // The block runs on session.decodeQueue — already off libdatachannel's thread. It
         // captures the decoder and the unwrapper strongly so a frame in flight at teardown
-        // still has both. This is also the only site that touches the unwrapper: once per
+        // still has both. This is also the only site that advances the unwrapper: once per
         // access unit, in arrival order, on one thread, which is exactly what its state needs.
+        let deadline = RepairDeadline(unwrapper: unwrapper)
+        session.timeLeftForFrame = { deadline.nanosecondsLeft(rtpTimestamp: $0) }
         session.onVideoAccessUnit = { avcc, sps, pps, parameterSetsChanged, keyframe, rtpTimestamp in
+            let started = CACurrentMediaTime()
+            defer { deadline.noteDecode(seconds: CACurrentMediaTime() - started) }
             // RUNG 1 of the frame-rate ladder, BEFORE the decode: the SPS the depacketizer just
             // extracted may carry the encoder's declared cadence in its VUI. Only on a parameter-set
             // change, so this is a handful of bit reads per keyframe interval, not per frame. The
@@ -252,7 +257,7 @@ final class WHEPClient: ObservableObject {
                            // what this path has always sent.
                            dts: .invalid)
         }
-        if Self.offersHEVC { wireHEVC(session: session, unwrapper: unwrapper) }
+        if Self.offersHEVC { wireHEVC(session: session, unwrapper: unwrapper, deadline: deadline) }
         // The Chroma line's note, and the banner for a picture carried below its source's chroma (the native-chroma
         // rule). Only one of the two decoders ever has a session.
         WHEPFrameRouter.shared.usingHardwareDecoder = { [weak decoder, weak hevc = hevcDecoder] in
@@ -404,8 +409,8 @@ final class WHEPClient: ObservableObject {
 
     /// The HEVC half of a connection, beside the H.264 one and wired before the answer for the same reason. Exactly one
     /// of the two receives access units; which one is the first video packet's to say (`onVideoCodec`).
-    private func wireHEVC(session: ManifoldWHEPSession, unwrapper: RTPTimestampUnwrapper) {
-        let decoder = LiveVideoDecoder(logTag: "WHEP-DECODE", codec: .hevc)
+    private func wireHEVC(session: ManifoldWHEPSession, unwrapper: RTPTimestampUnwrapper, deadline: RepairDeadline) {
+        let decoder = LiveVideoDecoder(logTag: "WHEP-DECODE", codec: .hevc, feedsAfterFailure: true)
         hevcDecoder = decoder
 
         session.onVideoCodec = { [weak self] codec in
@@ -429,6 +434,8 @@ final class WHEPClient: ObservableObject {
         var refused = false
         session.onHEVCAccessUnit = { accessUnit in
             guard !refused else { return }
+            let started = CACurrentMediaTime()
+            defer { deadline.noteDecode(seconds: CACurrentMediaTime() - started) }
             // THE GATE FIRST: nothing decodes under an SPS it has not passed.
             if let sps = accessUnit.sps, sps != checkedSPS {
                 checkedSPS = sps
@@ -917,5 +924,31 @@ final class WHEPClient: ObservableObject {
         self.session = nil
         self.resourceURL = nil
         self.startedAt = nil
+    }
+}
+
+/// How long a frame that is missing a packet can wait for the repair: until it is due on screen, less what a frame has
+/// recently taken to get there from the decode queue (docs/HEVC_WHEP_PLAN.md, Stage 3b). One per connection.
+private final class RepairDeadline: @unchecked Sendable {
+    private let unwrapper: RTPTimestampUnwrapper
+    private let lock = NSLock()
+    /// The slowest recent frame, fading 2% with each frame since. Until one is measured, 10 ms.
+    private var decodeSeconds = 0.010
+
+    init(unwrapper: RTPTimestampUnwrapper) { self.unwrapper = unwrapper }
+
+    /// Decode queue, once per access unit: decoding, conversion and the hand-over to the renderer.
+    func noteDecode(seconds: Double) {
+        lock.lock(); defer { lock.unlock() }
+        decodeSeconds = max(seconds, decodeSeconds * 0.98)
+    }
+
+    /// Any thread. Zero when there is nothing to wait for: no clock yet, or no frame before this one.
+    func nanosecondsLeft(rtpTimestamp: UInt32) -> Int64 {
+        guard let pts = unwrapper.peek(rtpTimestamp),
+              let due = WHEPFrameRouter.shared.secondsUntilDue(senderPTS: CMTimeGetSeconds(pts)) else { return 0 }
+        lock.lock(); let decode = decodeSeconds; lock.unlock()
+        // Clamped: a sender's timestamp can jump by hours, and the receiver has its own limit far below this.
+        return Int64(min(max(due - decode, 0), 10) * 1_000_000_000)
     }
 }

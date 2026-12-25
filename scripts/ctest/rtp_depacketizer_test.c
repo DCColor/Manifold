@@ -547,6 +547,202 @@ static void testHEVCLayers(void) {
     ManifoldHEVCDepacketizerDestroy(t.hevc);
 }
 
+// ── Holding for a repair (docs/HEVC_WHEP_PLAN.md, Stage 3b), through both formats ──────────
+
+static uint64_t dueNs;                  // when the frame with the hole is due; 0 = not known
+static uint32_t askedAbout; static int askedClock;
+static int64_t timeLeft(uint32_t ts, void *context) {
+    (void)context; askedAbout = ts; askedClock++;
+    return dueNs ? (int64_t)(dueNs - virtualNow) : 0;
+}
+static void ms(unsigned n) { virtualNow += n * 1000000ull; }
+
+typedef struct { H264Sink a; HEVCSink b; NackSink n; bool hevc; } HoldSink;
+static Target makeHold(HoldSink *h, bool hevc) {
+    memset(h, 0, sizeof *h); h->hevc = hevc;
+    Target t = hevc ? makeHEVC(&h->b, 0) : makeH264(&h->a);
+    if (hevc) {
+        ManifoldRTPReceiverSetTimeLeftHandler(ManifoldHEVCDepacketizerReceiver(t.hevc), timeLeft, NULL);
+        ManifoldRTPReceiverSetNackRequestHandler(ManifoldHEVCDepacketizerReceiver(t.hevc), onNack, &h->n);
+    } else {
+        ManifoldH264DepacketizerSetTimeLeftHandler(t.h264, timeLeft, NULL);
+        ManifoldH264DepacketizerSetNackRequestHandler(t.h264, onNack, &h->n);
+    }
+    dueNs = virtualNow + 280000000ull; askedClock = 0;
+    return t;
+}
+static ManifoldRTPReceiverStats rtp(Target t) { return t.h264 ? h264Stats(t).rtp : hevcStats(t).rtp; }
+static uint64_t skippedFrames(Target t) { return t.h264 ? h264Stats(t).accessUnitsIncomplete : hevcStats(t).builder.accessUnitsIncomplete; }
+static uint64_t delay(Target t) {
+    return t.h264 ? ManifoldH264DepacketizerServiceDelayNs(t.h264) : ManifoldRTPReceiverServiceDelayNs(ManifoldHEVCDepacketizerReceiver(t.hevc));
+}
+static void service(Target t) {
+    if (t.h264) ManifoldH264DepacketizerService(t.h264); else ManifoldRTPReceiverService(ManifoldHEVCDepacketizerReceiver(t.hevc));
+}
+static void endHold(Target t) {
+    const ManifoldRTPReceiverStats r = rtp(t);
+    EQ(r.packetsLost, r.packetsRecovered + r.packetsStillMissing + r.packetsOutstanding);
+    EQ(r.holdWaits, r.holdWaitsFilled + r.holdWaitsExpired);
+    if (t.h264) ManifoldH264DepacketizerDestroy(t.h264); else ManifoldHEVCDepacketizerDestroy(t.hevc);
+}
+/// Packet `seq` of frames of three, frame k stamped 1000 + 3000k. `key`: that frame is a keyframe.
+static void part(Target t, unsigned seq, int key) {
+    const unsigned k = seq / 3, i = seq % 3, type = (int)k == key;
+    const Buf nal = t.h264 ? h264NAL(type ? 5 : 1, k, 300) : hevcNAL(type ? 19 : 1, 0, 1, k, 300);
+    const Buf f = t.h264 ? h264FU(&nal, (int)i, 3) : hevcFU(&nal, (int)i, 3, -1);
+    submit(t, seq, 1000 + 3000 * k, i == 2, &f);
+}
+static int got(const HoldSink *h) { return h->hevc ? h->b.count : h->a.count; }
+/// The last frame out is frame `k`, whole.
+static bool lastIs(const HoldSink *h, unsigned k) {
+    const Buf nal = h->hevc ? hevcNAL(1, 0, 1, k, 300) : h264NAL(1, k, 300);
+    return (h->hevc ? h->b.ts : h->a.ts) == 1000 + 3000 * k && HOLDS(h->hevc ? &h->b.data : &h->a.data, &nal);
+}
+
+static void testHold(bool hevc) {
+    HoldSink h; Target t;
+
+    // Nothing missing: nothing held, and the clock is never asked.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 30; s++) { part(t, s, -1); EQ(got(&h), (int)(s + 1) / 3); EQ(delay(t), 0); }
+    service(t); EQ(askedClock, 0); EQ(rtp(t).holdPacketsMax, 0); EQ(skippedFrames(t), 0);
+    endHold(t);
+
+    // One packet, repaired in time: asked for at once, everything behind it waits, then comes out whole and in order.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 9; s++) if (s != 4) part(t, s, -1);
+    EQ(got(&h), 1); EQ(h.n.calls, 1); EQ(h.n.seqs[0], 4); EQ(askedAbout, 4000); CHECK(delay(t) > 0, "a timer is wanted");
+    ms(25); part(t, 4, -1);
+    EQ(got(&h), 3); CHECK(lastIs(&h, 2), "whole"); EQ(skippedFrames(t), 0); EQ(delay(t), 0);
+    EQ(rtp(t).holdWaitsFilled, 1); EQ(rtp(t).holdFilledUsMax, 25000); EQ(rtp(t).holdPacketsMax, 4);
+    part(t, 4, -1); EQ(got(&h), 3); EQ(rtp(t).packetsTooLateToPlace, 1);        // the late original, after its repair
+    endHold(t);
+
+    // A burst, repaired out of order, with a second hole behind it: each hole is its own wait.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 18; s++) if ((s < 4 || s > 7) && s != 13) part(t, s, -1);
+    EQ(got(&h), 1);
+    part(t, 7, -1); part(t, 5, -1); EQ(got(&h), 1); part(t, 4, -1); EQ(got(&h), 2);
+    part(t, 6, -1); EQ(got(&h), 4); CHECK(lastIs(&h, 3), "up to the second hole");
+    part(t, 13, -1); EQ(got(&h), 6); CHECK(lastIs(&h, 5), "whole"); EQ(skippedFrames(t), 0);
+    EQ(rtp(t).holdWaits, 2); EQ(rtp(t).holdWaitsFilled, 2);
+    endHold(t);
+
+    // Reordering, no loss: put back in order.
+    t = makeHold(&h, hevc);
+    const unsigned order[] = { 0, 2, 1, 4, 5, 3, 8, 7, 6 };
+    for (int i = 0; i < 9; i++) part(t, order[i], -1);
+    EQ(got(&h), 3); CHECK(lastIs(&h, 2), "whole"); EQ(skippedFrames(t), 0);
+    endHold(t);
+
+    // Never repaired: held until the frame is due and no longer. That frame is skipped, the ones behind it are not, and
+    // the repair that arrives afterwards is dropped.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 12; s++) if (s != 4) part(t, s, -1);
+    ms(279); service(t); EQ(got(&h), 1); EQ(delay(t), 1000000);
+    ms(1); service(t); EQ(got(&h), 3); CHECK(lastIs(&h, 3), "the frames behind it"); EQ(skippedFrames(t), 1);
+    EQ(rtp(t).holdWaitsExpired, 1); EQ(rtp(t).holdExpiredUsMax, 280000); EQ(delay(t), 0);
+    const int asks = h.n.calls;
+    part(t, 4, -1); EQ(got(&h), 3); EQ(rtp(t).packetsTooLateToPlace, 1);
+    ms(50); part(t, 12, -1); EQ(h.n.calls, asks);                                // and it is not asked for again
+    endHold(t);
+
+    // The same with the next packet, not the timer, finding the wait over.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 6; s++) if (s != 4) part(t, s, -1);
+    ms(281); part(t, 6, -1); EQ(got(&h), 1); EQ(skippedFrames(t), 1);
+    part(t, 7, -1); part(t, 8, -1); EQ(got(&h), 2);
+    endHold(t);
+
+    // A deadline that moves is followed: the clock is asked again each time.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 6; s++) if (s != 4) part(t, s, -1);
+    dueNs -= 200000000ull; ms(81); service(t); EQ(rtp(t).holdWaitsExpired, 1); EQ(skippedFrames(t), 1);
+    endHold(t);
+
+    // Half a burst comes back: the wait is not over, and at the deadline the frame is lost.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 9; s++) if (s != 3 && s != 4) part(t, s, -1);
+    EQ(askedAbout, 4000);                                                        // the first held: the last one had closed
+    ms(20); part(t, 4, -1); EQ(got(&h), 1);
+    ms(260); service(t); EQ(got(&h), 2); CHECK(lastIs(&h, 2), "whole"); EQ(skippedFrames(t), 1);
+    endHold(t);
+
+    // A lost keyframe packet, repaired, then one that is not.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 9; s++) if (s != 3) part(t, s, 1);
+    part(t, 3, 1); EQ(got(&h), 3); EQ(skippedFrames(t), 0);
+    EQ(hevc ? hevcStats(t).builder.randomAccessUnits : h264Stats(t).keyframes, 1);
+    dueNs = virtualNow + 100000000ull;
+    for (unsigned s = 9; s < 15; s++) if (s != 10) part(t, s, 3);
+    ms(100); service(t); EQ(got(&h), 4);
+    EQ(hevc ? hevcStats(t).builder.randomAccessUnitsIncomplete : h264Stats(t).keyframesIncomplete, 1);
+    endHold(t);
+
+    // No due time, or already due: not held, exactly as with no handler.
+    t = makeHold(&h, hevc); dueNs = 0;
+    for (unsigned s = 0; s < 9; s++) if (s != 4) part(t, s, -1);
+    EQ(got(&h), 2); EQ(skippedFrames(t), 1); EQ(rtp(t).holdWaits, 0); EQ(rtp(t).holdGapsNotWaited, 1); EQ(delay(t), 0);
+    endHold(t);
+
+    // An outage was never asked for, so it is not waited for.
+    t = makeHold(&h, hevc);
+    part(t, 0, -1); part(t, 1, -1); part(t, 2, -1); part(t, 90, -1); part(t, 91, -1); part(t, 92, -1);
+    part(t, 93, -1); part(t, 94, -1); part(t, 95, -1);
+    EQ(rtp(t).holdWaits, 0); EQ(delay(t), 0); EQ(got(&h), 2); EQ(rtp(t).nackGapsTooLarge, 1);
+    endHold(t);
+
+    // Never longer than the recovery window, whatever the clock says.
+    t = makeHold(&h, hevc); dueNs = virtualNow + 5000000000ull;
+    for (unsigned s = 0; s < 9; s++) if (s != 4) part(t, s, -1);
+    ms(399); service(t); EQ(got(&h), 1); ms(1); service(t); EQ(got(&h), 2);
+    endHold(t);
+
+    // Out of room (2,048): the hole is given up and nothing behind it is lost.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 2106; s++) if (s != 4) part(t, s, -1);
+    EQ(got(&h), 701); EQ(skippedFrames(t), 1); EQ(rtp(t).holdWaitsExpired, 1); CHECK(rtp(t).holdPacketsMax <= 2048, "bounded");
+    endHold(t);
+
+    // The end of the stream while holding: what is whole comes out.
+    t = makeHold(&h, hevc);
+    for (unsigned s = 0; s < 9; s++) if (s != 4) part(t, s, -1);
+    if (hevc) ManifoldRTPReceiverFlush(ManifoldHEVCDepacketizerReceiver(t.hevc)); else ManifoldH264DepacketizerFlush(t.h264);
+    EQ(got(&h), 2); EQ(delay(t), 0); EQ(skippedFrames(t), 1);
+    endHold(t);
+}
+
+/// Across the sequence wrap; a sender that restarts its numbering; and one that sets no marker bits.
+static void testHoldNumbering(void) {
+    HoldSink h; const Buf nal = h264NAL(1, 1, 60);
+    Target t = makeHold(&h, false);
+    submit(t, 65534, 1000, true, &nal); submit(t, 0, 7000, true, &nal); submit(t, 1, 10000, true, &nal); EQ(got(&h), 1);
+    submit(t, 65535, 4000, true, &nal); EQ(got(&h), 4); EQ(skippedFrames(t), 0);
+    endHold(t);
+
+    t = makeHold(&h, false);
+    for (unsigned s = 0; s < 4; s++) submit(t, 30000 + s, 1000 + 3000 * s, true, &nal);
+    for (unsigned s = 0; s < 4; s++) submit(t, 5000 + s, 90000 + 3000 * s, true, &nal);
+    // The first packet cannot be told from a stray one, and the second starts mid-order: two frames, then all of them.
+    EQ(got(&h), 6); EQ(rtp(t).packetsTooLateToPlace, 1);
+    endHold(t);
+
+    t = makeHold(&h, false);
+    for (unsigned s = 0; s < 6; s++) if (s != 2) submit(t, s, 1000 + 3000 * s, false, &nal);
+    EQ(got(&h), 1); submit(t, 2, 7000, false, &nal); EQ(got(&h), 5); EQ(skippedFrames(t), 0);
+    endHold(t);
+}
+
+/// Every missing packet is asked for unless a control group is asked for.
+static void testNoControlGroup(void) {
+    EQ(ManifoldRTPDefaultLossPolicy().controlGroupPerMille, 0);
+    HoldSink h; Target t = makeHold(&h, false); const Buf nal = h264NAL(1, 1, 60);
+    submit(t, 0, 1000, true, &nal);
+    for (unsigned i = 1; i <= 40; i++) { ms(100); dueNs = virtualNow + 1; submit(t, 2 * i, 1000 + 3000 * i, true, &nal); }
+    EQ(rtp(t).nacksSent, 40); EQ(rtp(t).controlRecovered + rtp(t).controlStillMissing, 0);
+    ManifoldH264DepacketizerDestroy(t.h264);
+}
+
 int main(void) {
     testH264PacketForms();
     testH264Loss();
@@ -559,6 +755,10 @@ int main(void) {
     testHEVCLossWithoutAGap();
     testHEVCOversizeFragment();
     testHEVCLayers();
+    testHold(false);
+    testHold(true);
+    testHoldNumbering();
+    testNoControlGroup();
     printf("rtp_depacketizer_test: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -226,6 +226,19 @@ void ManifoldH264DepacketizerSetNackRequestHandler(ManifoldH264Depacketizer *dp,
     if (dp) ManifoldRTPReceiverSetNackRequestHandler(dp->rtp, handler, context);
 }
 
+void ManifoldH264DepacketizerSetTimeLeftHandler(ManifoldH264Depacketizer *dp,
+                                                ManifoldRTPTimeLeftHandler handler, void *context) {
+    if (dp) ManifoldRTPReceiverSetTimeLeftHandler(dp->rtp, handler, context);
+}
+
+void ManifoldH264DepacketizerService(ManifoldH264Depacketizer *dp) {
+    if (dp) ManifoldRTPReceiverService(dp->rtp);
+}
+
+uint64_t ManifoldH264DepacketizerServiceDelayNs(const ManifoldH264Depacketizer *dp) {
+    return ManifoldRTPReceiverServiceDelayNs(dp ? dp->rtp : NULL);
+}
+
 void ManifoldH264DepacketizerSetAccessUnitHandler(ManifoldH264Depacketizer *dp,
                                                   ManifoldH264AccessUnitHandler handler,
                                                   void *context) {

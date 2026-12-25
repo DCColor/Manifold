@@ -880,6 +880,16 @@ enum DiagnosticsReport {
         }
         if let benefit = WHEPClient.shared.nackBenefitSummary {
             out += "NACK benefit     : \(benefit)\n"
+            out += """
+
+                      How to read the NACK benefit: this launch was started with
+                      MANIFOLD_WHEP_NACK_CONTROL_PER_MILLE, so a share of declared-missing packets is deliberately
+                      NEVER requested. Those recoveries are late originals by construction, so the control
+                      arm's recovery rate is what this link would have achieved with no NACK at all. If
+                      the two rates match, asking is achieving nothing measurable — that is a real result
+                      and should be read as one. Both arms need loss events; a clean link cannot answer it.
+
+                      """
         }
         if let hist = WHEPClient.shared.arrivalLatencySummary {
             out += "Arrival latency  : \(hist)\n"
@@ -898,15 +908,9 @@ enum DiagnosticsReport {
               How to read the arrival latency: two histograms of how long after a packet was
               declared missing it actually turned up — the top row for losses we asked about, the
               bottom for losses we deliberately did not. NEITHER is filtered by any threshold. The
-              control row is this link's ordinary reordering delay. A bump in the asked row that
-              the control row lacks is retransmission, and where it sits is the retransmit
-              latency. Identical shapes mean asking changed nothing.
-
-              How to read the NACK benefit: one declared-missing packet in ten is deliberately
-              NEVER requested. Those recoveries are late originals by construction, so the control
-              arm's recovery rate is what this link would have achieved with no NACK at all. If
-              the two rates match, asking is achieving nothing measurable — that is a real result
-              and should be read as one. Both arms need loss events; a clean link cannot answer it.
+              second row is empty unless this launch asked for a control group; when it has one, it
+              is this link's ordinary reordering delay, and a bump in the asked row that it lacks
+              is retransmission, sitting at the retransmit latency.
 
               """
 

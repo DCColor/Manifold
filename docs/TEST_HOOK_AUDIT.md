@@ -201,6 +201,7 @@ These change what the app does, not just what it logs.
 | `MANIFOLD_NDI_AUDIO_LEAD` | `NDIService.swift:1001-1010` | DEBUG | NDI desktop audio lead | none found | Remove (with §4) |
 | `MANIFOLD_PIN_RESAMPLER_RATIO` | `ManifoldApp.swift:80-82` | DEBUG | Pins the live resampler at 1.0 | none found | Remove (with §4) |
 | `MANIFOLD_DEBUG_PLI_EVERY_S` | `App/WebRTC/DataChannelBridge.m:815`, `:899-906`, `:1857-1863` | `#if DEBUG` | Sends a WHEP PLI every N seconds | scripts/verify-4e1.sh | **Remove**, with verify-4e1.sh (`docs/BUGS.md:1391`) |
+| `MANIFOLD_WHEP_NACK_CONTROL_PER_MILLE` | `App/WebRTC/DataChannelBridge.m` (`ManifoldWHEPLossPolicy`) | `#if DEBUG` | 1–1000: that share of missing WHEP packets is never asked for, as a control group for whether a server honors NACK. **Each one costs a frame.** Unset, every missing packet is asked for; until 2026-12-24 one in ten was withheld in every build | none | Keep hidden: the only controlled test of a new server's NACK (`docs/HEVC_WHEP_PLAN.md`, Stage 3b) |
 | `MANIFOLD_DEBUG_NDI_WATCHER_DETACHED` | `App/NDIMenuOpenWatcher.swift:120-123` | DEBUG | Disables the NDI submenu watcher | none found | Remove |
 
 **Ungated in every configuration**, by deliberate decision. Each is a diagnostic off-switch for a shipped default.

@@ -164,13 +164,18 @@ ManifoldH264Depacketizer *ManifoldH264DepacketizerCreate(void);
 
 void ManifoldH264DepacketizerDestroy(ManifoldH264Depacketizer *depacketizer);
 
-// The next four configure the receiver underneath. See the ManifoldRTPReceiver function each one names.
+// The next seven are the receiver underneath. See the ManifoldRTPReceiver function each one names.
 void ManifoldH264DepacketizerSeedSignallingRttUs(ManifoldH264Depacketizer *depacketizer, uint64_t roundTripUs);
 void ManifoldH264DepacketizerSetPayloadType(ManifoldH264Depacketizer *depacketizer, int payloadType);
 void ManifoldH264DepacketizerSetLossPolicy(ManifoldH264Depacketizer *depacketizer, const ManifoldRTPLossPolicy *policy);
 void ManifoldH264DepacketizerSetNackRequestHandler(ManifoldH264Depacketizer *depacketizer,
                                                    ManifoldRTPNackRequestHandler handler,
                                                    void *context);
+
+void ManifoldH264DepacketizerSetTimeLeftHandler(ManifoldH264Depacketizer *depacketizer,
+                                                ManifoldRTPTimeLeftHandler handler, void *context);
+void ManifoldH264DepacketizerService(ManifoldH264Depacketizer *depacketizer);
+uint64_t ManifoldH264DepacketizerServiceDelayNs(const ManifoldH264Depacketizer *depacketizer);
 
 /// Installs the access-unit sink. Step 3b's decoder hangs here.
 void ManifoldH264DepacketizerSetAccessUnitHandler(ManifoldH264Depacketizer *depacketizer,

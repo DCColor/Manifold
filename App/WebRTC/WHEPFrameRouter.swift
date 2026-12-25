@@ -977,6 +977,14 @@ final class WHEPFrameRouter {
         return liveClock != nil
     }
 
+    /// Seconds until the frame at `senderPTS` is due on screen. nil with no live clock, or one no frame has set yet. Any
+    /// thread: the receiver asks, while a packet is missing, how long it can wait for the repair.
+    func secondsUntilDue(senderPTS: Double) -> Double? {
+        stateLock.lock(); let clock = liveClock; stateLock.unlock()
+        guard let now = clock?.now(), now.isFinite, senderPTS.isFinite else { return nil }
+        return senderPTS - now
+    }
+
     func adjustTargetDepth(by delta: Double) {
         dispatchPrecondition(condition: .onQueue(.main))
         stateLock.lock()

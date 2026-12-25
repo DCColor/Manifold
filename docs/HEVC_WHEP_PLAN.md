@@ -412,7 +412,7 @@ and HEVC, ProRes 422 and 4444, DNxHR in MXF), Range Auto, Legal and Full, playba
 `scripts/file-identity/`.
 
 **Decided (Robbie, 2026-12-24):** H.264's behavior under loss stays as it is, and §13 is not reopened. HEVC keeps the freeze for now;
-Stage 5 compares it with tearing.
+Stage 5 compares it with tearing. *Replaced the same day: Stage 3b.*
 
 **Run C, 2026-12-24 19:10:05–19:13:22: clean.** (Not Stage 4's Run C.) OBS profile WHIP Cloudflare (H.264), SYNC scene with the sync
 clip, `MANIFOLD_WHEP_HEVC=1`. OBS's log matches the profile's row: VT H.264 hardware, Main, CBR 6000, keyint 1 s, NV12, Rec. 709
@@ -474,7 +474,7 @@ were thrown away.
   (`MD_DEFAULT_CONTROL_PER_MILLE`).
 - **H.264 is the same:** same receiver, same rule, same skipped frames. The difference comes after: H.264 decodes on and tears, HEVC waits
   for a keyframe. `WHEP_LOADED_NETWORK_FINDINGS.md` §13.7 already names the remedy.
-- **Proposed, not started:** a bounded reorder buffer that holds packets after a gap until the repair arrives or a deadline inside the playout
+- **Proposed here, built in Stage 3b:** a bounded reorder buffer that holds packets after a gap until the repair arrives or a deadline inside the playout
   buffer passes. In these two runs it could have saved most of the skipped frames, for both codecs. With it, the control group would cost
   real frames and should go.
 
@@ -487,6 +487,139 @@ were thrown away.
   (`BUGS.md`, *Stopping DeckLink output during a live stream freezes the window's picture*).
 
 Evidence: `~/Code/_scratch/manifold-hevc-stage3` and `~/Code/_scratch/manifold-file-identity`.
+
+### Stage 3b — Use the repairs, and match H.264 after a loss (H.264 and HEVC)
+
+**Decided (Robbie, 2026-12-24).** After loss that cannot be repaired, HEVC should behave like H.264: skip the incomplete frame, keep
+feeding the frames that follow, and show brief breakup rather than hold for the next keyframe. This replaces "HEVC keeps the freeze for now"
+(Stage 3 results) and the freeze-or-tear comparison in Stage 5. If VideoToolbox refuses those frames, Manifold does not work around it: the
+last good picture stays up and playback resumes at the first frame VideoToolbox accepts.
+
+#### Design, part 1: hold packets so a repair can be used (written before the code, 2026-12-24)
+
+Today `RTPReceiver.c` gives up on a frame the moment a packet is missing. A repair arrives 11 to 27 ms later on average, into a buffer with
+about 280 ms in hand, and is thrown away. The change: when a packet is missing, the packets after it wait, in order, for the repair.
+
+**Where.** Inside `RTPReceiver.c`, between the sequence accounting (unchanged, still on arrival, so requests go out at once) and the
+access-unit code (unchanged, but now always fed in sequence order). One implementation for both codecs.
+
+**With nothing missing, nothing waits.** A packet that is the next one expected goes straight through: no copy, no timer, no question asked of
+the clock.
+
+**What ends the wait,** whichever comes first:
+1. **The repair arrives.** Everything held up to the next gap is released at once, in order.
+2. **The frame is due.** The deadline is the moment the frame with the hole must be handed to the decoder to be on screen on time:
+   its due time on the live clock, less the time a frame has recently taken to decode (measured, not assumed). The clock is asked
+   again on every packet, so a clock that moves, or a target depth that is changed, moves the deadline with it.
+   - The frame with the hole is the one still open. If the last one had closed, it is the first one held.
+3. **Nothing is coming.** The gap is wider than `maxGapToRequest` (64), so it was never asked for; or the packets have been written
+   off as lost (`recoveryWindowMs`, 400 ms, which already exists).
+4. **There is no room.** 2,048 packets: about 3 s at 6 Mb/s, or 300 ms at 65 Mb/s.
+
+**No due time, no wait.** Before the first frame has set the clock there is no deadline to keep, and waiting would push the clock's start
+back and add latency for the whole session. That frame is treated as it is today.
+
+**Latency does not grow.** The wait spends the buffer that is already there and never moves the clock. The buffer runs lower during a wait and is full
+again as soon as the held frames are released. Target depth stays 0.300 s.
+
+**When a repair never comes.** At the deadline the hole is given up: that frame is skipped, exactly as today, no more requests are sent for its
+packets, and everything behind it is released. The skipped frame was the one due, so the frames behind it are still on time. A repair that arrives
+after that is counted and dropped: it cannot be put back in order.
+
+**What the wait costs.** A frame that is lost for good is known to be lost up to one buffer later, so the keyframe request for a lost
+keyframe goes out later too. The frames behind it reach the decoder together. The bridge's limit on frames waiting to be decoded (8) must not mistake that
+for a decoder that is falling behind, so the frames released from a wait are allowed on top of it.
+
+**A stream that stops during a wait.** The deadline must not depend on another packet arriving. The bridge sets a one-shot timer, only while something
+is waiting.
+
+**The one-in-ten request that was never sent** (the NACK control group) goes from normal builds. It had answered its question (110 of 110 requested
+repairs arrived; 4 of 12 unrequested ones did), and with the hold each one would cost a real frame. It stays available through an
+environment variable, for servers where the question is still open.
+
+#### Design, part 2: after a loss that was not repaired
+
+H.264's rule, for HEVC over WHEP: the incomplete frame is skipped and every frame after it is still submitted. A refusal is counted, a
+keyframe is asked for (at most one request a second, as now), and nothing is dropped while waiting. Two exceptions keep today's gate:
+until the first picture of a session has decoded, and after the decoder is rebuilt. SRT is not changed.
+
+#### Stage 3b results (2026-12-24, on `1681204`, uncommitted)
+
+**In short:** repairs that come back in time now save their frame, for both codecs. HEVC cannot be made to show breakup: VideoToolbox refuses
+every frame whose reference is missing, until the next keyframe. So a loss that is never repaired still freezes HEVC, for as long as before.
+
+**No loss: nothing changed.** Replays of a recorded H.264 session (30,284 packets) and HEVC session (10,369 packets) give the same access
+units at the same moments, and the same requests, as `1681204`. Nothing was held, and the clock was never asked.
+
+**Simulated loss, both receivers on the same recordings and the same losses.** Eight seeds each, a virtual clock, the first 1.5 s whole.
+Repairs take 15 to 40 ms unless stated. Frames after a loss are classed by what VideoToolbox was measured to do (below). "Lowest buffer" is the
+1st percentile, before and after.
+
+| | H.264: skipped | H.264: broken-up frames (longest) | HEVC: skipped | HEVC: frozen frames (longest) | Lowest buffer, HEVC, ms |
+|---|---|---|---|---|---|
+| Single packets, 0.2% | 838 → **0** | 3,561 (59) → **0** | 271 → **0** | 1,576 (60) → **0** | 166 → 236 |
+| Bursts of 2 to 12 | 542 → **0** | 1,723 (44) → **0** | 184 → **0** | 871 (56) → **0** | 135 → 201 |
+| Reordering only, 1 to 20 ms | 3,859 → **0** | 4,482 (111) → **0** | 1,278 → **0** | 2,887 (168) → **0** | −144 → 259 |
+| Late repairs, 120 to 400 ms | 1,452 → 77 | 4,343 (84) → 912 (29) | 466 → 21 | 2,171 (89) → 297 (30) | 139 → 4 |
+| 40% of repairs lost as well | 818 → 32 | 3,605 (60) → 335 (40) | 264 → 11 | 1,643 (88) → 146 (26) | 198 → 34 |
+| Repairs never arrive | 450 → 450 | 3,674 (64) → same | 144 → 144 | 1,509 (59) → same | 232 → −3 |
+| Bursts never repaired | 242 → 242 | 1,699 (30) → same | 80 → 80 | 806 (56) → same | 229 → −1 |
+| A third of keyframes hit, repaired | 808 → **0** | 8,392 (1,049) → **0** | 200 → **0** | 3,040 (380) → **0** | 202 → 238 |
+| The same, never repaired | 424 → 424 | 8,776 (1,097) → same | 104 → 104 | 3,040 (380) → same | 234 → 1 |
+
+- **Latency:** the median buffer is the same before and after, within 1 ms for H.264 and 2 ms for HEVC, reordering aside (H.264 243 → 262, HEVC 258 → 270). The buffer empties
+  only while waiting for a repair that does not come, and no frame reached the decoder too late to be shown on time.
+- The keyframe rows are pessimistic: the simulation does not answer keyframe requests.
+
+**What VideoToolbox does when a reference is missing** (hardware; VideoToolbox H.264, VideoToolbox HEVC Main 10 SDR and PQ, x265 SDR and PQ):
+
+| | One frame missing, then every later frame submitted |
+|---|---|
+| H.264 | Decoded, damaged, until the next keyframe |
+| HEVC, SDR and PQ, both encoders | **Refused (−12909), every frame, until the next keyframe.** Never a damaged picture |
+
+The loss recordings through `LiveVideoDecoder` itself agree: 0 damaged HEVC pictures. Feeding on after a refusal gives the same freezes, to the
+frame, as waiting at the gate. It would help only a stream with frames whose references are still intact (temporal layers); none was tested.
+Step 7's second branch therefore applies: the last good picture stays up, and playback resumes at the first frame accepted.
+
+**Live, local MediaMTX** (not Cloudflare), 720p30, through a relay that loses packets for 5 s in every 10. SDI output captured for 30 s and every picture
+compared with a clean run. Before is `1681204`.
+
+| | HEVC before | HEVC after | H.264 before | H.264 after |
+|---|---|---|---|---|
+| **Repairs arrive** (singles, bursts, reordering; +30 ms) | | | | |
+| Frames skipped | 210 | **0** | 203 | **0** |
+| Freezes (frames, longest) | 11 (427, 88) | **0** | 54 (291, 59) | **0** |
+| Broken-up frames (longest) | 0 | 0 | 258 (109) | **0** |
+| Buffer, median / lowest, s | 0.286 / 0 | 0.300 / 0.281 | 0.299 / 0 | 0.300 / 0.291 |
+| **Repairs arrive late** (120 to 400 ms) | | | | |
+| Frames skipped | 96 | **4** | 95 | **5** |
+| Freezes (frames, longest) | 14 (427, 99) | 6 (14, 6) | 62 (161, 29) | 9 (9, 1) |
+| Broken-up frames (longest) | 0 | 0 | 356 (79) | 59 (26) |
+| Buffer, median / lowest, s | 0.297 / 0 | 0.300 / 0.081 | 0.301 / 0.066 | 0.300 / 0.128 |
+| **Repairs never arrive** | | | | |
+| Frames skipped | 53 | 50 | 55 | 54 |
+| Freezes (frames, longest) | 13 (344, 56) | 14 (381, 53) | 35 (127, 29) | 44 (107, 29) |
+| Broken-up frames (longest) | 0 | 0 | 278 (82) | 287 (36) |
+| Buffer, median / lowest, s | 0.297 / 0.002 | 0.297 / 0 | 0.298 / 0.130 | 0.300 / 0.001 |
+
+- **Repairs arriving:** 126 of 126 waits filled for HEVC and 122 of 123 for H.264, 17 ms on average, 40 ms at most. Every picture on SDI matched the clean run.
+- **Arriving late:** 44 of 49 waits filled for HEVC and 47 of 52 for H.264, the longest after about 300 ms. There were a few more freezes than skipped
+  frames (6 for 4, and 9 for 5), the extra ones probably repairs that arrived in the last milliseconds and were shown a frame late. Not traced.
+- **Never arriving:** before and after differ by which frames were hit, not by rule. The relay picks its packets anew in each run.
+- H.264 froze as well as broke up: VideoToolbox refused 3 or 4 H.264 frames per run (−12909), and H.264's existing rule then waits for a keyframe. Not changed.
+- With no loss, both codecs: 0 waits, 0 frames held, median buffer 0.299 and 0.300 s.
+
+**Decoder rule.** HEVC over WHEP now feeds on after a refusal (`feedsAfterFailure`), except before the first picture and after a rebuild. SRT and H.264 keep the gate.
+
+**The control group is off.** `MANIFOLD_WHEP_NACK_CONTROL_PER_MILLE` turns it on in DEBUG builds (`TEST_HOOK_AUDIT.md` §5.3).
+
+**Gates:** the C harness (376 and 1,015 checks, 341 of them new), the simulation under ASan and UBSan, `swift test`, the Profile build with no new source
+warnings, the spelling and log-gate checks. The file-identity rule does not apply: `MetalVideoRenderer`, `PassthroughShader` and `ChromaFormat` are untouched.
+
+**Still open:** both codecs live over Cloudflare (Robbie). A/V sync during a wait was not measured. A sender with temporal layers was not tested.
+
+Evidence: `~/Code/_scratch/manifold-hevc-hold`.
 
 ### Stage 4 — Negotiation and H.264 fallback. ~1 session plus Run C
 
@@ -515,18 +648,14 @@ Evidence: `~/Code/_scratch/manifold-hevc-stage3` and `~/Code/_scratch/manifold-f
 ### Stage 5 — Loss and latency verification. ~1 session
 
 - **Loss:** the Run C Wi-Fi method (`WHEP_LOADED_NETWORK_FINDINGS.md` §8), HEVC and H.264 at the same 6 Mbps, same
-  path. Compare skipped AUs, recovered packets, NACK control arm, frames to screen. Fragment exposure per frame should
+  path. Compare skipped AUs, repairs used in time, frames to screen. Fragment exposure per frame should
   be close to H.264's (both are FU-dominant).
 - **Latency:** the §7 method against a browser, HEVC vs H.264 at the same cushion. Expected parity: no reordering (F5), the
   same 90 kHz timeline, 10-bit decodes straight to `x420` (no 8-bit promote).
-- **Freeze or tear, for HEVC (Robbie decides).** HEVC freezes to the next keyframe after a lost reference; H.264 tears (Stage 3
-  results). Robbie compares freezing and tearing side by side for HEVC, on the same recorded loss, and decides which ships. The
-  freeze stays until then. VideoToolbox refuses a frame whose reference is missing (−12909), so whether HEVC can be made to tear
-  is not established: that is the first thing to find out. H.264 is not part of this comparison. A reorder buffer (Stage 3 results,
-  *Repaired packets do not save their frame*) would make both rarer, so decide on it first.
+- ~~Freeze or tear, for HEVC.~~ Decided 2026-12-24 without the comparison: Stage 3b.
 - **A reordering sender** (`max_num_reorder_pics` > 0), to decide whether Stage 1's refusal can become play. Today's
   WHEP path assumes decode order is output order for H.264 too; Cloudflare broke on B-frames before (§13.4).
-- **Gate:** written findings; the refusal kept or lifted by decision; freeze or tear for HEVC decided.
+- **Gate:** written findings; the refusal kept or lifted by decision.
 
 **Total: about 6 sessions plus attended runs.**
 

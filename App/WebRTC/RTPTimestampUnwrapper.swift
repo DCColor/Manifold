@@ -16,11 +16,15 @@
 //
 //  ── THREADING, AND WHY THE OWNERSHIP CHANGED ───────────────────────────────
 //
-//  Stateful and NOT thread-safe: `unwrap` must be called once per access unit,
+//  `unwrap` is stateful and must be called once per access unit,
 //  in arrival order, from one thread. The call site that satisfies all three is
 //  WHEPClient's `onVideoAccessUnit` closure, which the bridge invokes on
 //  `session.decodeQueue` — serial, one access unit at a time, in order.
 //  Constructed on main in `connect()`, before the closure can run.
+//
+//  `peek` changes nothing and may be called from any thread: the receiver asks it, from
+//  the network thread, when a frame with a missing packet is due (`RepairDeadline`,
+//  WHEPClient.swift). The lock is for that reader.
 //
 //  ONE INSTANCE PER CONNECTION, and that is the reset. This state used to live
 //  in LiveVideoDecoder, where `invalidate()` did NOT clear it — harmless only
@@ -38,6 +42,7 @@ final class RTPTimestampUnwrapper {
     /// This is a property of the RTP profile, not a value negotiated per stream.
     private static let clockRate: Int32 = 90_000
 
+    private let lock = NSLock()
     private var previous: UInt32?
     private var unwrapped: Int64 = 0
 
@@ -52,6 +57,7 @@ final class RTPTimestampUnwrapper {
     /// SRT path should keep libavformat's own timeline rather than copy this,
     /// because there the PTS values are meaningful in the stream's terms.
     func unwrap(_ rtpTimestamp: UInt32) -> CMTime {
+        lock.lock(); defer { lock.unlock() }
         if let previous {
             // Signed 32-bit difference handles the wrap in both directions.
             unwrapped += Int64(Int32(bitPattern: rtpTimestamp &- previous))
@@ -60,5 +66,12 @@ final class RTPTimestampUnwrapper {
         }
         previous = rtpTimestamp
         return CMTime(value: unwrapped, timescale: Self.clockRate)
+    }
+
+    /// Any thread. Where a timestamp falls on the same timeline, without moving it. nil before the first access unit.
+    func peek(_ rtpTimestamp: UInt32) -> CMTime? {
+        lock.lock(); defer { lock.unlock() }
+        guard let previous else { return nil }
+        return CMTime(value: unwrapped + Int64(Int32(bitPattern: rtpTimestamp &- previous)), timescale: Self.clockRate)
     }
 }

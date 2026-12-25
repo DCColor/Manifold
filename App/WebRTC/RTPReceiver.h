@@ -9,7 +9,8 @@
 //  both codecs. docs/HEVC_WHEP_PLAN.md §4, Stage 1.
 //
 //  WHAT IS HERE. Header geometry; payload type and SSRC latching; sequence and loss accounting; the
-//  NACK requester and its control arm; what a Receiver Report says; and the access-unit boundary
+//  NACK requester and its control arm; the wait that lets a repair be used (HOLDING FOR A REPAIR in
+//  the .c); what a Receiver Report says; and the access-unit boundary
 //  (marker bit, or an RTP-timestamp change as the safety net for a lost one) with the completeness
 //  rule. WHAT IS NOT: anything that reads a payload byte.
 //
@@ -344,6 +345,20 @@ typedef struct {
     uint64_t nackSeqsSuppressedByRate; ///< Due to be asked for; the rate governor was empty. Never asked.
     uint64_t nackGapsTooLarge;         ///< Gap EVENTS too wide to be worth asking for. See BURSTS in the .c.
 
+    // ── Holding for a repair (HOLDING FOR A REPAIR in the .c) ────────────────
+    //
+    // One wait is one hole the packets behind it waited at. When none is open:
+    //     holdWaits == holdWaitsFilled + holdWaitsExpired
+    uint64_t holdWaits;                ///< Holes that packets were held behind.
+    uint64_t holdWaitsFilled;          ///< Every missing packet arrived in time: no frame lost to it.
+    uint64_t holdWaitsExpired;         ///< The frame came due, or nothing was coming, or no room was left.
+    uint64_t holdGapsNotWaited;        ///< Holes given up at once: no due time, already due, or too wide.
+    uint64_t holdFilledUsTotal;        ///< Sum of the filled waits, microseconds.
+    uint64_t holdFilledUsMax;
+    uint64_t holdExpiredUsMax;         ///< The longest wait that ended without its repair.
+    uint64_t holdPacketsMax;           ///< Most packets held at once.
+    uint64_t packetsTooLateToPlace;    ///< Arrived after their place in the order had passed. Dropped.
+
     // ── Access-unit boundary ─────────────────────────────────────────────────
     uint64_t accessUnitsByTimestamp;   ///< AUs closed by an RTP-timestamp change, i.e. a LOST marker bit.
 
@@ -435,8 +450,9 @@ typedef struct {
     unsigned int attributionFloorRttDivisor;
 
     /// Per-mille of declared-missing sequence numbers withheld from the requester as a control
-    /// arm. 0 disables the experiment entirely — which is the right setting ONCE THE QUESTION IS
-    /// ANSWERED, and the wrong one while it is open. See the note on the counters above.
+    /// arm. 0 disables the experiment, and is the default since 2026-12-24: the question was answered
+    /// (docs/HEVC_WHEP_PLAN.md, Stage 3b), and with packets held for their repair each withheld request
+    /// costs a frame. The app turns it on only from the environment. See the note on the counters above.
     unsigned int controlGroupPerMille;
 
     /// A single gap wider than this is treated as an OUTAGE rather than as loss: it is counted,
@@ -476,9 +492,32 @@ void ManifoldRTPReceiverSetNackRequestHandler(ManifoldRTPReceiver *receiver,
                                                    ManifoldRTPNackRequestHandler handler,
                                                    void *context);
 
+/// Nanoseconds left before the frame stamped `rtpTimestamp` must be handed over to be shown on time. Zero
+/// or less: it is due, or its due time is not known, and there is no point in waiting for it.
+///
+/// Called from inside Submit and Service, on the caller's thread, and ONLY while a packet is missing. MUST
+/// NOT BLOCK beyond a short lock, and must not call back into the receiver.
+typedef int64_t (*ManifoldRTPTimeLeftHandler)(uint32_t rtpTimestamp, void *context);
+
+/// Installs the deadline that packets behind a hole are held to. With none installed nothing is ever held:
+/// a missing packet costs its frame at once.
+void ManifoldRTPReceiverSetTimeLeftHandler(ManifoldRTPReceiver *receiver,
+                                           ManifoldRTPTimeLeftHandler handler, void *context);
+
+/// For a stream that stops while packets are held: ends the wait if it is over, and sends any request that is
+/// due. Same thread rules as Submit. Harmless when nothing is held.
+void ManifoldRTPReceiverService(ManifoldRTPReceiver *receiver);
+
+/// Nanoseconds until Service should be called if no packet arrives first. 0 when nothing is held, which is
+/// always the case without loss. Never 0 while something is.
+uint64_t ManifoldRTPReceiverServiceDelayNs(const ManifoldRTPReceiver *receiver);
+
 /// Feeds ONE RTP packet — the complete packet including its 12-byte header, as
-/// libdatachannel delivers it. Never blocks, never allocates in the steady state
-/// (buffers grow once and are reused), never logs.
+/// libdatachannel delivers it. Never blocks, never logs, and never allocates in the
+/// steady state (buffers grow once and are reused; a held packet's buffer is too).
+///
+/// The payload format is called in SEQUENCE ORDER, which with a packet missing is not arrival order: one
+/// call may hand over nothing, or everything that was waiting.
 void ManifoldRTPReceiverSubmit(ManifoldRTPReceiver *receiver,
                                        const uint8_t *packet, size_t size);
 
