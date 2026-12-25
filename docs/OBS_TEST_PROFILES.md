@@ -50,7 +50,8 @@ Shared by every profile below unless stated otherwise:
   **It held real footage (a UHD 23.976 clip scaled to fit the canvas) from 2026-12-20 23:54 to 2026-12-24 19:08**, by OBS's
   logs. Every live session in between sent that footage, not the sync clip: the HEVC over WHEP Stage 0 probes
   (2026-12-20 23:55 and 2026-12-21) and the Stage 2 runs of 2026-12-24. The flash-and-beep clip is back from 2026-12-24
-  19:08:32, before HEVC over WHEP Stage 3's Run C. The scene's name does not say what it holds: check the "Media" input in
+  19:08:32, before HEVC over WHEP Stage 3's Run C; real footage went back in at 19:24:01, during Run A,
+  and an HDR (PQ) clip at 19:35:46, for Run B. The scene's name does not say what it holds: check the "Media" input in
   OBS's log for each session.
 - In the same collection, **BLIPS_NOISE** has a source "BEEPS" pointing at `manifold-sync-23.976p.mp4`,
   which no longer exists. OBS logs `Failed to open media` for it at every launch. It is not in SYNC.

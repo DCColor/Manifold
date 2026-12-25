@@ -2594,6 +2594,39 @@ changes the shipping path, so it needs the H.264 replay and a live check.
 
 ---
 
+## ☐ OPEN 2026-12-24 — HIGH — PRE-EXISTING, IN 1.0 — Stopping DeckLink output during a live stream freezes the window's picture
+
+**What happens:** with a live stream playing, start DeckLink output, then stop it. The window's picture stays on the frame it was
+showing. The scopes and the decoder keep running, and the log reports 24 frames presented a second, so nothing in the app says so.
+Starting DeckLink output again brings the picture back; stopping it freezes it again. Whether reconnecting, or resizing the window,
+clears it was not tested.
+
+**Found** by Robbie in HEVC over WHEP Stage 3's Run A: SDI output ran 19:17:25 to 19:17:29, and at 19:24 the scopes showed new footage
+while the picture still showed the sync clip. Two captures of the window 1.5 s apart held the same frame (000389).
+
+**Reproduced locally, 2026-12-24**, on a local SRT H.264 stream of the sync clip through MediaMTX. Three captures of the window after each
+step, compared by hash over the picture; three start/stop cycles per launch, one launch each:
+
+| Build | SDI on | After SDI stops (1.5 s and about 5 s) |
+|---|---|---|
+| Stage 3 | moving, 3 of 3 cycles | **frozen, 3 of 3** |
+| `b9d360c`, before Stage 3 | moving, 3 of 3 | **frozen, 3 of 3** |
+| Stage 3 with `MANIFOLD_PACER_PRESENT_TX=1` | moving, 3 of 3 | moving, 3 of 3 |
+
+**Cause: plain B** (`d804fb8`, 2026-11-20; `WINDOW_PRESENT_PATH.md` §4.5, §7.5). While output runs, the layer's `presentsWithTransaction` is
+false; when it stops, `performDisplayTick` sets it back to true and presents go through `CATransaction` again. Those presents are made
+and do not reach the screen. **Why they do not is UNKNOWN.**
+
+**Affected:** by the code, 0.9.5 to 1.0 (build 36), Release included. The released app itself was not tested. **Not affected in the same way:**
+a file, because stopping output pauses it; whether its picture is live again on the next play was not tested. SDI output itself is not
+affected.
+
+**Why no test caught it:** the present-path nights and the soaks used files, or left output running.
+
+**A fix touches `MetalVideoRenderer`,** so the file-identity check applies, and so do the plain B measurements it must not undo
+(`CARD_PULL_MARGIN.md` §19–§20). Test it with `~/Code/_scratch/manifold-hevc-stage3/sdistop.py` on a live stream, and with a file played
+after output stops. Not started: Robbie decides when.
+
 ## ☐ OPEN — NEW 2026-12-24 — NOT INVESTIGATED — `testT64NoHardwareIdRefusesThenRetries` crashed once under `swift test --parallel`
 
 `Packages/ManifoldCore/Tests/LicenseClientTests/LicenseClientTests.swift:856`. It crashed once in a parallel run and has not been seen to

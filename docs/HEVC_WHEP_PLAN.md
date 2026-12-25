@@ -353,7 +353,7 @@ that did arrive.
 
 #### Stage 3 results (2026-12-24, on `4e28583`, uncommitted)
 
-**Status: wired, every local check met, Run C (H.264 fallback) clean; Runs A and B are still to do.** Behind `MANIFOLD_WHEP_HEVC=1` (DEBUG) until Stage 4.
+**Status: wired, every local check met, Run C (H.264 fallback) clean, Runs A and B played for 10 minutes each with short freezes from packet loss (14 and 8). Open: the A/V sync run and the ASUS byte check.** Behind `MANIFOLD_WHEP_HEVC=1` (DEBUG) until Stage 4.
 Moved here from Stage 4: the codec is picked from the first video packet's payload type, and the HEVC side reads the raw answer.
 
 **Without the variable:** the offer is identical to `4e28583`'s, 43 lines, apart from its random ports, ICE and DTLS values. An
@@ -427,9 +427,41 @@ partial, 23.976, Opus 256.
   0.9 ms, largest +6.8 ms). This is the app's own steering error, not a flash-to-beep measurement.
 - **Header:** Rec. 709, from the stream's SPS. Frame rate 23.974, measured.
 
+**Run A, 2026-12-24 19:17:13–19:27:13: HEVC played for 10 minutes, with 14 short freezes from packet loss.** OBS profile WHIP Cloudflare
+HEVC, SYNC scene. OBS's log matches the row: VT HEVC hardware, main10, CBR 6000, keyint 1 s, P010, Rec. 709 partial, 23.976, Opus 256.
+Sync clip until 19:24:01, except DCC Live from 19:22:41 to 19:23:02; then real footage for 3 min 12 s, not the planned 5.
+- **Decode:** the first video packet was pt 101. 14,387 access units, 14,174 frames, native `x420`. 14 decode errors, all −12909 (a missing
+  reference); 181 frames were dropped waiting for a keyframe, and 18 came before the first one.
+- **Loss:** 405,323 video packets, 60 lost, 56 recovered by NACK, 4 never. **21 frames were still skipped**, more than the 4 missing packets
+  can explain, so some repairs did not save their frame. Why is not established: for Stage 5.
+- **Freezes:** 14, each from the failed frame to the next keyframe: 0.15 to 0.95 s, 8.3 s in total. All 14 PLIs were followed by a keyframe
+  (586 ms on average), which 1 s keyframes would bring anyway.
+- **Buffer:** median 0.282 s (target 0.300), minimum 0: it ran empty at the freezes.
+- **Audio:** 2 sequence gaps, 0 failed. Audio clock against the video clock after the first 30 s: mean 0.0 ms, −32.8 to +7.7 ms.
+  **Flash to beep was not measured:** the SDI capture was refused (below).
+- **Header:** Rec. 709, limited, from the stream's SPS. Frame rate 23.974, measured.
+- **Found on the way, not from Stage 3:** stopping SDI output froze the window's picture (`BUGS.md`, *Stopping DeckLink output during a live
+  stream freezes the window's picture*). The window's picture was therefore not seen for most of this run. The figures above come from the
+  log, not the screen.
+
+**Run B, 2026-12-24 19:36:54–19:46:54: HEVC PQ played for 10 minutes on the LG in HDR, with 8 short freezes from packet loss.** OBS profile
+WHIP Cloudflare HEVC PQ, SYNC scene with an HDR clip (ProRes 4444, UHD, Rec. 2020 PQ), no SDI. OBS's log matches the row: VT HEVC hardware,
+main10, CBR 6000, keyint 1 s, P010, Rec. 2100 PQ partial, 23.976, Opus 256.
+- **Headers:** waveform `luma Rec. 2020 · PQ (nits)`, parade `RGB · PQ (nits)`, from the stream's SPS (9/16/9, limited). Frame rate 23.974, measured.
+- **By eye (Robbie, on the LG):** looks great. A sanity check, not a reference judgment. Three captures of the window early in the run all
+  differed, so the picture was moving.
+- **Levels:** the waveform peaked close to 10,000 nits, and so does the clip: its highest 10-bit code is 932 (about 9,170 nits), and all 34
+  frames sampled from the file peak above 4,000. Robbie confirmed that is the clip's grade. Not a byte comparison.
+- **Decode:** 14,382 access units, 14,290 frames, native `x420`. 8 decode errors, 78 frames dropped waiting for a keyframe, 6 before the first.
+- **Loss:** 418,102 video packets, 62 lost, 58 recovered by NACK, 4 never; 20 frames skipped, again more than the 4 can explain.
+- **Freezes:** 8, 0.11 to 0.90 s, 3.6 s in total.
+- **Buffer:** median 0.282 s, minimum 0 (at the freezes). **Audio:** 1 sequence gap, 0 failed; audio clock against the video clock mean +0.2 ms,
+  −14.9 to +4.9 ms after the first 30 s.
+- **No HDR10 SEI** in the stream, so there is no mastering display or MaxCLL (§5).
+
 **Still to do:**
-- **Run A:** WHIP Cloudflare HEVC (SDR), 10 minutes: the sync clip for the first 5, for A/V sync, then real footage for the last 5.
-  **Run B:** WHIP Cloudflare HEVC PQ, 10 minutes of real footage, on the LG.
+- **A/V sync for HEVC (open; skipped 2026-12-24 by decision):** a separate short run with the sync clip, flash against beep measured from the SDI capture. OBS must first release the
+  card's input: its "Decklink" source in the scene DCC Live holds it (`EnableVideoInput` returns 0x80000009).
 - **On the ASUS (away):** the SDR byte check of the window's pixels, HEVC over WHEP, 4:2:0 and 4:2:2. The display readback above is the
   app's own output, not what the display is sent. The LG is not a substitute.
 
@@ -479,8 +511,8 @@ Evidence: `~/Code/_scratch/manifold-hevc-stage3` and `~/Code/_scratch/manifold-f
 ## 5. Not established
 
 - **Who writes `profile-id=1`:** OBS's WHIP offer or Cloudflare (F2).
-- **Whether OBS sends HDR10 SEI** (mastering display, content light level) on the PQ stream. The probe does not read
-  SEI; Stage 3's builder logs it.
+- ~~Whether OBS sends HDR10 SEI on the PQ stream.~~ Answered by Stage 3's Run B: none arrived. Whether OBS leaves it out or Cloudflare
+  removes it was not checked.
 - **Whether Cloudflare forwards PLI to OBS, or OBS acts on it** (F7). A long-keyframe run settles it, as in `BUGS.md`'s
   PLI entry.
 - **Cloudflare with a reordering HEVC publisher.** B-frames broke its H.264 path in the past (§13.4).
