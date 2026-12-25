@@ -50,11 +50,10 @@ final class FullRangeStreamTests: XCTestCase {
     /// What VideoToolbox hands over by itself for a full-range stream (measured: pf20, pf22, 420f, 422f) is promoted to a
     /// full-range carrier, never through a video-range one.
     func testThePromoteKeepsTheRange() {
-        for (delivered, srt, whep) in [("pf20", "xf20", "xf20"), ("pf22", "xf22", "xf20"), ("422f", "xf22", "xf20"),
-                                       ("420f", "xf20", "xf20"), ("xf22", "xf22", "xf20")] {
+        for (delivered, promoted) in [("pf20", "xf20"), ("pf22", "xf22"), ("422f", "xf22"), ("420f", "xf20"),
+                                      ("xf22", "xf22")] {
             XCTAssertTrue(ChromaSubsampling.isFullRangeDelivery(cc(delivered)), delivered)
-            XCTAssertEqual(name(ChromaSubsampling.livePromoteFormat(delivered: cc(delivered))), srt, delivered)
-            XCTAssertEqual(name(ChromaSubsampling.livePromoteFormat(delivered: cc(delivered), at420: true)), whep, delivered)
+            XCTAssertEqual(name(ChromaSubsampling.livePromoteFormat(delivered: cc(delivered))), promoted, delivered)
         }
     }
 
@@ -65,11 +64,10 @@ final class FullRangeStreamTests: XCTestCase {
         XCTAssertEqual(request(2, full: false), "x422")
         XCTAssertEqual(request(3, full: false), "x444")
         XCTAssertEqual(request(3, full: true), "x444", "full-range 4:4:4 is open (docs/BUGS.md)")
-        for (delivered, srt) in [("420v", "x420"), ("p420", "x420"), ("422v", "x422"), ("2vuy", "x422"), ("p422", "x422"),
-                                 ("p444", "x444"), ("BGRA", "x420")] {
+        for (delivered, promoted) in [("420v", "x420"), ("p420", "x420"), ("422v", "x422"), ("2vuy", "x422"), ("p422", "x422"),
+                                      ("p444", "x444"), ("BGRA", "x420")] {
             XCTAssertFalse(ChromaSubsampling.isFullRangeDelivery(cc(delivered)), delivered)
-            XCTAssertEqual(name(ChromaSubsampling.livePromoteFormat(delivered: cc(delivered))), srt, delivered)
-            XCTAssertEqual(name(ChromaSubsampling.livePromoteFormat(delivered: cc(delivered), at420: true)), "x420", delivered)
+            XCTAssertEqual(name(ChromaSubsampling.livePromoteFormat(delivered: cc(delivered))), promoted, delivered)
         }
     }
 

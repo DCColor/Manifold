@@ -100,10 +100,10 @@ public enum ChromaSubsampling: Int, Comparable, Sendable, CaseIterable {
     }
 
     /// The format a live promote writes for a delivered one: the carrier of its own chroma, at its own range. nil chroma
-    /// (a format the table does not know) is carried at 4:2:0, as it always was. `at420`: WHEP's promote, which carries
-    /// 4:2:0 only (docs/HEVC_WHEP_PLAN.md, Stage 3). 4:4:4 has no full-range twin yet, so it is written at video range.
-    public static func livePromoteFormat(delivered pf: OSType, at420: Bool = false) -> OSType {
-        let carrier = (at420 ? .c420 : ChromaSubsampling(deliveredFormat: pf) ?? .c420).carrierPixelFormat
+    /// (a format the table does not know) is carried at 4:2:0, as it always was. 4:4:4 has no full-range twin yet, so it
+    /// is written at video range.
+    public static func livePromoteFormat(delivered pf: OSType) -> OSType {
+        let carrier = (ChromaSubsampling(deliveredFormat: pf) ?? .c420).carrierPixelFormat
         return isFullRangeDelivery(pf) ? fullRangeTwin(of: carrier) : carrier
     }
 

@@ -2583,9 +2583,24 @@ frame, so the frame goes to the decoder short of a slice:
 
 **Related, on both codecs:** a keyframe sent as one slice that loses a fragment is never submitted, but is not counted in
 `keyframesIncomplete` either, so no replacement keyframe is asked for (`docs/HEVC_WHEP_PLAN.md` §4, Stage 2 results).
+**Fixed 2026-12-24 (uncommitted at the time of writing; pending a real session), both codecs:** the type is read from the fragments that did
+arrive, so the keyframe is counted as skipped and a replacement is asked for. **Still not counted:** a keyframe of which no slice packet
+arrives at all, because nothing received says it was one.
 
-**Fix, not made:** mark the frame in those places, as `HEVCDepacketizer.c` does (`MDLoseFragment`, `MDRejectPayload`). It
+**Partly fixed with it:** a middle or end fragment with no start now marks the frame, which covers the join case above.
+
+**Rest of the fix, not made:** mark the frame in the other places, as `HEVCDepacketizer.c` does (`MDLoseFragment`, `MDRejectPayload`). It
 changes the shipping path, so it needs the H.264 replay and a live check.
+
+---
+
+## ☐ OPEN — NEW 2026-12-24 — NOT INVESTIGATED — `testT64NoHardwareIdRefusesThenRetries` crashed once under `swift test --parallel`
+
+`Packages/ManifoldCore/Tests/LicenseClientTests/LicenseClientTests.swift:856`. It crashed once in a parallel run and has not been seen to
+crash in a serial `swift test`. The cause is UNKNOWN: a fault in the test, in the license client, or only in running tests in parallel. Not
+investigated, by decision (Robbie, 2026-12-24).
+
+**Next, when it is picked up:** repeat that test alone and in parallel until it crashes again, and keep the crash report.
 
 ---
 
@@ -2691,7 +2706,8 @@ out of tolerance, by rounding: 10-bit luma 2.3 codes, 8-bit chroma 2.7. The larg
 
 **Known limits.** Full-range **4:4:4** streams are still asked for as `x444`; not measured, same fix as the entry below. WHEP still
 reduces 4:2:2 to 4:2:0, as before (`HEVC_WHEP_PLAN.md`, Stage 3). The sender was ffmpeg, not OBS. The session and 4:2:0 fallbacks are
-covered by unit tests only.
+covered by unit tests only. **The WHEP limit is gone since HEVC over WHEP Stage 3 (2026-12-24):** WHEP keeps 4:2:2 and 4:4:4, H.264 and
+HEVC.
 
 Evidence: `~/Code/_scratch/manifold-fullrange-live`.
 

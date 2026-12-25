@@ -351,6 +351,90 @@ that did arrive.
   - `[WHEP-DECODE]` at the stream rate with 0 errors for 10 minutes
   - the PQ check on the LG, the byte checks on the ASUS (CLAUDE.md, *Displays*)
 
+#### Stage 3 results (2026-12-24, on `4e28583`, uncommitted)
+
+**Status: wired, every local check met, Run C (H.264 fallback) clean; Runs A and B are still to do.** Behind `MANIFOLD_WHEP_HEVC=1` (DEBUG) until Stage 4.
+Moved here from Stage 4: the codec is picked from the first video packet's payload type, and the HEVC side reads the raw answer.
+
+**Without the variable:** the offer is identical to `4e28583`'s, 43 lines, apart from its random ports, ICE and DTLS values. An
+8-bit 4:2:0 H.264 stream gives byte-identical exports, v210, display readback and scopes. H.264 changes in two intended ways: 4:2:2 and
+4:4:4 are no longer reduced, and a lost single-slice keyframe is replaced (below).
+
+**With it:** H265 pt 101 `profile-id=1`, then H264 pt 96, and no VP8 or VP9 lines (Stage 4 decides on those).
+
+**What was wired:**
+- **Native chroma first**, both codecs: `WHEPFrameRouter` passes every format the renderer samples. The Chroma line and the fallback banner
+  are SRT's.
+- **The bridge** (`DataChannelBridge`) keeps a depacketizer for each codec until the first video packet decides. HEVC's counters are put in
+  H.264's shape, so the loss lines, PLI triggers and diagnostics are the same code.
+- **`WHEPClient`** gates each new SPS (`HEVCPlaybackGate`), then feeds `LiveVideoDecoder(codec: .hevc)`. A refused stream decodes nothing,
+  shows its approved banner and disconnects.
+- **Rate:** SPS timing, else VPS, else measured. **HDR10 SEI** is logged once per change and sent as the output's static metadata, as on SRT.
+
+**Lost single-slice keyframes, both codecs.** The type is now read from the fragments that did arrive. In the HEVC loss replays 235
+keyframes were lost with some slice data received: 227 were counted before, 235 now. The H.264 replay of the clean recording is
+byte-identical. Under synthetic damage it emits 7 fewer frames in total, and all 7 were damaged. A keyframe of which no slice packet arrives is
+still not counted.
+
+**Known codes through a local MediaMTX 1.21.1** (720p24, lossless HEVC, expected values and tolerance written first: scopes ±0.1 pt, parade and
+export ±0.3 pt, v210 and SDI ±1 code). Worst error over 16 patches:
+
+| Streams | Waveform, parade | Export | v210 | Captured on SDI |
+|---|---|---|---|---|
+| HEVC 10-bit SDR, PQ and HLG, each 4:2:0 and 4:2:2, over WHEP and over SRT (12) | 0.05 pt | 0.003 pt | 0 | 0 |
+| H.264 10-bit 4:2:2, WHEP and SRT (2) | 0.05 pt | 0.002 pt | 0 | 0 |
+
+- **SRT and WHEP are byte-identical** for all 7 pairs: export, v210, display readback, waveform and parade.
+- **Headers:** Rec. 709; Rec. 2020 · PQ (nits); Rec. 2020 · HLG (%·nits).
+- **SDI signaling**, read at the loop's input: PQ is Rec. 2020, EOTF 2, with all 12 static values as sent (BT.2020 mastering primaries, 1000 /
+  0.0001 cd/m², MaxCLL 1000, MaxFALL 400) and an ST 2108-1 packet on every frame. HLG is Rec. 2020, EOTF 3. SDR is Rec. 709 with no HDR flag.
+- **Other streams:** HEVC 4:4:4 10-bit decodes to `x444`. 12-bit is refused with its banner. With no declared rate, 30.000 fps was measured. An
+  H.264 publisher under the dual offer plays as H.264.
+- **Not tested live: the B-frame refusal.** MediaMTX itself ends a WHEP session for HEVC with B-frames. Unit tests cover the gate.
+
+**Loss** (local relay that drops chosen packets and every retransmission of them; about 0.5% in 5 s on, 5 s off; 1 s keyframes, 720p30). Every
+distinct picture on SDI was hashed, and compared with a clean run of the same clip:
+
+| | Pictures shown under loss | Damaged | Freezes over 3 frames | Longest |
+|---|---|---|---|---|
+| HEVC, 40 s | 396 | **0** | 19 | 59 frames |
+| H.264, 40 s | 758 | **332** | 4 | 30 frames |
+
+- **HEVC never showed a damaged frame.** VideoToolbox fails the first frame whose reference is missing (-12909), and the decoder waits for a
+  keyframe. The longest freezes are two keyframe intervals: the next keyframe was hit as well. 15 loss replays through `LiveVideoDecoder`
+  itself agree: 0 wrong frames shown.
+- **H.264 shows damaged frames after a skipped one,** the behavior shipped on purpose (`WHEP_LOADED_NETWORK_FINDINGS.md` §13). Not changed.
+- So the two codecs behave differently under the same loss: HEVC freezes where H.264 tears. NACK repair, which this test disables, is
+  what makes either rare.
+
+**File playback is unchanged.** `b9d360c`, `4e28583` and Stage 3 are byte-identical over 396 captures: 11 files (limited and full-range H.264
+and HEVC, ProRes 422 and 4444, DNxHR in MXF), Range Auto, Legal and Full, playback and scrub. Now a standing check: CLAUDE.md,
+`scripts/file-identity/`.
+
+**Decided (Robbie, 2026-12-24):** H.264's behavior under loss stays as it is, and §13 is not reopened. HEVC keeps the freeze for now;
+Stage 5 compares it with tearing.
+
+**Run C, 2026-12-24 19:10:05–19:13:22: clean.** (Not Stage 4's Run C.) OBS profile WHIP Cloudflare (H.264), SYNC scene with the sync
+clip, `MANIFOLD_WHEP_HEVC=1`. OBS's log matches the profile's row: VT H.264 hardware, Main, CBR 6000, keyint 1 s, NV12, Rec. 709
+partial, 23.976, Opus 256.
+- **Fallback:** the answer accepted both codecs (H265 pt 101, H264 pt 96). The first video packet was pt 96, and the session decoded H.264.
+- **Decode:** 4,723 access units, 4,716 frames, 0 errors. The 7 not decoded came before the first keyframe. One PLI was sent and
+  answered in 297 ms.
+- **Loss:** 133,643 video packets, 0 lost, 0 NACKs, 0 frames skipped; audio 0 gaps, 0 failed.
+- **Buffer:** 0.253 s minimum, 0.283 s median (target 0.300), 0 underruns, 0 re-anchors. The four H.264 runs that morning (Stage 2, real
+  footage) had medians of 0.280 to 0.283 s and minimums of 0.159 to 0.203 s.
+- **Audio clock against the video clock,** after the first 30 s: mean +1.0 ms, range −2.9 to +13.6 ms (that morning: means 0.0 to
+  0.9 ms, largest +6.8 ms). This is the app's own steering error, not a flash-to-beep measurement.
+- **Header:** Rec. 709, from the stream's SPS. Frame rate 23.974, measured.
+
+**Still to do:**
+- **Run A:** WHIP Cloudflare HEVC (SDR), 10 minutes: the sync clip for the first 5, for A/V sync, then real footage for the last 5.
+  **Run B:** WHIP Cloudflare HEVC PQ, 10 minutes of real footage, on the LG.
+- **On the ASUS (away):** the SDR byte check of the window's pixels, HEVC over WHEP, 4:2:0 and 4:2:2. The display readback above is the
+  app's own output, not what the display is sent. The LG is not a substitute.
+
+Evidence: `~/Code/_scratch/manifold-hevc-stage3` and `~/Code/_scratch/manifold-file-identity`.
+
 ### Stage 4 — Negotiation and H.264 fallback. ~1 session plus Run C
 
 - **Fix F4 first:** take payload types and `rtcp-fb` from the raw answer, not from `rtcGetTrackDescription`. This
@@ -382,9 +466,13 @@ that did arrive.
   be close to H.264's (both are FU-dominant).
 - **Latency:** the §7 method against a browser, HEVC vs H.264 at the same cushion. Expected parity: no reordering (F5), the
   same 90 kHz timeline, 10-bit decodes straight to `x420` (no 8-bit promote).
+- **Freeze or tear, for HEVC (Robbie decides).** HEVC freezes to the next keyframe after a lost reference; H.264 tears (Stage 3
+  results). Robbie compares freezing and tearing side by side for HEVC, on the same recorded loss, and decides which ships. The
+  freeze stays until then. VideoToolbox refuses a frame whose reference is missing (−12909), so whether HEVC can be made to tear
+  is not established: that is the first thing to find out. H.264 is not part of this comparison.
 - **A reordering sender** (`max_num_reorder_pics` > 0), to decide whether Stage 1's refusal can become play. Today's
   WHEP path assumes decode order is output order for H.264 too; Cloudflare broke on B-frames before (§13.4).
-- **Gate:** written findings; the refusal kept or lifted by decision.
+- **Gate:** written findings; the refusal kept or lifted by decision; freeze or tear for HEVC decided.
 
 **Total: about 6 sessions plus attended runs.**
 

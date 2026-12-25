@@ -164,6 +164,12 @@ them (§8 has the full map).
 | `MANIFOLD_STREAM_DEBUG_URL`, `MANIFOLD_STREAM_DEBUG_BOOKMARK` | `ContentView.swift:1942-1951`, cursor `:305-309` | DEBUG | ⌃⌥H's target | none found | **Remove** (`docs/BUGS.md:1467`) |
 | `MANIFOLD_DEBUG_STREAMS_SANDBOX`, `_SELFTEST`, `_REPORT`, `_SEED`, `_INTERRUPT_AFTER_WRITES` | `App/Preferences.swift:1308-1570`, run from `ManifoldApp.swift:42-46` | DEBUG | Headless privacy-P2 migration self-test on a scratch defaults suite and Keychain service, then `exit` | none found | **Remove** (P2 done; `docs/BUGS.md:5001`). Safe meanwhile: refuses without the sandbox, `exit(2)` on a malformed name (`:1331-1337`). |
 
+### 5.1a Feature switch
+
+| Variable | Where | Gate | What it does | Harness | Recommendation |
+|---|---|---|---|---|---|
+| `MANIFOLD_WHEP_HEVC` | `App/WebRTC/WHEPClient.swift` (`offersHEVC`) | DEBUG | `=1` offers H.265 beside H.264 over WHEP and plays whichever arrives. Unset, the offer and the H.264 path are unchanged | none in the repo (`docs/HEVC_WHEP_PLAN.md` §4, Stage 3) | **Remove in Stage 4**, when the offer becomes permanent |
+
 ### 5.2 File writers: unattended exports
 
 | Variable | Where | Gate | Writes | Harness | Recommendation |

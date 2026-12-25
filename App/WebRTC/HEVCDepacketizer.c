@@ -42,6 +42,7 @@ struct ManifoldHEVCDepacketizer {
 
     ManifoldH264Buffer fragment;
     bool               fragmentActive;
+    uint32_t           fragmentTimestamp;   // of the start fragment
 
     /// A single NAL unit packet with its DONL removed. Not `fragment`: a late packet may arrive while a
     /// fragment is part-way through.
@@ -79,6 +80,11 @@ static void MDRejectPayload(ManifoldHEVCDepacketizer *dp) {
 static void MDAbandonFragment(void *context) {
     ManifoldHEVCDepacketizer *dp = context;
     if (!dp->fragmentActive) return;
+    // What the slice was. Every caller marks the access unit damaged: RTPReceiver.c right after a gap,
+    // MDLoseFragment and MDRejectPayload here.
+    if (dp->fragment.size >= MD_HEVC_HEADER_BYTES) {
+        ManifoldHEVCAccessUnitBuilderNoteLostSlice(dp->builder, dp->fragment.data, dp->fragmentTimestamp);
+    }
     dp->fragmentActive = false;
     dp->fragment.size  = 0;
     dp->stats.fuDropped++;
@@ -152,6 +158,9 @@ static void MDHandleFU(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, siz
     const bool    start    = (fuHeader & 0x80u) != 0;
     const bool    end      = (fuHeader & 0x40u) != 0;
     const bool    hasDONL  = start && dp->donPresent;
+    const uint8_t header[MD_HEVC_HEADER_BYTES] = {
+        (uint8_t)((payload[0] & 0x81u) | ((fuHeader & 0x3Fu) << 1)), payload[1]
+    };
     if (hasDONL) offset += MD_HEVC_DONL_BYTES;
     if (size <= offset) {                       // no fragment data
         MDAbandonFragment(dp);
@@ -162,14 +171,14 @@ static void MDHandleFU(ManifoldHEVCDepacketizer *dp, const uint8_t *payload, siz
     if (start) {
         if (dp->fragmentActive) MDLoseFragment(dp);   // the previous one never ended
         if (hasDONL) MDNoteDON(dp, MDReadBE16(payload + MD_HEVC_HEADER_BYTES + 1u));
-        const uint8_t header[MD_HEVC_HEADER_BYTES] = {
-            (uint8_t)((payload[0] & 0x81u) | ((fuHeader & 0x3Fu) << 1)), payload[1]
-        };
-        dp->fragment.size  = 0;
-        dp->fragmentActive = true;
+        dp->fragment.size     = 0;
+        dp->fragmentActive    = true;
+        dp->fragmentTimestamp = timestamp;
         if (!ManifoldH264BufferAppend(&dp->fragment, header, sizeof header)) { MDLoseFragment(dp); return; }
     } else if (!dp->fragmentActive) {
         // The start is gone: lost, already counted by the gap that took it, or before this session began.
+        // This fragment still says what the slice was.
+        ManifoldHEVCAccessUnitBuilderNoteLostSlice(dp->builder, header, timestamp);
         MDMarkAccessUnitDamaged(dp, ManifoldRTPDamageInterior);
         return;
     }

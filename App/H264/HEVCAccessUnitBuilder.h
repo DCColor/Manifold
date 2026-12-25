@@ -10,7 +10,7 @@
 //  TWO WAYS OUT, as on H.264:
 //    * the ACCESSOR path (SRT, SRTAccessUnitReader.c): append one access unit's NAL units, read it back
 //      with CopyAccessUnitContents, dispatch your own type, then Flush.
-//    * the PUSH path (WHEP, HEVCDepacketizer.c, which nothing in the app creates yet): install a
+//    * the PUSH path (WHEP, HEVCDepacketizer.c): install a
 //      handler, and Flush hands it each finished access unit with the timestamp it opened on.
 //  Both share one definition of an access unit worth handing out, and one skip rule: an access unit
 //  the transport marked damaged is counted and never handed out (HEVC_WHEP_PLAN.md §4, Stage 2).
@@ -162,7 +162,7 @@ typedef struct {
     uint64_t accessUnitsIncompleteInterior;
     uint64_t accessUnitsIncompleteHead;
     uint64_t accessUnitsIncompleteTail;
-    uint64_t randomAccessUnitsIncomplete;  ///< Of those, the ones holding an IRAP slice. The transport should re-ask.
+    uint64_t randomAccessUnitsIncomplete;  ///< Of those, the ones holding an IRAP slice, whole or in part. The transport should re-ask.
 
     // ── Reference census: MEASUREMENT ONLY, nothing branches on it ───────────
     // Why it exists: H264AccessUnitBuilder.h, at the same counters, and
@@ -210,6 +210,14 @@ void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *build
 /// ManifoldH264AccessUnitBuilderMarkAccessUnitDamaged.
 void ManifoldHEVCAccessUnitBuilderMarkAccessUnitDamaged(ManifoldHEVCAccessUnitBuilder *builder,
                                                         ManifoldH264AccessUnitDamage where);
+
+/// A slice of the access unit being built arrived in part and will never be whole. `nalHeader` is its
+/// two-byte NAL unit header, which its fragments state between them. Nothing is appended, but the slice
+/// opens the access unit if nothing else has, and says whether it was random access, RASL and a
+/// reference. The rule, and why it exists, are H.264's: ManifoldH264AccessUnitBuilderNoteLostSlice.
+/// The caller must also mark the access unit damaged. Types above 31, and layers above 0, are ignored.
+void ManifoldHEVCAccessUnitBuilderNoteLostSlice(ManifoldHEVCAccessUnitBuilder *builder,
+                                                const uint8_t nalHeader[2], uint32_t timestamp);
 
 /// True when an access unit is under construction: some NAL unit that is not a parameter set, AUD or
 /// other dropped type has been appended since the last Flush.

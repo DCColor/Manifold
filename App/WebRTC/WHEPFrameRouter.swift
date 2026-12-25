@@ -16,8 +16,8 @@
 //                           renderer.onDepthSample. Same three seams, same order.
 //    * the promote        — VTPixelTransferSession into a pooled buffer, the shape NDIService
 //                           uses to reach the shader's 10-bit sample domain (NDIService.swift,
-//                           convertToDisplayFormat). Destination is x420 rather than NDI's
-//                           x422 because the source is 4:2:0, so nothing is resampled.
+//                           convertToDisplayFormat). Destination is the carrier of the chroma
+//                           the frame arrived with, so nothing is resampled.
 //    * the CMSampleBuffer — CMSampleBufferCreateReadyWithImageBuffer, same as both.
 //    * the takeover       — retire the current source, repoint the renderer's providers,
 //                           mirroring NDIService.start() / SyntheticLiveSource.start().
@@ -582,10 +582,40 @@ final class WHEPFrameRouter {
     private var transferSession: VTPixelTransferSession?
     private var pixelBufferPool: CVPixelBufferPool?
     private var poolSize: (width: Int, height: Int) = (0, 0)
-    /// The pool's format (x420, or xf20 for a full-range stream): a range change rebuilds it.
+    /// The pool's format (the carrier of the frames' own chroma and range): a change of either rebuilds it.
     private var poolFormat: OSType = 0
     /// One line the first time a frame is promoted (or found already 10-bit), then silence.
     private var reportedPromote = false
+
+    // MARK: - Chroma statement (decode queue only; reset in `releaseResources`)
+
+    /// What the stream's SPS declares; `.notStated` until one is read.
+    private var sourceChroma: SourceChroma = .notStated
+    /// What VideoToolbox handed over for the last frame, before any promote.
+    private var deliveredFormat: OSType = 0
+    /// What the renderer was last told, so it is told once per change.
+    private var statedChroma: (source: SourceChroma, carried: OSType, reason: String?, note: String?)?
+    private var announcedChromaFallback = false
+    /// The banner for a picture carried below its source's chroma: called on the decode queue, at most once per
+    /// stream. This and the next are set by `WHEPClient` at each connect, before the answer is applied, and hold their
+    /// connection weakly. NOT cleared in `releaseResources`, which runs on the previous session's queue and could clear
+    /// the next connection's.
+    var onChromaFallback: ((String) -> Void)? {
+        get { chromaHooksLock.withLock { chromaFallbackHook } }
+        set { chromaHooksLock.withLock { chromaFallbackHook = newValue } }
+    }
+    /// Whether this connection's decoder is hardware; nil until it has a session. Called on the decode queue.
+    var usingHardwareDecoder: (() -> Bool?)? {
+        get { chromaHooksLock.withLock { hardwareHook } }
+        set { chromaHooksLock.withLock { hardwareHook = newValue } }
+    }
+    /// Main writes the two at a connect while the previous session's queue may still be delivering its last frame.
+    private let chromaHooksLock = NSLock()
+    private var chromaFallbackHook: ((String) -> Void)?
+    private var hardwareHook: (() -> Bool?)?
+
+    /// The HEVC stream's latest HDR10 SEI. Decode queue only; reset in `releaseResources`.
+    private var lastHDR10SEI: HDR10StaticMetadata?
 
     // MARK: - Drift measurement (STEP 1: diagnose before changing slew)
     //
@@ -900,6 +930,11 @@ final class WHEPFrameRouter {
         poolSize = (0, 0)
         poolFormat = 0
         reportedPromote = false
+        sourceChroma = .notStated
+        deliveredFormat = 0
+        statedChroma = nil
+        announcedChromaFallback = false
+        lastHDR10SEI = nil
         // Per-STREAM colour: the next connection activates on assumed 709 again and reads its own SPS.
         colorimetry = .undeclared
         haveSPSColor = false
@@ -1049,6 +1084,8 @@ final class WHEPFrameRouter {
             logFlowIfDue()
             return
         }
+        deliveredFormat = CVPixelBufferGetPixelFormatType(decoded)
+        stateChroma(carried: CVPixelBufferGetPixelFormatType(promoted), renderer: renderer)
         // THE RANGE THIS FRAME IS DRAWN AT: what its codes ARE, read off the buffer the renderer gets (SRT's rule). The
         // shader reads it from the frame, so frames either side of a mid-stream range change are each drawn right.
         let fullRange = ChromaSubsampling.isFullRangeDelivery(CVPixelBufferGetPixelFormatType(promoted))
@@ -1099,18 +1136,19 @@ final class WHEPFrameRouter {
 
     // MARK: - Promote (decode queue)
 
-    /// 8-bit → the renderer's 10-bit sample domain, via the SAME VTPixelTransferSession shape NDI
-    /// uses (NDIService.convertToDisplayFormat). Destination is x420 — 10-bit biplanar 4:2:0 — so
-    /// 4:2:0 in becomes 4:2:0 out with no chroma resample. That is the format the file path already
-    /// produces and the format PassthroughShader.metal's range-expansion constants (kCodeMax =
-    /// 1023.984375) assume. The 8→10 promotion is NOT ×4: VideoToolbox widens full-scale (≈ v·1023/255,
+    /// Anything the renderer does not sample → the 10-bit carrier of THE CHROMA IT HAS, via the SAME
+    /// VTPixelTransferSession shape NDI and SRT use: `p422` → x422, `p444` → x444, 8-bit 4:2:2 → x422. Chroma is
+    /// never resampled here; until HEVC Stage 3 the destination was always x420, so a 4:2:2 or 4:4:4 stream was
+    /// reduced to 4:2:0, silently (docs/HEVC_WHEP_PLAN.md §4). A format whose chroma is not in the table still goes
+    /// to x420, and the Chroma line says so (`stateChroma`).
+    /// The 8→10 promotion is NOT ×4: VideoToolbox widens full-scale (≈ v·1023/255,
     /// between 4v and 4v+3; mid-grey 128 → 514, white 235 → 943 — measured, §6.10, *S3/S4 follow-up*).
     /// The decoder's 8-bit flag is carried to the output, and the shader takes it back to exactly ×4
     /// (`SourceBitDepth`; §6.10, *8-bit sources mapped exactly ×4*).
     ///
-    /// A NO-OP when VideoToolbox already gave us 10-bit: LiveVideoDecoder REQUESTS x420 output and
-    /// only falls back to VT's native 8-bit choice if the session refuses it. When the request
-    /// succeeds there is nothing to promote and the decoded buffer goes straight through, which is
+    /// A NO-OP for every format the renderer samples (x420, x422, x444, 420v and the full-range twins):
+    /// LiveVideoDecoder REQUESTS the SPS's own carrier and only falls back to VT's native choice if the
+    /// session refuses it. When the request succeeds the decoded buffer goes straight through, which is
     /// why this is `promoteIfNeeded` and not an unconditional conversion.
     ///
     /// A NO-OP for 420v too: an 8-bit 4:2:0 H.264 stream (every OBS WHIP stream) is decoded to it, and the renderer
@@ -1119,10 +1157,7 @@ final class WHEPFrameRouter {
     /// (measured, docs/BUGS.md, *8-bit H.264 / HEVC streams lose vertical chroma detail in the decode*).
     private func promoteIfNeeded(_ source: CVPixelBuffer) -> CVPixelBuffer? {
         let sourceFormat = CVPixelBufferGetPixelFormatType(source)
-        if sourceFormat == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-            || sourceFormat == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
-            || sourceFormat == ChromaSubsampling.eightBitCarrier420
-            || sourceFormat == ChromaSubsampling.eightBitFullCarrier420 {
+        if ChromaSubsampling(rendererFormat: sourceFormat) != nil {
             if !reportedPromote {
                 reportedPromote = true
                 NSLog("[WHEP] decoded as %@ — a format the renderer samples (%d-bit), no promote needed",
@@ -1133,6 +1168,7 @@ final class WHEPFrameRouter {
 
         let width = CVPixelBufferGetWidth(source)
         let height = CVPixelBufferGetHeight(source)
+        let delivered = ChromaSubsampling(deliveredFormat: sourceFormat)
 
         if transferSession == nil {
             var session: VTPixelTransferSession?
@@ -1146,8 +1182,8 @@ final class WHEPFrameRouter {
         }
         guard let transferSession else { return nil }
 
-        // x420, or xf20 for a full-range picture: 4:2:0 as this promote always wrote, at the range it was given.
-        let destinationFormat = ChromaSubsampling.livePromoteFormat(delivered: sourceFormat, at420: true)
+        // The carrier of the chroma it has, at the range it was given.
+        let destinationFormat = ChromaSubsampling.livePromoteFormat(delivered: sourceFormat)
         if pixelBufferPool == nil || poolSize != (width, height) || poolFormat != destinationFormat {
             let attrs: [CFString: Any] = [
                 kCVPixelBufferPixelFormatTypeKey: destinationFormat,
@@ -1191,10 +1227,41 @@ final class WHEPFrameRouter {
 
         if !reportedPromote {
             reportedPromote = true
-            NSLog("[WHEP] promoting %@ → '%@' (10-bit 4:2:0) at %dx%d — the shader's sample domain",
-                  LiveVideoDecoder.formatName(sourceFormat), ChromaReadout.fourCC(destinationFormat), width, height)
+            let label = ChromaSubsampling(pixelFormat: destinationFormat)?.label ?? "?"
+            NSLog("[WHEP] promoting %@ → '%@' (10-bit %@) at %dx%d — the shader's sample domain%@",
+                  LiveVideoDecoder.formatName(sourceFormat), ChromaReadout.fourCC(destinationFormat), label,
+                  width, height, delivered == nil ? "; its chroma is not in the table, so 4:2:0 as before" : "")
         }
         return destination
+    }
+
+    /// The Chroma line, from what this frame carries against what its SPS declared: SRT's rule and SRT's words
+    /// (`SRTFrameRouter.stateChroma`). DECODE QUEUE, once per change. A picture carried below its source's chroma is
+    /// named in the readout and raises the banner once; the stream plays on.
+    private func stateChroma(carried: OSType, renderer: MetalVideoRenderer) {
+        let note = usingHardwareDecoder?() == false ? "software decode" : nil
+        var reason: String?
+        var lost: (source: ChromaSubsampling, carried: ChromaSubsampling)?
+        if case .declared(let declared) = sourceChroma,
+           let carriedChroma = ChromaSubsampling(rendererFormat: carried), carriedChroma < declared {
+            lost = (declared, carriedChroma)
+            reason = MetalVideoRenderer.forceChroma420
+                ? MetalVideoRenderer.forceChroma420Reason
+                : "VideoToolbox delivered \(ChromaReadout.fourCC(deliveredFormat)) for the \(declared.label) request"
+        }
+        if let stated = statedChroma, stated.source == sourceChroma, stated.carried == carried,
+           stated.reason == reason, stated.note == note { return }
+        statedChroma = (sourceChroma, carried, reason, note)
+        renderer.setSourceChroma(sourceChroma, reason: reason, note: note)
+
+        guard let lost, !announcedChromaFallback else { return }
+        announcedChromaFallback = true
+        let banner = "This stream’s color is \(lost.source.label), but Manifold is showing it at "
+            + "\(lost.carried.label) (\(reason ?? "converted at decode")). The picture, scopes, SDI output "
+            + "and frame export carry \(lost.carried.label) color resolution."
+        NSLog("[WHEP] CHROMA FALLBACK — %@ source carried as %@ (%@); banner: %@", lost.source.label,
+              ChromaReadout.fourCC(carried), reason ?? "converted at decode", banner)
+        onChromaFallback?(banner)
     }
 
     // MARK: - Drift measurement (decode queue + render thread, under driftLock)
@@ -1445,6 +1512,67 @@ final class WHEPFrameRouter {
                              + "DeckLink Follow source can use it.",
                      timing.framesPerSecond, timing.timeScale, timing.numUnitsInTick,
                      timing.fixedFrameRate ? "1" : "0"))
+    }
+
+    /// RUNG 1 for HEVC: the SPS VUI's timing, else the VPS's. DECODE QUEUE, on a parameter-set change. Latched once,
+    /// as H.264's is. A stream that declares neither falls through to the RTP measurement, which is ordinary: a
+    /// Cloudflare HEVC stream carries none (docs/HEVC_WHEP_PLAN.md §3 F6).
+    func noteHEVCTiming(sps: Data, vps: Data?) {
+        guard declaredFrameRate == nil else { return }
+        guard let timing = HEVCSPSColor.timing(nal: sps) ?? vps.flatMap({ HEVCSPSColor.vpsTiming(nal: $0) }),
+              let rate = timing.frameRate, Self.plausibleFrameRates.contains(rate) else {
+            print("[WHEP-FORMAT] HEVC SPS/VPS give no frame rate — falling through to measurement")
+            return
+        }
+        declaredFrameRate = rate
+        print(String(format: "[WHEP-FORMAT] frame rate %.3f fps declared by the stream (%@). "
+                             + "DeckLink Follow source can use it.", rate, timing.described))
+    }
+    /// SRT's bound (`anchorPlausibleFrameRates`): a declaration outside it is not a picture rate.
+    private static let plausibleFrameRates = 1.0...240.0
+
+    // MARK: - The stream's format (decode queue)
+
+    /// What a new H.264 SPS declares about chroma, for the Chroma line. No gate: H.264 over WHEP refuses nothing.
+    func noteH264Format(sps: Data) {
+        sourceChroma = H264SPSColor.format(nal: sps)
+            .flatMap { ChromaSubsampling(chromaFormatIdc: $0.chromaFormatIdc) }.map { .declared($0) } ?? .unknown
+    }
+
+    /// THE HEVC GATE, on a new SPS, before anything decodes under it (`HEVCPlaybackGate`). Returns the banner when the
+    /// stream is refused, nil when it plays. Judged from the SPS, never from the SDP (docs/HEVC_WHEP_PLAN.md §3 F2).
+    func admitHEVC(sps: Data) -> String? {
+        let format = HEVCSPSColor.format(nal: sps)
+        let ordering = HEVCSPSColor.ordering(nal: sps)
+        let described = "\(format?.neutral.described ?? "format unreadable (\(sps.count) bytes)"), "
+            + "max_num_reorder_pics \(ordering.map { String($0.maxNumReorderPics) } ?? "unreadable")"
+        switch HEVCPlaybackGate.judge(format: format, ordering: ordering) {
+        case .play:
+            NSLog("[WHEP] HEVC SPS: %@ → accepted", described)
+            sourceChroma = format
+                .flatMap { ChromaSubsampling(chromaFormatIdc: $0.neutral.chromaFormatIdc) }.map { .declared($0) } ?? .unknown
+            return nil
+        case .refuse(let refusal):
+            NSLog("[WHEP] HEVC SPS: %@ → refusing; nothing is decoded: %@", described, refusal.message)
+            return refusal.message
+        }
+    }
+
+    /// The stream's latest HDR10 SEI: one `[HDR10-SEI]` line per change, and the output's static metadata, as SRT's is
+    /// (`SRTFrameRouter.noteHDR10SEI`). DECODE QUEUE. Never used to render the picture.
+    func noteHDR10SEI(_ raw: ManifoldHEVCHDR10SEI) {
+        guard raw.hasMDCV || raw.hasCLL else { return }
+        let metadata = SRTFrameRouter.hdr10Metadata(raw)
+        guard metadata != lastHDR10SEI else { return }
+        lastHDR10SEI = metadata
+        NSLog("%@", SRTFrameRouter.hdr10Line(metadata))
+        stateLock.lock(); let clock = liveClock; stateLock.unlock()
+        DispatchQueue.main.async { [weak self] in
+            // A hop that outlives its stream does nothing, as `applyColorimetry`'s does.
+            guard let self, let clock else { return }
+            self.stateLock.lock(); let current = self.liveClock === clock; self.stateLock.unlock()
+            if current { self.route.updateHDR10(metadata.hasAny ? metadata : nil) }
+        }
     }
 
     /// ── THE CROSS-CHECK: DOES THE SENDER DO WHAT IT SAYS? ───────────────────────────────────

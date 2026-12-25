@@ -136,8 +136,8 @@ final class LiveVideoDecoder {
     /// Stage 3b S3: the SRT gate admits every chroma format at up to 10 bits and leaves "can this Mac
     /// decode it" to VideoToolbox's own answer — H.264 4:2:2 and 4:4:4 have no software decoder (−8969,
     /// §6.10 audit), and other chips' hardware is not established. The build has no libav decoder, so
-    /// there is nothing to fall back to: the transport refuses the stream with a banner. WHEP does not
-    /// set it, and is unchanged.
+    /// there is nothing to fall back to: the transport refuses the stream with a banner. WHEP sets it for
+    /// HEVC only; H.264 over WHEP is unchanged.
     var onUndecodable: ((String) -> Void)?
 
     // MARK: - Output pixel format
@@ -161,7 +161,7 @@ final class LiveVideoDecoder {
     // (§6.10, *8-bit sources mapped exactly ×4*).
     //
     // STAGE 3b S3/S4: THE REQUEST FOLLOWS THE SPS's CHROMA. x420 above was right for 4:2:0, and is
-    // still what every 4:2:0 stream asks for (every WHEP stream). A 4:2:2 or 4:4:4 stream asks for
+    // still what every 4:2:0 stream asks for. A 4:2:2 or 4:4:4 stream asks for
     // x422 / x444 instead, the 10-bit biplanar carriers the renderer samples natively (CLAUDE.md, the
     // chroma rule). VideoToolbox's NATIVE 10-bit output for those is packed (p422 / p444), which Metal
     // cannot sample; asking for x422 / x444 costs the same and comes back directly (audit).

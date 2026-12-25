@@ -43,6 +43,7 @@ struct ManifoldH264Depacketizer {
     // FU-A reassembly
     ManifoldH264Buffer fragment;
     bool               fragmentActive;
+    uint32_t           fragmentTimestamp;   // of the start fragment
 
     // Access-unit assembly and every piece of H.264 state it needs (AU buffer,
     // keyframe flag, SPS/PPS slots, the handler) live here.
@@ -64,6 +65,17 @@ static void MDHandleNAL(ManifoldH264Depacketizer *dp, const uint8_t *nal, size_t
 
 static uint16_t MDReadBE16(const uint8_t *p) {
     return (uint16_t)((uint16_t)p[0] << 8 | (uint16_t)p[1]);
+}
+
+static void MDMarkAccessUnitDamaged(void *context, ManifoldRTPDamage where) {
+    ManifoldH264Depacketizer *dp = context;
+    ManifoldH264AccessUnitDamage damage = ManifoldH264AccessUnitDamageInterior;
+    switch (where) {
+        case ManifoldRTPDamageInterior: damage = ManifoldH264AccessUnitDamageInterior; break;
+        case ManifoldRTPDamageHead:     damage = ManifoldH264AccessUnitDamageHead;     break;
+        case ManifoldRTPDamageTail:     damage = ManifoldH264AccessUnitDamageTail;     break;
+    }
+    ManifoldH264AccessUnitBuilderMarkAccessUnitDamaged(dp->builder, damage);
 }
 
 // ── RFC 6184 packet forms ─────────────────────────────────────────────────────
@@ -94,19 +106,25 @@ static void MDHandleFUA(ManifoldH264Depacketizer *dp, const uint8_t *payload, si
     const bool    start    = (fuHeader & 0x80u) != 0;
     const bool    end      = (fuHeader & 0x40u) != 0;
 
+    // Every fragment states the header of the NAL unit it belongs to.
+    const uint8_t nalHeader = (uint8_t)((payload[0] & 0xE0u) | (fuHeader & 0x1Fu));
+
     if (start) {
         if (dp->fragmentActive) dp->stats.fuaDropped++;   // previous NAL never finished
-        dp->fragment.size    = 0;
-        dp->fragmentActive   = true;
-        const uint8_t nalHeader = (uint8_t)((payload[0] & 0xE0u) | (fuHeader & 0x1Fu));
+        dp->fragment.size     = 0;
+        dp->fragmentActive    = true;
+        dp->fragmentTimestamp = timestamp;
         if (!ManifoldH264BufferAppend(&dp->fragment, &nalHeader, 1)) {
             dp->fragmentActive = false;
             dp->stats.fuaDropped++;
             return;
         }
     } else if (!dp->fragmentActive) {
-        // Middle/end fragment with no start: either we joined mid-NAL, or the
-        // start packet was the one lost. Counted by the gap detector already.
+        // Middle/end fragment with no start: the start packet was lost, and the gap
+        // detector has marked the access unit, or we joined mid-NAL, which leaves no gap
+        // to see. Either way the slice cannot be rebuilt, and this says what it was.
+        ManifoldH264AccessUnitBuilderNoteLostSlice(dp->builder, nalHeader, timestamp);
+        MDMarkAccessUnitDamaged(dp, ManifoldRTPDamageInterior);
         return;
     }
 
@@ -131,6 +149,9 @@ static void MDHandleFUA(ManifoldH264Depacketizer *dp, const uint8_t *payload, si
 static void MDAbandonFragment(void *context) {
     ManifoldH264Depacketizer *dp = context;
     if (!dp->fragmentActive) return;
+    // Called on a gap, and RTPReceiver.c marks the access unit damaged right after it: the gap is
+    // either inside this access unit or at its end.
+    ManifoldH264AccessUnitBuilderNoteLostSlice(dp->builder, dp->fragment.data[0], dp->fragmentTimestamp);
     dp->fragmentActive = false;
     dp->fragment.size  = 0;
     dp->stats.fuaDropped++;
@@ -154,17 +175,6 @@ static void MDHandlePayload(void *context, const uint8_t *payload, size_t size, 
 static bool MDIsAccessUnitOpen(void *context) {
     const ManifoldH264Depacketizer *dp = context;
     return ManifoldH264AccessUnitBuilderIsAccessUnitOpen(dp->builder, NULL);
-}
-
-static void MDMarkAccessUnitDamaged(void *context, ManifoldRTPDamage where) {
-    ManifoldH264Depacketizer *dp = context;
-    ManifoldH264AccessUnitDamage damage = ManifoldH264AccessUnitDamageInterior;
-    switch (where) {
-        case ManifoldRTPDamageInterior: damage = ManifoldH264AccessUnitDamageInterior; break;
-        case ManifoldRTPDamageHead:     damage = ManifoldH264AccessUnitDamageHead;     break;
-        case ManifoldRTPDamageTail:     damage = ManifoldH264AccessUnitDamageTail;     break;
-    }
-    ManifoldH264AccessUnitBuilderMarkAccessUnitDamaged(dp->builder, damage);
 }
 
 static void MDCloseAccessUnit(void *context) {

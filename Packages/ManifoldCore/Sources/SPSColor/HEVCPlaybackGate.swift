@@ -4,7 +4,7 @@
 //
 //  Whether Manifold plays an HEVC stream received over WHEP, decided from its SPS
 //  (docs/HEVC_WHEP_PLAN.md §3 F3, §4 Stage 1c). Never from the SDP: a server's `profile-id` was seen
-//  to say Main for a Main 10 stream (F2). Not called by the app yet; Stage 3 wires it.
+//  to say Main for a Main 10 stream (F2). Called by `WHEPFrameRouter.admitHEVC`.
 //
 
 /// Play, or refuse with a reason.

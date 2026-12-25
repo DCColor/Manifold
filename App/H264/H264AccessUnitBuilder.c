@@ -102,7 +102,8 @@ struct ManifoldH264AccessUnitBuilder {
     // Access unit under construction
     ManifoldH264Buffer accessUnit;
     bool     accessUnitActive;
-    uint32_t accessUnitTimestamp;
+    bool     accessUnitEverOpened;     // `accessUnitTimestamp` is a real one
+    uint32_t accessUnitTimestamp;      // kept after the close: NoteLostSlice compares against it
     bool     accessUnitKeyframe;
     bool     accessUnitOverflowed;
     /// A packet inside this AU's span never arrived. Set by the TRANSPORT (only it can know —
@@ -226,6 +227,26 @@ static void MDEmitAccessUnit(ManifoldH264AccessUnitBuilder *ab) {
     ab->accessUnitHaveVCL      = false;
 }
 
+static void MDOpenIfNeeded(ManifoldH264AccessUnitBuilder *ab, uint32_t timestamp) {
+    if (ab->accessUnitActive) return;
+    ab->accessUnitActive     = true;
+    ab->accessUnitEverOpened = true;
+    ab->accessUnitTimestamp  = timestamp;
+    ab->accessUnitKeyframe   = false;
+    ab->accessUnitOverflowed = false;
+    // `accessUnitDamaged` is DELIBERATELY NOT RESET HERE. Opening is lazy — it happens on
+    // this AU's first slice — but the transport may already have seen a hole earlier in the
+    // same timestamp group (between the parameter sets and this slice). Flush is the only
+    // thing that clears it, and Flush ran at the previous AU's boundary.
+}
+
+/// One slice's nal_ref_idc into the reference census (measurement only — see the header).
+static void MDNoteReference(ManifoldH264AccessUnitBuilder *ab, uint8_t nalHeader) {
+    const uint8_t refIdc = (uint8_t)((nalHeader >> 5) & 0x03u);
+    if (!ab->accessUnitHaveVCL || refIdc > ab->accessUnitRefIdc) ab->accessUnitRefIdc = refIdc;
+    ab->accessUnitHaveVCL = true;
+}
+
 /// Stores a parameter set, reporting whether it actually changed. Re-sent SPS/PPS
 /// on every keyframe is normal WebRTC behaviour (and normal in-band MPEG-TS
 /// behaviour too) and must NOT invalidate the format description each time —
@@ -291,16 +312,7 @@ void ManifoldH264AccessUnitBuilderAppendNAL(ManifoldH264AccessUnitBuilder *ab,
     // decoder and to the frame counting below.
     if (type == MD_NAL_AUD || type == MD_NAL_FILLER) return;
 
-    if (!ab->accessUnitActive) {
-        ab->accessUnitActive     = true;
-        ab->accessUnitTimestamp  = timestamp;
-        ab->accessUnitKeyframe   = false;
-        ab->accessUnitOverflowed = false;
-        // `accessUnitDamaged` is DELIBERATELY NOT RESET HERE. Opening is lazy — it happens on
-        // this AU's first slice — but the transport may already have seen a hole earlier in the
-        // same timestamp group (between the parameter sets and this slice). Flush is the only
-        // thing that clears it, and Flush ran at the previous AU's boundary.
-    }
+    MDOpenIfNeeded(ab, timestamp);
 
     // KEYFRAME MEANS IDR — NAL TYPE 5, NOTHING ELSE. Do not "simplify" this to
     // whatever the container thought. libavformat's AV_PKT_FLAG_KEY is a LOOSER
@@ -327,9 +339,7 @@ void ManifoldH264AccessUnitBuilderAppendNAL(ManifoldH264AccessUnitBuilder *ab,
     // Placed BEFORE the overflow early-return below so an oversize access unit still records what
     // it was rather than silently becoming "unknown".
     if (type == MD_NAL_SLICE || type == MD_NAL_IDR) {
-        const uint8_t refIdc = (uint8_t)((nal[0] >> 5) & 0x03u);
-        if (!ab->accessUnitHaveVCL || refIdc > ab->accessUnitRefIdc) ab->accessUnitRefIdc = refIdc;
-        ab->accessUnitHaveVCL = true;
+        MDNoteReference(ab, nal[0]);
     }
 
     if (ab->accessUnitOverflowed) return;
@@ -356,6 +366,21 @@ void ManifoldH264AccessUnitBuilderMarkAccessUnitDamaged(ManifoldH264AccessUnitBu
     if (ab->accessUnitDamaged) return;
     ab->accessUnitDamaged = true;
     ab->accessUnitDamage  = where;
+}
+
+void ManifoldH264AccessUnitBuilderNoteLostSlice(ManifoldH264AccessUnitBuilder *ab,
+                                                uint8_t nalHeader, uint32_t timestamp) {
+    if (!ab) return;
+    const uint8_t type = nalHeader & 0x1Fu;
+    if (type != MD_NAL_SLICE && type != MD_NAL_IDR) return;
+    if (ab->accessUnitActive) {
+        if (timestamp != ab->accessUnitTimestamp) return;   // a leftover of an earlier access unit
+    } else if (ab->accessUnitEverOpened && (int32_t)(timestamp - ab->accessUnitTimestamp) <= 0) {
+        return;                                             // late: its access unit is closed and counted
+    }
+    MDOpenIfNeeded(ab, timestamp);
+    if (type == MD_NAL_IDR) ab->accessUnitKeyframe = true;
+    MDNoteReference(ab, nalHeader);
 }
 
 bool ManifoldH264AccessUnitBuilderIsAccessUnitDamaged(const ManifoldH264AccessUnitBuilder *ab) {

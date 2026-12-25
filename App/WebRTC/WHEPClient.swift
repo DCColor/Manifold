@@ -95,6 +95,18 @@ final class WHEPClient: ObservableObject {
     /// threading note. The two exceptions (`snapshot`, `requestStillExport`) are locked.
     private var decoder: LiveVideoDecoder?
 
+    /// The HEVC decoder of a connection that offered H.265, until the first video packet decides the codec:
+    /// then it becomes `decoder`, or is dropped. Always nil without `MANIFOLD_WHEP_HEVC=1`.
+    private var hevcDecoder: LiveVideoDecoder?
+
+    /// ⚠️ HEVC OVER WHEP IS NOT RELEASED: `MANIFOLD_WHEP_HEVC=1` in the launch environment turns the offer on, until
+    /// Stage 4 of docs/HEVC_WHEP_PLAN.md. Without it the offer and the H.264 path are what they always were.
+    #if DEBUG
+    private static let offersHEVC = ProcessInfo.processInfo.environment["MANIFOLD_WHEP_HEVC"] == "1"
+    #else
+    private static let offersHEVC = false
+    #endif
+
     /// RTP-timestamp unwrapping, which is WHEP's problem and not the decoder's — see
     /// RTPTimestampUnwrapper. Built fresh in `connect()` and released in `disconnect()`, so the
     /// instance's lifetime IS the connection's and there is no separate reset to forget. Like
@@ -192,7 +204,7 @@ final class WHEPClient: ObservableObject {
         // candidates plus those are enough on the networks this targets. (The per-config STUN
         // override went away with the dotfile; if ICE ever needs it, it becomes a per-bookmark
         // field, not a home-directory backdoor.)
-        guard let session = ManifoldWHEPSession(stunServer: nil, error: &createError) else {
+        guard let session = ManifoldWHEPSession(stunServer: nil, offersHEVC: Self.offersHEVC, error: &createError) else {
             NSLog("[WHEP] FAILED at PeerConnection create: %@", createError ?? "unknown")
             lastError = "Couldn’t start the connection. Connect again; if it keeps happening, quit and reopen Manifold."
             return
@@ -226,6 +238,7 @@ final class WHEPClient: ObservableObject {
             // `session.decodeQueue`, serially, which is the isolation the router's rate state wants.
             if parameterSetsChanged, let sps, sps.count > 0 {
                 WHEPFrameRouter.shared.noteParameterSets(sps: sps)
+                WHEPFrameRouter.shared.noteH264Format(sps: sps)
             }
             decoder.decode(accessUnit: avcc,
                            sps: sps,
@@ -238,6 +251,18 @@ final class WHEPClient: ObservableObject {
                            // order. `.invalid` is CoreMedia's word for exactly that, and is
                            // what this path has always sent.
                            dts: .invalid)
+        }
+        if Self.offersHEVC { wireHEVC(session: session, unwrapper: unwrapper) }
+        // The Chroma line's note, and the banner for a picture carried below its source's chroma (the native-chroma
+        // rule). Only one of the two decoders ever has a session.
+        WHEPFrameRouter.shared.usingHardwareDecoder = { [weak decoder, weak hevc = hevcDecoder] in
+            decoder?.usingHardwareDecoder ?? hevc?.usingHardwareDecoder
+        }
+        WHEPFrameRouter.shared.onChromaFallback = { [weak self, weak session] banner in
+            DispatchQueue.main.async {
+                guard let self, let session, self.session === session else { return }
+                self.lastError = banner
+            }
         }
         // ── Step 4: decoded frames → the display ────────────────────────────────────────
         //
@@ -277,6 +302,11 @@ final class WHEPClient: ObservableObject {
             DispatchQueue.main.async {
                 _ = self?.session?.requestKeyframe()
             }
+        }
+        if let hevcDecoder {
+            hevcDecoder.onDecodedFrame  = decoder.onDecodedFrame
+            hevcDecoder.onSPSColor      = decoder.onSPSColor
+            hevcDecoder.onNeedsKeyframe = decoder.onNeedsKeyframe
         }
         // WHEP takes the display, retiring whatever else is driving it. Mirrors NDI's
         // takeover; for this first-light there is no source-switching UI, so connecting
@@ -367,6 +397,68 @@ final class WHEPClient: ObservableObject {
                 NSLog("[WHEP] WARNING: offer has zero candidates; the connection will not come up")
             }
             Task { await self.postOffer(offerSDP, to: url) }
+        }
+    }
+
+    // MARK: - HEVC (MANIFOLD_WHEP_HEVC=1)
+
+    /// The HEVC half of a connection, beside the H.264 one and wired before the answer for the same reason. Exactly one
+    /// of the two receives access units; which one is the first video packet's to say (`onVideoCodec`).
+    private func wireHEVC(session: ManifoldWHEPSession, unwrapper: RTPTimestampUnwrapper) {
+        let decoder = LiveVideoDecoder(logTag: "WHEP-DECODE", codec: .hevc)
+        hevcDecoder = decoder
+
+        session.onVideoCodec = { [weak self] codec in
+            // MAIN. The stats line, the watchdog and the PLI backstop read `decoder`.
+            guard let self else { return }
+            if codec == .HEVC { self.decoder = self.hevcDecoder }
+            self.hevcDecoder = nil
+        }
+
+        // Main, once: the banner, then the teardown, as SRT refuses (`SRTClient.handleFormatRefused`).
+        let refuse: (String) -> Void = { [weak self, weak session] banner in
+            DispatchQueue.main.async {
+                guard let self, let session, self.session === session else { return }
+                self.lastError = banner
+                self.disconnect()
+            }
+        }
+
+        // Decode-queue state, owned by the closure below: its lifetime is the connection's.
+        var checkedSPS: Data?
+        var refused = false
+        session.onHEVCAccessUnit = { accessUnit in
+            guard !refused else { return }
+            // THE GATE FIRST: nothing decodes under an SPS it has not passed.
+            if let sps = accessUnit.sps, sps != checkedSPS {
+                checkedSPS = sps
+                if let banner = WHEPFrameRouter.shared.admitHEVC(sps: sps) {
+                    refused = true
+                    refuse(banner)
+                    return
+                }
+            }
+            if accessUnit.parameterSetsChanged, let sps = accessUnit.sps {
+                WHEPFrameRouter.shared.noteHEVCTiming(sps: sps, vps: accessUnit.vps)
+            }
+            WHEPFrameRouter.shared.noteHDR10SEI(accessUnit.hdr10SEI)
+            decoder.decode(accessUnit: accessUnit.data,
+                           sps: accessUnit.sps,
+                           pps: accessUnit.ppsList.first,
+                           parameterSetsChanged: accessUnit.parameterSetsChanged,
+                           keyframe: accessUnit.keyframe,
+                           pts: unwrapper.unwrap(accessUnit.rtpTimestamp),
+                           dts: .invalid,   // as H.264's: RTP carries no decode time, and the gate refuses reordering
+                           vps: accessUnit.vps,
+                           morePPS: Array(accessUnit.ppsList.dropFirst()),
+                           randomAccessType: accessUnit.randomAccessType,
+                           rasl: accessUnit.rasl)
+        }
+        // This Mac cannot decode what the gate let through (SRT's refusal, and its words).
+        decoder.onUndecodable = { why in
+            NSLog("[WHEP] refusing the HEVC stream: %@", why)
+            refuse("This Mac’s VideoToolbox can’t decode that HEVC stream, and Manifold has no other decoder "
+                   + "for it. Set the sender to H.264, then connect again.")
         }
     }
 
@@ -809,17 +901,16 @@ final class WHEPClient: ObservableObject {
         // session + pool are decode-queue-owned too, so they are released in the same block,
         // behind the same in-flight frames.
         let decodeQueue = session.decodeQueue
+        let decoder = self.decoder, hevcDecoder = self.hevcDecoder
         session.close()
-        if let decoder {
-            decodeQueue.async {
-                decoder.invalidate()
-                WHEPFrameRouter.shared.releaseResources()
-            }
-        } else {
-            decodeQueue.async { WHEPFrameRouter.shared.releaseResources() }
+        decodeQueue.async {
+            decoder?.invalidate()
+            hevcDecoder?.invalidate()
+            WHEPFrameRouter.shared.releaseResources()
         }
 
         self.decoder = nil
+        self.hevcDecoder = nil
         // Dropped here rather than reset: the closure holding the last reference dies with
         // the session, so the next connect() starts from a genuinely new accumulator.
         self.rtpUnwrapper = nil

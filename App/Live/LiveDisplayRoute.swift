@@ -272,7 +272,7 @@ final class LiveDisplayRoute {
 
     // MARK: - HDR10 static metadata (colour S7, D7)
 
-    /// The stream's HDR10 static metadata (SRT's SEI), or nil. MAIN. Passed with every colour call this route
+    /// The stream's HDR10 static metadata (the SEI of an HEVC stream, SRT or WHEP), or nil. MAIN. Passed with every colour call this route
     /// makes, so a later colour change does not drop it. Kept across `activate`, because the SEI can be read before
     /// the route takes the display; cleared at `deactivate`, when the stream is gone.
     private var hdr10: HDR10StaticMetadata?

@@ -60,7 +60,8 @@ struct ManifoldHEVCAccessUnitBuilder {
     uint8_t accessUnitRandomAccessType;
     bool    accessUnitRASL;
     bool    accessUnitReference;      // some slice is not a sub-layer non-reference type (census only)
-    uint32_t accessUnitTimestamp;     // of the NAL unit that opened it
+    uint32_t accessUnitTimestamp;     // of the NAL unit that opened it; kept after the close, for NoteLostSlice
+    bool    accessUnitEverOpened;     // `accessUnitTimestamp` is a real one
     /// Set by the transport, which is the only one that can know; possibly BEFORE the access unit opens.
     bool    accessUnitDamaged;
     ManifoldH264AccessUnitDamage accessUnitDamage;
@@ -247,12 +248,25 @@ static void MDHEVCOpenIfNeeded(ManifoldHEVCAccessUnitBuilder *ab, uint32_t times
     if (ab->accessUnitActive) return;
     // `accessUnitDamaged` is deliberately NOT reset: the hole may have been found before this opened.
     ab->accessUnitActive = true;
+    ab->accessUnitEverOpened = true;
     ab->accessUnitTimestamp = timestamp;
     ab->accessUnitReference = false;
     ab->accessUnitHasVCL = false;
     ab->accessUnitOverflowed = false;
     ab->accessUnitRandomAccessType = 0;
     ab->accessUnitRASL = false;
+}
+
+/// What one slice says about its access unit, whether or not the whole slice arrived.
+static void MDHEVCNoteSlice(ManifoldHEVCAccessUnitBuilder *ab, uint8_t type) {
+    ab->accessUnitHasVCL = true;
+    if (type > MD_HEVC_LAST_SUBLAYER_NONREF || (type & 1u)) ab->accessUnitReference = true;
+    // Every slice of a picture has the same type (§7.4.2.2), so the first one decides; the first
+    // random-access one is kept in case a non-conforming stream disagrees with itself.
+    if (type >= MD_HEVC_BLA_W_LP && type <= MD_HEVC_RSV_IRAP_23 && !ab->accessUnitRandomAccessType) {
+        ab->accessUnitRandomAccessType = type;
+    }
+    if (type == MD_HEVC_RASL_N || type == MD_HEVC_RASL_R) ab->accessUnitRASL = true;
 }
 
 static void MDHEVCAppendToAccessUnit(ManifoldHEVCAccessUnitBuilder *ab, const uint8_t *nal, size_t size) {
@@ -414,15 +428,23 @@ void ManifoldHEVCAccessUnitBuilderAppendNAL(ManifoldHEVCAccessUnitBuilder *ab,
     }
 
     MDHEVCOpenIfNeeded(ab, timestamp);
-    ab->accessUnitHasVCL = true;
-    if (type > MD_HEVC_LAST_SUBLAYER_NONREF || (type & 1u)) ab->accessUnitReference = true;
-    // Every slice of a picture has the same type (§7.4.2.2), so the first one decides; the first
-    // random-access one is kept in case a non-conforming stream disagrees with itself.
-    if (type >= MD_HEVC_BLA_W_LP && type <= MD_HEVC_RSV_IRAP_23 && !ab->accessUnitRandomAccessType) {
-        ab->accessUnitRandomAccessType = type;
-    }
-    if (type == MD_HEVC_RASL_N || type == MD_HEVC_RASL_R) ab->accessUnitRASL = true;
+    MDHEVCNoteSlice(ab, type);
     MDHEVCAppendToAccessUnit(ab, nal, size);
+}
+
+void ManifoldHEVCAccessUnitBuilderNoteLostSlice(ManifoldHEVCAccessUnitBuilder *ab,
+                                                const uint8_t nalHeader[2], uint32_t timestamp) {
+    if (!ab || !nalHeader || (nalHeader[0] & 0x80u)) return;
+    const uint8_t type  = (uint8_t)((nalHeader[0] >> 1) & 0x3Fu);
+    const uint8_t layer = (uint8_t)(((nalHeader[0] & 0x01u) << 5) | (nalHeader[1] >> 3));
+    if (type > 31 || layer != 0) return;
+    if (ab->accessUnitActive) {
+        if (timestamp != ab->accessUnitTimestamp) return;   // a leftover of an earlier access unit
+    } else if (ab->accessUnitEverOpened && (int32_t)(timestamp - ab->accessUnitTimestamp) <= 0) {
+        return;                                             // late: its access unit is closed and counted
+    }
+    MDHEVCOpenIfNeeded(ab, timestamp);
+    MDHEVCNoteSlice(ab, type);
 }
 
 bool ManifoldHEVCAccessUnitBuilderIsAccessUnitOpen(const ManifoldHEVCAccessUnitBuilder *ab) {

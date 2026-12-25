@@ -155,7 +155,7 @@ static void testH264Loss(void) {
     EQ(s.count, 1); CHECK(HOLDS(&s.data, &a), "the frame after the loss is intact");
     // A whole slice lost between two others: nothing but the sequence number says so.
     submit(t, 15, 7000, false, &a); submit(t, 17, 7000, true, &c);
-    EQ(s.count, 1); st = h264Stats(t); EQ(st.accessUnitsIncompleteInterior, 1);
+    EQ(s.count, 1); st = h264Stats(t); EQ(st.accessUnitsIncompleteInterior, 2);
     // The marker's packet lost: that frame is skipped, the next one is provably whole.
     submit(t, 18, 10000, false, &a); submit(t, 20, 13000, true, &b);
     EQ(s.count, 2); CHECK(HOLDS(&s.data, &b), "the frame after a lost marker is intact");
@@ -171,6 +171,45 @@ static void testH264Loss(void) {
     ManifoldH264DepacketizerFlush(t.h264);
     EQ(s.count, 4); st = h264Stats(t);
     EQ(st.accessUnitsIncomplete, st.accessUnitsIncompleteInterior + st.accessUnitsIncompleteHead + st.accessUnitsIncompleteTail);
+    ManifoldH264DepacketizerDestroy(t.h264);
+}
+
+/// A keyframe sent as ONE slice that loses any of its fragments is counted, once, and never submitted.
+static void testH264LostSingleSliceKeyframe(void) {
+    const Buf sps = h264NAL(7, 1, 10), idr = h264NAL(5, 3, 1200), p = h264NAL(1, 4, 60), sei = h264NAL(6, 2, 20);
+    for (int lost = 0; lost < 4; lost++) {
+        H264Sink s; Target t = makeH264(&s);
+        submit(t, 1, 1000, true, &p); submit(t, 2, 4000, false, &sps);
+        for (int i = 0; i < 4; i++) if (i != lost) { const Buf fu = h264FU(&idr, i, 4); submit(t, 3 + (unsigned)i, 4000, i == 3, &fu); }
+        submit(t, 7, 7000, true, &p);
+        ManifoldH264DepacketizerStats st = h264Stats(t);
+        EQ(s.count, 2); EQ(s.ts, 7000); CHECK(HOLDS(&s.data, &p), "the frame after is intact (fragment %d lost)", lost);
+        EQ(st.keyframesIncomplete, 1); EQ(st.keyframes, 0); EQ(st.accessUnitsIncomplete, 1);
+        EQ(st.accessUnitsIncompleteInterior, lost < 3); EQ(st.accessUnitsIncompleteTail, lost == 3); EQ(st.accessUnitsIncompleteReference, 1);
+        // The lost fragment comes back after its frame closed: not a second lost keyframe.
+        const Buf late = h264FU(&idr, lost, 4); submit(t, 3 + (unsigned)lost, 4000, lost == 3, &late);
+        submit(t, 8, 10000, true, &p);
+        st = h264Stats(t); EQ(st.keyframesIncomplete, 1); EQ(st.accessUnitsIncompleteReference, st.accessUnitsIncomplete);
+        ManifoldH264DepacketizerDestroy(t.h264);
+    }
+    // Joined in the middle of one: no gap to see, and the fragments say what it was.
+    H264Sink s; Target t = makeH264(&s);
+    for (int i = 1; i < 3; i++) { const Buf fu = h264FU(&idr, i, 3); submit(t, 10 + (unsigned)i, 1000, i == 2, &fu); }
+    EQ(s.count, 0); EQ(h264Stats(t).keyframesIncomplete, 1);
+    // Opened by an SEI, then the slice cut: a keyframe. The next is not one, and is not called one.
+    submit(t, 13, 4000, false, &sei);
+    for (int i = 0; i < 3; i += 2) { const Buf fu = h264FU(&idr, i, 3); submit(t, 14 + (unsigned)i, 4000, i == 2, &fu); }
+    for (int i = 0; i < 3; i += 2) { const Buf fu = h264FU(&p, i, 3); submit(t, 17 + (unsigned)i, 7000, i == 2, &fu); }
+    ManifoldH264DepacketizerStats st = h264Stats(t);
+    EQ(s.count, 0); EQ(st.keyframesIncomplete, 2); EQ(st.accessUnitsIncomplete, 3); EQ(st.accessUnitsIncompleteRefUnknown, 0);
+    // A cut SEI says nothing about a picture.
+    const Buf big = h264NAL(6, 9, 300), first = h264FU(&big, 0, 3), last = h264FU(&big, 2, 3);
+    submit(t, 20, 10000, false, &first); submit(t, 22, 10000, true, &last);
+    st = h264Stats(t); EQ(st.accessUnitsIncomplete, 3);
+    submit(t, 23, 13000, true, &p); EQ(s.count, 1);
+    // Skipped at the end of the stream too.
+    const Buf open = h264FU(&idr, 0, 3); submit(t, 24, 16000, false, &open); ManifoldH264DepacketizerFlush(t.h264);
+    st = h264Stats(t); EQ(st.keyframesIncomplete, 3); EQ(st.accessUnitsIncompleteTail, 1); EQ(s.count, 1);
     ManifoldH264DepacketizerDestroy(t.h264);
 }
 
@@ -390,7 +429,7 @@ static void testHEVCLoss(void) {
     ManifoldHEVCDepacketizerDestroy(t.hevc);
 }
 
-/// A skipped keyframe is counted as one only when a slice of it survived.
+/// A skipped keyframe is counted as one when any part of a slice of it survived.
 static void testHEVCSkippedKeyframe(void) {
     const Buf sps = hevcNAL(33, 0, 1, 2, 40), whole = hevcNAL(21, 0, 1, 3, 60), cut = hevcNAL(21, 0, 1, 4, 900), trail = hevcNAL(1, 0, 1, 5, 70);
     HEVCSink s; Target t = makeHEVC(&s, 0);
@@ -400,11 +439,35 @@ static void testHEVCSkippedKeyframe(void) {
     EXPECT(0, 1, 0, 0); EQ(hevcStats(t).builder.randomAccessUnitsIncomplete, 1);
     submit(t, 6, 4000, true, &trail);
     EXPECT(1, 1, 0, 0); EQ(s.sps, sps.size); EQ(s.keyframe, 0);      // its SPS was kept
-    // ONE slice, short of a fragment: nothing survives, so there is no access unit to count. Never submitted.
+    // ONE slice, short of a fragment: the fragments that arrived say what it was. Never submitted.
     for (int i = 0; i < 3; i += 2) { const Buf fu = hevcFU(&cut, i, 3, -1); submit(t, 7 + (unsigned)i, 7000, i == 2, &fu); }
-    EXPECT(1, 1, 0, 0); EQ(hevcStats(t).builder.randomAccessUnitsIncomplete, 1); EQ(hevcStats(t).fuDropped, 2);
+    EXPECT(1, 2, 0, 0); EQ(hevcStats(t).builder.randomAccessUnitsIncomplete, 2); EQ(hevcStats(t).fuDropped, 2);
     submit(t, 10, 10000, true, &trail);
-    EXPECT(2, 1, 0, 0); EQ(s.ts, 10000);
+    EXPECT(2, 2, 0, 0); EQ(s.ts, 10000);
+    ManifoldHEVCDepacketizerDestroy(t.hevc);
+
+    // Every type and every fragment position, one slice each. Only the random-access types are keyframes.
+    const unsigned types[] = { 16, 19, 20, 21, 1, 8 };
+    for (unsigned k = 0; k < 6; k++) for (int lost = 0; lost < 4; lost++) {
+        const Buf one = hevcNAL(types[k], 0, 1, 6, 1200);
+        t = makeHEVC(&s, 0);
+        submit(t, 1, 1000, true, &trail);
+        for (int i = 0; i < 4; i++) if (i != lost) { const Buf fu = hevcFU(&one, i, 4, -1); submit(t, 2 + (unsigned)i, 4000, i == 3, &fu); }
+        submit(t, 6, 7000, true, &trail);
+        EXPECT(2, lost == 1 || lost == 2, lost == 0, lost == 3); EQ(s.ts, 7000);
+        EQ(hevcStats(t).builder.randomAccessUnitsIncomplete, types[k] >= 16); EQ(hevcStats(t).builder.accessUnitsIncompleteRefUnknown, 0);
+        const uint64_t disposable = hevcStats(t).builder.accessUnitsIncompleteDisposable;
+        EQ(disposable, types[k] == 8);
+        const Buf late = hevcFU(&one, lost, 4, -1); submit(t, 2 + (unsigned)lost, 4000, lost == 3, &late);
+        submit(t, 7, 10000, true, &trail);
+        EQ(hevcStats(t).builder.randomAccessUnitsIncomplete, types[k] >= 16);   // late: not counted again
+        ManifoldHEVCDepacketizerDestroy(t.hevc);
+    }
+    // An enhancement layer's cut keyframe is not one of ours.
+    t = makeHEVC(&s, 0);
+    const Buf upper = hevcNAL(19, 1, 1, 6, 900), base = hevcFU(&upper, 0, 3, -1), end = hevcFU(&upper, 2, 3, -1);
+    submit(t, 1, 1000, false, &base); submit(t, 3, 1000, true, &end);
+    EXPECT(0, 0, 0, 0); EQ(hevcStats(t).builder.randomAccessUnitsIncomplete, 0);
     ManifoldHEVCDepacketizerDestroy(t.hevc);
 }
 
@@ -487,6 +550,7 @@ static void testHEVCLayers(void) {
 int main(void) {
     testH264PacketForms();
     testH264Loss();
+    testH264LostSingleSliceKeyframe();
     testReceiver();
     testHEVCPacketForms();
     testHEVCDON();

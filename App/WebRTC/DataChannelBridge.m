@@ -26,6 +26,7 @@
 #import "Manifold-Swift.h"         // MFPrivacyLog — the log redaction rules (privacy P1)
 
 #import "H264Depacketizer.h"
+#import "HEVCDepacketizer.h"
 #import "RTCPNack.h"
 #import "RTCPWire.h"
 
@@ -92,8 +93,13 @@ static inline bool ManifoldWebRTCIsLiveVerbose(void) {
 - (void)ingestRTP:(const uint8_t *)packet length:(size_t)length;
 - (void)ingestAudioRTP:(const uint8_t *)packet length:(size_t)length;
 - (void)enqueueAccessUnit:(const ManifoldH264AccessUnit *)accessUnit;
+- (void)enqueueHEVCAccessUnit:(const ManifoldHEVCAccessUnit *)accessUnit;
+- (BOOL)admitAccessUnitWithTimestamp:(uint32_t)timestamp keyframe:(BOOL)keyframe;
+- (void)decideCodecFromPacket:(const uint8_t *)packet length:(size_t)length;
+- (void)copyReceptionLocked:(ManifoldRTPReception *)rx;
 - (void)sendNackForSequences:(const uint16_t *)seqs count:(unsigned int)count ssrc:(uint32_t)ssrc;
 - (void)configureDepacketizerFromNegotiatedDescription;
+- (void)configureHEVCDepacketizerFromAnswer:(NSString *)answerSDP;
 - (void)resolveAudioNegotiationFromAnswer:(NSString *)answerSDP;
 - (void)logAudioTrackBinding;
 - (void)startRTPStatsTimer;
@@ -163,7 +169,7 @@ static ManifoldWHEPSession *ManifoldWHEPTrackLookup(int tr) {
 
 /// What the far end agreed to for the video stream we are about to receive.
 typedef struct {
-    int  payloadType;    ///< Negotiated H.264 PT, or -1 if this description has no H.264 rtpmap.
+    int  payloadType;    ///< The codec's PT, or -1 if this description has no rtpmap for it.
     BOOL acceptsNack;    ///< `a=rtcp-fb:<pt> nack` — per-packet RETRANSMISSION on request.
     BOOL acceptsPli;     ///< `a=rtcp-fb:<pt> nack pli` — whole-keyframe request. A different deal.
 } ManifoldWHEPVideoFeedback;
@@ -211,7 +217,7 @@ static NSArray<NSString *> *ManifoldWHEPSDPFields(NSString *value) {
 ///   * TOKENS ARE COMPARED AS TOKENS. `nack pli` CONTAINS "nack" but is a different agreement:
 ///     per-packet retransmission versus "ask me for a whole keyframe instead". A `contains:`
 ///     test conflates them, and the two have completely different consequences here.
-static ManifoldWHEPVideoFeedback ManifoldWHEPParseVideoFeedback(NSString *sdp) {
+static ManifoldWHEPVideoFeedback ManifoldWHEPParseVideoFeedback(NSString *sdp, NSString *codec) {
     ManifoldWHEPVideoFeedback result = { .payloadType = -1, .acceptsNack = NO, .acceptsPli = NO };
     if (sdp.length == 0) return result;
 
@@ -224,7 +230,7 @@ static ManifoldWHEPVideoFeedback ManifoldWHEPParseVideoFeedback(NSString *sdp) {
             ManifoldWHEPSDPFields([line substringFromIndex:@"a=rtpmap:".length]);
         if (fields.count < 2) continue;
         NSString *encoding = [fields[1] componentsSeparatedByString:@"/"].firstObject;
-        if ([encoding caseInsensitiveCompare:@"H264"] != NSOrderedSame) continue;
+        if ([encoding caseInsensitiveCompare:codec] != NSOrderedSame) continue;
         const int pt = fields[0].intValue;
         if (pt < 0 || pt > 127) continue;                 // not a payload type; keep looking
         result.payloadType = pt;
@@ -246,6 +252,42 @@ static ManifoldWHEPVideoFeedback ManifoldWHEPParseVideoFeedback(NSString *sdp) {
         else if (fields.count == 3 && [fields[2] isEqualToString:@"pli"]) result.acceptsPli = YES;
     }
     return result;
+}
+
+/// HEVC's counters in the shape every reader of this file already takes, so the loss lines, the PLI triggers
+/// and the diagnostics export are the same code on both codecs. "IDR" is then any random-access picture, "slice"
+/// any other, and `ppsSize` how many PPS are held, not bytes.
+static ManifoldH264DepacketizerStats ManifoldWHEPStatsFromHEVC(const ManifoldHEVCDepacketizerStats *h) {
+    const ManifoldHEVCAccessUnitBuilderStats *b = &h->builder;
+    return (ManifoldH264DepacketizerStats){
+        .rtp                             = h->rtp,
+        .nalSPS                          = b->nalSPS,
+        .nalPPS                          = b->nalPPS,
+        .nalIDR                          = b->nalIDR + b->nalCRA + b->nalBLA + b->nalReservedIRAP,
+        .nalSlice                        = b->nalTrailing + b->nalRASL + b->nalRADL,
+        .nalSEI                          = b->nalSEI,
+        .nalAUD                          = b->nalAUD,
+        .nalOther                        = b->nalVPS + b->nalOther + b->nalDroppedReserved + b->nalHigherLayer,
+        .nalUnsupported                  = h->paciDropped + h->packetsUnsupported,
+        .fuaPackets                      = h->fuPackets,
+        .fuaReassembled                  = h->fuReassembled,
+        .fuaDropped                      = h->fuDropped,
+        .accessUnits                     = b->accessUnits,
+        .keyframes                       = b->randomAccessUnits,
+        .accessUnitsOversize             = b->accessUnitsOversize,
+        .accessUnitsIncomplete           = b->accessUnitsIncomplete,
+        .accessUnitsIncompleteInterior   = b->accessUnitsIncompleteInterior,
+        .accessUnitsIncompleteHead       = b->accessUnitsIncompleteHead,
+        .accessUnitsIncompleteTail       = b->accessUnitsIncompleteTail,
+        .accessUnitsReference            = b->accessUnitsReference,
+        .accessUnitsDisposable           = b->accessUnitsDisposable,
+        .accessUnitsIncompleteReference  = b->accessUnitsIncompleteReference,
+        .accessUnitsIncompleteDisposable = b->accessUnitsIncompleteDisposable,
+        .accessUnitsIncompleteRefUnknown = b->accessUnitsIncompleteRefUnknown,
+        .keyframesIncomplete             = b->randomAccessUnitsIncomplete,
+        .spsSize                         = b->spsSize,
+        .ppsSize                         = b->ppsIdsHeld,
+    };
 }
 
 static NSString *ManifoldWHEPStateName(rtcState state) {
@@ -311,6 +353,27 @@ static const char *const kManifoldWHEPVideoMSection =
     "a=rtcp-fb:98 nack\n"
     "a=rtcp-fb:98 nack pli\n"
     "a=rtcp-fb:98 goog-remb\n";
+
+// The offer with H.265 in it (MANIFOLD_WHEP_HEVC=1, docs/HEVC_WHEP_PLAN.md §4). H.265 first, because the
+// order states a preference (RFC 3264 §6.1). `profile-id=1` alone: Cloudflare took it and answered with it for
+// a Main 10 stream too (§3 F2), so the profile here is not what decides whether a stream plays: its SPS is.
+// The H.264 lines are the ones above.
+#define MANIFOLD_WHEP_HEVC_PAYLOAD_TYPE 101
+static const int ManifoldWHEPOfferedH264PayloadType = 96;
+static const char *const kManifoldWHEPVideoMSectionWithHEVC =
+    "m=video 9 UDP/TLS/RTP/SAVPF 101 96\n"
+    "a=mid:0\n"
+    "a=recvonly\n"
+    "a=rtpmap:101 H265/90000\n"
+    "a=fmtp:101 level-id=180;profile-id=1;tier-flag=0;tx-mode=SRST\n"
+    "a=rtcp-fb:101 nack\n"
+    "a=rtcp-fb:101 nack pli\n"
+    "a=rtcp-fb:101 goog-remb\n"
+    "a=rtpmap:96 H264/90000\n"
+    "a=fmtp:96 profile-level-id=42e01f;packetization-mode=1;level-asymmetry-allowed=1\n"
+    "a=rtcp-fb:96 nack\n"
+    "a=rtcp-fb:96 nack pli\n"
+    "a=rtcp-fb:96 goog-remb\n";
 
 static const char *const kManifoldWHEPAudioMSection =
     "m=audio 9 UDP/TLS/RTP/SAVPF 111\n"
@@ -415,6 +478,12 @@ static void ManifoldWHEPAudioMessage(int tr, const char *message, int size, void
 static void ManifoldWHEPAccessUnitReady(const ManifoldH264AccessUnit *accessUnit, void *context) {
     ManifoldWHEPSession *session = (__bridge ManifoldWHEPSession *)context;
     [session enqueueAccessUnit:accessUnit];
+}
+
+/// The HEVC sibling, inside ManifoldRTPReceiverSubmit. Same contract.
+static void ManifoldWHEPHEVCAccessUnitReady(const ManifoldHEVCAccessUnit *accessUnit, void *context) {
+    ManifoldWHEPSession *session = (__bridge ManifoldWHEPSession *)context;
+    [session enqueueHEVCAccessUnit:accessUnit];
 }
 
 /// Fires INSIDE ManifoldH264DepacketizerSubmitRTP, on the network thread, with `_rtpLock` held.
@@ -528,8 +597,9 @@ static NSString *ManifoldWHEPDescribeReferenceCensus(const ManifoldH264Depacketi
 
     return [NSString stringWithFormat:
             @"reference census — encoder: %@ | SKIPPED %llu frame(s): %llu REFERENCE (%.1f%%) — "
-            @"each one poisons every later picture that references it, silently, with no decode "
-            @"error — %llu DISPOSABLE (%.1f%%) which cost only themselves, %llu unknown. %@",
+            @"each one costs every later picture that references it until the next keyframe (H.264 "
+            @"shows them damaged, with no decode error; HEVC fails the decode and waits) — "
+            @"%llu DISPOSABLE (%.1f%%) which cost only themselves, %llu unknown. %@",
             encoder, skipped,
             s->accessUnitsIncompleteReference,
             (double)s->accessUnitsIncompleteReference * 100.0 / (double)skipped,
@@ -704,6 +774,36 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
 #endif // MANIFOLD_WHEP_SR_PROBE
 
+@implementation ManifoldWHEPHEVCAccessUnit
+
+- (instancetype)initWithAccessUnit:(const ManifoldHEVCAccessUnit *)accessUnit {
+    if (!(self = [super init])) return nil;
+    const ManifoldHEVCAccessUnitContents *c = &accessUnit->contents;
+    _data = [NSData dataWithBytes:c->data length:c->size];
+    _vps  = c->vps ? [NSData dataWithBytes:c->vps length:c->vpsSize] : nil;
+    _sps  = c->sps ? [NSData dataWithBytes:c->sps length:c->spsSize] : nil;
+    // Packed as `data` is: a 4-byte big-endian length, then the NAL unit.
+    NSMutableArray<NSData *> *ppsList = [NSMutableArray arrayWithCapacity:c->ppsCount];
+    for (size_t at = 0; at + 4 <= c->ppsListSize; ) {
+        const uint8_t *p = c->ppsList + at;
+        const size_t n = (size_t)p[0] << 24 | (size_t)p[1] << 16 | (size_t)p[2] << 8 | (size_t)p[3];
+        at += 4;
+        if (n == 0 || n > c->ppsListSize - at) break;
+        [ppsList addObject:[NSData dataWithBytes:p + 4 length:n]];
+        at += n;
+    }
+    _ppsList = ppsList;
+    _parameterSetsChanged = c->parameterSetsChanged;
+    _keyframe             = accessUnit->keyframe;
+    _randomAccessType     = c->randomAccessType;
+    _rasl                 = c->rasl;
+    _rtpTimestamp         = accessUnit->rtpTimestamp;
+    if (c->hdr10SEI) _hdr10SEI = *c->hdr10SEI;
+    return self;
+}
+
+@end
+
 @implementation ManifoldWHEPSession {
     int  _pc;
     BOOL _closed;
@@ -729,6 +829,15 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     /// while a callback may be in flight.
     ManifoldH264Depacketizer *_depacketizer;
     os_unfair_lock _rtpLock;
+
+    /// NULL unless this session offered H.265. Same ownership and lock as `_depacketizer`. Both exist until
+    /// the first video packet says which codec it is; the other one then stays empty.
+    ManifoldHEVCDepacketizer *_hevcDepacketizer;
+    int  _hevcPayloadType;                  // the answer's, else the one we offered. Main, before media
+    /// H.264 from the start in a session that did not offer H.265. Under `_rtpLock`.
+    ManifoldWHEPVideoCodec _videoCodec;
+    uint64_t _packetsBeforeCodec;           // of a payload type that is neither codec's. Under `_rtpLock`
+    BOOL _loggedUndecidedCodec;             // main
 
     dispatch_queue_t _decodeQueue;
 
@@ -831,6 +940,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 @synthesize decodeQueue = _decodeQueue;
 
 + (nullable instancetype)sessionWithStunServer:(nullable NSString *)stunServer
+                                    offersHEVC:(BOOL)offersHEVC
                                          error:(NSString *_Nullable *_Nullable)outError {
     ManifoldWebRTCEnsureInitialized();
 
@@ -868,6 +978,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     ManifoldWHEPSession *session = [[self alloc] init];
     session->_pc = pc;
     session->_rtpLock = OS_UNFAIR_LOCK_INIT;
+    session->_videoCodec = offersHEVC ? ManifoldWHEPVideoCodecUndecided : ManifoldWHEPVideoCodecH264;
+    session->_hevcPayloadType = MANIFOLD_WHEP_HEVC_PAYLOAD_TYPE;
 #if DEBUG
     {
         const char *every = getenv("MANIFOLD_DEBUG_PLI_EVERY_S");
@@ -898,7 +1010,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // Recvonly media goes on NOW, before any offer can be generated. Doing it here rather
     // than in generateRecvOnlyOffer… makes the ordering structural: there is no code path
     // that produces an offer without media lines.
-    int videoTrack = rtcAddTrack(pc, kManifoldWHEPVideoMSection);
+    int videoTrack = rtcAddTrack(pc, offersHEVC ? kManifoldWHEPVideoMSectionWithHEVC : kManifoldWHEPVideoMSection);
     int audioTrack = rtcAddTrack(pc, kManifoldWHEPAudioMSection);
     if (videoTrack <= 0 || audioTrack <= 0) {
         if (outError) *outError = [NSString stringWithFormat:
@@ -961,6 +1073,18 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     ManifoldH264DepacketizerSetAccessUnitHandler(session->_depacketizer,
                                                  ManifoldWHEPAccessUnitReady,
                                                  (__bridge void *)session);
+    if (offersHEVC) {
+        session->_hevcDepacketizer = ManifoldHEVCDepacketizerCreate();
+        if (!session->_hevcDepacketizer) {
+            if (outError) *outError = @"failed to allocate the HEVC depacketizer";
+            [session close];
+            return nil;
+        }
+        ManifoldHEVCDepacketizerSetAccessUnitHandler(session->_hevcDepacketizer, ManifoldWHEPHEVCAccessUnitReady,
+                                                     (__bridge void *)session);
+        NSLog(@"[WHEP-BRIDGE] offering H.265 (pt %d, Main) and H.264 (pt 96) — the first video packet's "
+              @"payload type decides which one this session decodes", MANIFOLD_WHEP_HEVC_PAYLOAD_TYPE);
+    }
 
     [lock lock];
     [ManifoldWHEPTrackSessions() setObject:session forKey:@(videoTrack)];
@@ -1065,6 +1189,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // The answer is applied, so the video track's description is now the NEGOTIATED one and
     // the payload type in it is the one that will actually be on the wire.
     [self configureDepacketizerFromNegotiatedDescription];
+    if (_hevcDepacketizer) [self configureHEVCDepacketizerFromAnswer:answerSDP];
     [self resolveAudioNegotiationFromAnswer:answerSDP];
     [self startRTPStatsTimer];
     return YES;
@@ -1192,7 +1317,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         }
     }
 
-    const ManifoldWHEPVideoFeedback feedback = ManifoldWHEPParseVideoFeedback(description);
+    const ManifoldWHEPVideoFeedback feedback = ManifoldWHEPParseVideoFeedback(description, @"H264");
     const int payloadType = feedback.payloadType;
 
     // ── ARM THE REQUESTER ONLY IF THE SERVER AGREED TO IT ────────────────────────────
@@ -1252,6 +1377,55 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
           policy.controlGroupPerMille);
 }
 
+/// The HEVC half, from the RAW answer: `rtcGetTrackDescription` returns our own offer (docs/BUGS.md, *WHEP reads
+/// its own offer as the negotiated answer*), so nothing here reads it. Main, before media.
+///
+/// ⚠️ NOTHING HERE CHOOSES THE CODEC. A server's answer was seen to be the same whichever codec it then sent
+/// (docs/HEVC_WHEP_PLAN.md §3 F1). This only prepares the receiver for H.265 in case that is what arrives.
+- (void)configureHEVCDepacketizerFromAnswer:(NSString *)answerSDP {
+    // The video section alone: an rtcp-fb wildcard in another one is not about this track.
+    NSMutableArray<NSString *> *video = [NSMutableArray array];
+    BOOL inVideo = NO;
+    for (NSString *line in ManifoldWHEPSDPLines(answerSDP)) {
+        if ([line hasPrefix:@"m="]) inVideo = [line hasPrefix:@"m=video"];
+        if (inVideo) [video addObject:line];
+    }
+    const ManifoldWHEPVideoFeedback feedback =
+        ManifoldWHEPParseVideoFeedback([video componentsJoinedByString:@"\n"], @"H265");
+    if (feedback.payloadType >= 0) _hevcPayloadType = feedback.payloadType;
+
+    // RFC 7798 §7.1: greater than 0 means every NAL unit carries a decoding order number to remove.
+    NSInteger maxDONDiff = 0;
+    NSString *fmtp = [NSString stringWithFormat:@"a=fmtp:%d ", _hevcPayloadType];
+    for (NSString *line in video) {
+        if (![line hasPrefix:fmtp]) continue;
+        for (NSString *parameter in [[line substringFromIndex:fmtp.length] componentsSeparatedByString:@";"]) {
+            NSString *p = [parameter stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if ([p hasPrefix:@"sprop-max-don-diff="]) {
+                maxDONDiff = [p substringFromIndex:@"sprop-max-don-diff=".length].integerValue;
+            }
+        }
+    }
+
+    const ManifoldRTPLossPolicy policy = ManifoldRTPDefaultLossPolicy();
+    os_unfair_lock_lock(&_rtpLock);
+    if (_hevcDepacketizer) {
+        ManifoldRTPReceiver *receiver = ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer);
+        ManifoldRTPReceiverSetPayloadType(receiver, _hevcPayloadType);
+        ManifoldRTPReceiverSetLossPolicy(receiver, &policy);
+        ManifoldRTPReceiverSetNackRequestHandler(receiver, feedback.acceptsNack ? ManifoldWHEPNackReady : NULL,
+                                                 (__bridge void *)self);
+        ManifoldHEVCDepacketizerSetMaxDONDiff(_hevcDepacketizer, maxDONDiff > 0 ? (unsigned int)maxDONDiff : 0);
+    }
+    os_unfair_lock_unlock(&_rtpLock);
+
+    NSLog(@"[WHEP-RTP] H.265 in the answer: %@ | if it is sent: nack=%@ pli=%@ max-don-diff=%ld",
+          feedback.payloadType >= 0 ? [NSString stringWithFormat:@"payload type %d", feedback.payloadType]
+                                    : @"no — expecting H.264",
+          feedback.acceptsNack ? @"ARMED (server agreed)" : @"off (server did not agree)",
+          feedback.acceptsPli ? @"yes" : @"no", (long)maxDONDiff);
+}
+
 /// Seed the round trip from the WHEP signalling POST, for the window before the first probe lands.
 ///
 /// ⚠️ THE RAW MEASUREMENT IS PASSED THROUGH. The depacketizer owns the discount that accounts for
@@ -1260,6 +1434,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     if (ms <= 0 || !_depacketizer) return;
     os_unfair_lock_lock(&_rtpLock);
     ManifoldH264DepacketizerSeedSignallingRttUs(_depacketizer, (uint64_t)(ms * 1000.0));
+    ManifoldRTPReceiverSeedSignallingRttUs(ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer), (uint64_t)(ms * 1000.0));
     os_unfair_lock_unlock(&_rtpLock);
     NSLog(@"[WHEP-RTP] RTT seeded at %.1f ms from the signaling POST (COARSE — an HTTPS round "
           @"trip overstates the media path, and nothing better is obtainable — see "
@@ -1533,7 +1708,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
     ManifoldRTPReception rx;
     os_unfair_lock_lock(&_rtpLock);
-    ManifoldH264DepacketizerCopyReception(_depacketizer, &rx);
+    [self copyReceptionLocked:&rx];
     os_unfair_lock_unlock(&_rtpLock);
 
     ManifoldRTCPSenderReport sr;
@@ -1629,8 +1804,48 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
     // libdatachannel's track thread. See the callback comment above: no hop, no logging.
     os_unfair_lock_lock(&_rtpLock);
-    if (_depacketizer) ManifoldH264DepacketizerSubmitRTP(_depacketizer, packet, length);
+    if (_videoCodec == ManifoldWHEPVideoCodecUndecided) [self decideCodecFromPacket:packet length:length];
+    if (_videoCodec == ManifoldWHEPVideoCodecHEVC) {
+        ManifoldRTPReceiverSubmit(ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer), packet, length);
+    } else if (_videoCodec == ManifoldWHEPVideoCodecH264 && _depacketizer) {
+        ManifoldH264DepacketizerSubmitRTP(_depacketizer, packet, length);
+    }
     os_unfair_lock_unlock(&_rtpLock);
+}
+
+/// Network thread, `_rtpLock` held, for each packet until one names a codec. Only in a session that offered
+/// H.265. A payload type that is neither codec's (a retransmission or padding stream) decides nothing.
+- (void)decideCodecFromPacket:(const uint8_t *)packet length:(size_t)length {
+    if (length < 12 || (packet[0] >> 6) != 2 || !_hevcDepacketizer) return;
+    const int pt = packet[1] & 0x7F;
+    if (pt == _hevcPayloadType || pt == MANIFOLD_WHEP_HEVC_PAYLOAD_TYPE) {
+        _videoCodec = ManifoldWHEPVideoCodecHEVC;
+        // A sender uses the payload types of the description it was given: ours (RFC 3264 §5.1).
+        ManifoldRTPReceiverSetPayloadType(ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer), pt);
+    } else if (pt == ManifoldWHEPOfferedH264PayloadType) {
+        _videoCodec = ManifoldWHEPVideoCodecH264;
+    } else {
+        _packetsBeforeCodec++;
+        return;
+    }
+    const ManifoldWHEPVideoCodec codec = _videoCodec;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_closed) return;
+        NSLog(@"[WHEP-RTP] codec: %@ — the first video packet is payload type %d",
+              codec == ManifoldWHEPVideoCodecHEVC ? @"HEVC" : @"H.264", pt);
+        if (strongSelf.onVideoCodec) strongSelf.onVideoCodec(codec);
+    });
+}
+
+/// The active codec's reception. `_rtpLock` held.
+- (void)copyReceptionLocked:(ManifoldRTPReception *)rx {
+    if (_videoCodec == ManifoldWHEPVideoCodecHEVC) {
+        ManifoldRTPReceiverCopyReception(ManifoldHEVCDepacketizerReceiver(_hevcDepacketizer), rx);
+    } else {
+        ManifoldH264DepacketizerCopyReception(_depacketizer, rx);
+    }
 }
 
 /// RFC 3550 header parse + RFC 7587 payload hand-off. Network thread; no hop, no logging.
@@ -1755,16 +1970,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         self.onVideoAccessUnit;   // atomic property: safe to read from this thread
     if (!handler || accessUnit->size == 0) return;
 
-    // BACKPRESSURE. dispatch_async has no bound, so a decoder that falls behind would grow
-    // the queue until memory ran out. Shed non-keyframes instead — a dropped P-frame costs
-    // one glitch, a dropped IDR costs everything until the next one, so keyframes always go
-    // through however deep the backlog is.
-    static const int kMaxPendingAccessUnits = 8;
-    if (atomic_load_explicit(&_pendingAccessUnits, memory_order_relaxed) >= kMaxPendingAccessUnits &&
-        !accessUnit->keyframe) {
-        _accessUnitsDroppedBusy++;
-        return;
-    }
+    if (![self admitAccessUnitWithTimestamp:accessUnit->rtpTimestamp keyframe:accessUnit->keyframe]) return;
 
     NSData *avcc = [NSData dataWithBytes:accessUnit->data length:accessUnit->size];
     NSData *sps  = accessUnit->sps ? [NSData dataWithBytes:accessUnit->sps length:accessUnit->spsSize] : nil;
@@ -1772,6 +1978,40 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     const BOOL     changed   = accessUnit->parameterSetsChanged;
     const BOOL     keyframe  = accessUnit->keyframe;
     const uint32_t timestamp = accessUnit->rtpTimestamp;
+
+    // The block retains `handler`, so a decoder torn down mid-flight stays alive until the
+    // last queued frame has run. That is deliberate: the alternative is a use-after-free.
+    dispatch_async(_decodeQueue, ^{
+        handler(avcc, sps, pps, changed, keyframe, timestamp);
+        atomic_fetch_sub_explicit(&self->_pendingAccessUnits, 1, memory_order_relaxed);
+    });
+}
+
+/// The same for HEVC. Network thread, `_rtpLock` held.
+- (void)enqueueHEVCAccessUnit:(const ManifoldHEVCAccessUnit *)accessUnit {
+    void (^handler)(ManifoldWHEPHEVCAccessUnit *) = self.onHEVCAccessUnit;   // atomic, likewise
+    if (!handler || accessUnit->contents.size == 0) return;
+    if (![self admitAccessUnitWithTimestamp:accessUnit->rtpTimestamp keyframe:accessUnit->keyframe]) return;
+
+    ManifoldWHEPHEVCAccessUnit *copy = [[ManifoldWHEPHEVCAccessUnit alloc] initWithAccessUnit:accessUnit];
+    dispatch_async(_decodeQueue, ^{
+        handler(copy);
+        atomic_fetch_sub_explicit(&self->_pendingAccessUnits, 1, memory_order_relaxed);
+    });
+}
+
+/// What both codecs do before an access unit goes to the decode queue: shed it if the queue is behind, and
+/// otherwise stamp it. NO means shed. A YES has counted it as pending: the caller must dispatch it.
+- (BOOL)admitAccessUnitWithTimestamp:(uint32_t)timestamp keyframe:(BOOL)keyframe {
+    // BACKPRESSURE. dispatch_async has no bound, so a decoder that falls behind would grow
+    // the queue until memory ran out. Shed non-keyframes instead — a dropped P-frame costs
+    // one glitch, a dropped IDR costs everything until the next one, so keyframes always go
+    // through however deep the backlog is.
+    static const int kMaxPendingAccessUnits = 8;
+    if (atomic_load_explicit(&_pendingAccessUnits, memory_order_relaxed) >= kMaxPendingAccessUnits && !keyframe) {
+        _accessUnitsDroppedBusy++;
+        return NO;
+    }
     if (keyframe) atomic_store_explicit(&_lastKeyframeAtNs, ManifoldWHEPNowNs(), memory_order_relaxed);
 
 #if MANIFOLD_WHEP_SR_PROBE
@@ -1787,19 +2027,19 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
     _accessUnitsHandedOff++;
     atomic_fetch_add_explicit(&_pendingAccessUnits, 1, memory_order_relaxed);
-
-    // The block retains `handler`, so a decoder torn down mid-flight stays alive until the
-    // last queued frame has run. That is deliberate: the alternative is a use-after-free.
-    dispatch_async(_decodeQueue, ^{
-        handler(avcc, sps, pps, changed, keyframe, timestamp);
-        atomic_fetch_sub_explicit(&self->_pendingAccessUnits, 1, memory_order_relaxed);
-    });
+    return YES;
 }
 
 - (ManifoldH264DepacketizerStats)snapshotStats {
     ManifoldH264DepacketizerStats stats;
     os_unfair_lock_lock(&_rtpLock);
-    ManifoldH264DepacketizerCopyStats(_depacketizer, &stats);
+    if (_videoCodec == ManifoldWHEPVideoCodecHEVC) {
+        ManifoldHEVCDepacketizerStats hevc;
+        ManifoldHEVCDepacketizerCopyStats(_hevcDepacketizer, &hevc);
+        stats = ManifoldWHEPStatsFromHEVC(&hevc);
+    } else {
+        ManifoldH264DepacketizerCopyStats(_depacketizer, &stats);
+    }
     os_unfair_lock_unlock(&_rtpLock);
     return stats;
 }
@@ -1862,7 +2102,14 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
     os_unfair_lock_lock(&_rtpLock);
     const uint64_t handedOff = _accessUnitsHandedOff, droppedBusy = _accessUnitsDroppedBusy;
+    const BOOL hevc = _videoCodec == ManifoldWHEPVideoCodecHEVC;
+    const uint64_t undecidedPackets = _videoCodec == ManifoldWHEPVideoCodecUndecided ? _packetsBeforeCodec : 0;
     os_unfair_lock_unlock(&_rtpLock);
+    if (undecidedPackets > 0 && !_loggedUndecidedCodec) {
+        _loggedUndecidedCodec = YES;
+        NSLog(@"[WHEP-RTP] WARNING: %llu video packet(s) and none of H.265's or H.264's payload type — "
+              @"no codec decided, so nothing is decoded yet", undecidedPackets);
+    }
     const uint64_t handedOffDelta = handedOff - _previousHandedOff;
     const uint64_t droppedBusyDelta = droppedBusy - _previousDroppedBusy;
     _previousHandedOff = handedOff;
@@ -1887,8 +2134,12 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
     if (!_loggedParameterSets && now.spsSize > 0 && now.ppsSize > 0) {
         _loggedParameterSets = YES;
-        NSLog(@"[WHEP-RTP] parameter sets captured — SPS %zu bytes, PPS %zu bytes "
-              @"(held out-of-band for the format description in step 3b)", now.spsSize, now.ppsSize);
+        if (hevc) {
+            NSLog(@"[WHEP-RTP] HEVC parameter sets captured — SPS %zu bytes, %zu PPS", now.spsSize, now.ppsSize);
+        } else {
+            NSLog(@"[WHEP-RTP] parameter sets captured — SPS %zu bytes, PPS %zu bytes "
+                  @"(held out-of-band for the format description in step 3b)", now.spsSize, now.ppsSize);
+        }
     }
     if (!_loggedFirstKeyframe && now.keyframes > 0) {
         _loggedFirstKeyframe = YES;
@@ -2070,7 +2321,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // nothing to name in the PLI — and nothing to be missing a keyframe of either.
     ManifoldRTPReception rx;
     os_unfair_lock_lock(&_rtpLock);
-    ManifoldH264DepacketizerCopyReception(_depacketizer, &rx);
+    [self copyReceptionLocked:&rx];
     os_unfair_lock_unlock(&_rtpLock);
     if (!rx.haveSSRC) return NO;
 
@@ -2144,38 +2395,26 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
 - (nullable NSString *)arrivalLatencySummary {
     if (!_depacketizer) return nil;
-    ManifoldH264DepacketizerStats stats;
-    os_unfair_lock_lock(&_rtpLock);
-    ManifoldH264DepacketizerCopyStats(_depacketizer, &stats);
-    os_unfair_lock_unlock(&_rtpLock);
+    const ManifoldH264DepacketizerStats stats = [self snapshotStats];
     return ManifoldWHEPDescribeLatencyHistograms(&stats);
 }
 
 - (nullable NSString *)nackBenefitSummary {
     if (!_depacketizer) return nil;
-    ManifoldH264DepacketizerStats stats;
-    os_unfair_lock_lock(&_rtpLock);
-    ManifoldH264DepacketizerCopyStats(_depacketizer, &stats);
-    os_unfair_lock_unlock(&_rtpLock);
+    const ManifoldH264DepacketizerStats stats = [self snapshotStats];
     return ManifoldWHEPDescribeNackBenefit(&stats);
 }
 
 - (nullable NSString *)referenceCensusSummary {
     if (!_depacketizer) return nil;
-    ManifoldH264DepacketizerStats stats;
-    os_unfair_lock_lock(&_rtpLock);
-    ManifoldH264DepacketizerCopyStats(_depacketizer, &stats);
-    os_unfair_lock_unlock(&_rtpLock);
+    const ManifoldH264DepacketizerStats stats = [self snapshotStats];
     if (stats.rtp.packetsReceived == 0) return nil;
     return ManifoldWHEPDescribeReferenceCensus(&stats);
 }
 
 - (nullable NSString *)roundTripSummary {
     if (!_depacketizer) return nil;
-    ManifoldH264DepacketizerStats stats;
-    os_unfair_lock_lock(&_rtpLock);
-    ManifoldH264DepacketizerCopyStats(_depacketizer, &stats);
-    os_unfair_lock_unlock(&_rtpLock);
+    const ManifoldH264DepacketizerStats stats = [self snapshotStats];
     return ManifoldWHEPDescribeRtt(&stats);
 }
 
@@ -2301,6 +2540,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // blocks hold the handler, and by extension the decoder — which is why the Swift side
     // tears the decoder down with `decodeQueue.async`, behind them, rather than inline.
     self.onVideoAccessUnit = nil;
+    self.onHEVCAccessUnit = nil;
+    self.onVideoCodec = nil;
     self.onAudioPacket = nil;   // same reason: the network thread must not reach a torn-down sink
     self.onSenderReport = nil;
 
@@ -2310,10 +2551,16 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     os_unfair_lock_lock(&_rtpLock);
     ManifoldH264Depacketizer *depacketizer = _depacketizer;
     _depacketizer = NULL;
+    ManifoldHEVCDepacketizer *hevcDepacketizer = _hevcDepacketizer;
+    _hevcDepacketizer = NULL;
     os_unfair_lock_unlock(&_rtpLock);
     if (depacketizer) {
         ManifoldH264DepacketizerFlush(depacketizer);
         ManifoldH264DepacketizerDestroy(depacketizer);
+    }
+    if (hevcDepacketizer) {
+        ManifoldRTPReceiverFlush(ManifoldHEVCDepacketizerReceiver(hevcDepacketizer));
+        ManifoldHEVCDepacketizerDestroy(hevcDepacketizer);
     }
 
     if (_pc > 0) {
@@ -2347,6 +2594,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
     if (_statsTimer) dispatch_source_cancel(_statsTimer);
     if (_depacketizer) ManifoldH264DepacketizerDestroy(_depacketizer);
+    if (_hevcDepacketizer) ManifoldHEVCDepacketizerDestroy(_hevcDepacketizer);
 }
 
 @end

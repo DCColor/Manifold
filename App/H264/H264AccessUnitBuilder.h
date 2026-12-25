@@ -173,7 +173,9 @@ typedef struct {
     /// transport can report damage for a frame that then turns out to have NO surviving picture
     /// data at all — every slice lost, only its parameter sets received. There is no frame to
     /// discard in that case and nothing was skipped, so nothing is counted, and the identity
-    /// stays exact instead of accumulating a discrepancy nobody could later explain.
+    /// stays exact instead of accumulating a discrepancy nobody could later explain. (A slice of
+    /// which only some FRAGMENTS arrived is not that case: see
+    /// `ManifoldH264AccessUnitBuilderNoteLostSlice`.)
     uint64_t accessUnitsIncomplete;
     uint64_t accessUnitsIncompleteInterior;
     uint64_t accessUnitsIncompleteHead;
@@ -309,6 +311,20 @@ void ManifoldH264AccessUnitBuilderMarkAccessUnitDamaged(ManifoldH264AccessUnitBu
 /// True when the AU under construction has been marked damaged and will be discarded at the next
 /// Flush. Lets a transport avoid re-counting the same frame from two different detections.
 bool ManifoldH264AccessUnitBuilderIsAccessUnitDamaged(const ManifoldH264AccessUnitBuilder *builder);
+
+/// ── A SLICE OF THE ACCESS UNIT NOW BEING BUILT ARRIVED IN PART, AND WILL NEVER BE WHOLE ────
+///
+/// `nalHeader` is the slice's NAL header byte, which every one of its fragments states. Nothing is
+/// appended, but the slice still COUNTS: it opens the access unit if nothing else has, and says whether
+/// it was a keyframe and a reference picture. Without this, a frame sent as ONE slice that lost a
+/// fragment left no trace: no access unit opened, nothing was counted, and a lost keyframe asked for no
+/// replacement (docs/HEVC_WHEP_PLAN.md §4, Stage 3).
+///
+/// THE CALLER MUST ALSO MARK THE ACCESS UNIT DAMAGED: only the transport knows where the hole was.
+/// Types other than 1 and 5 are ignored. So is a fragment whose access unit has already closed (a late
+/// retransmission): its timestamp is not newer than the last one opened, and that frame was counted then.
+void ManifoldH264AccessUnitBuilderNoteLostSlice(ManifoldH264AccessUnitBuilder *builder,
+                                                uint8_t nalHeader, uint32_t timestamp);
 
 /// Closes and emits the open access unit, if any. No-op when none is open, so it
 /// is safe to call on every possible boundary signal. Also the end-of-stream call.

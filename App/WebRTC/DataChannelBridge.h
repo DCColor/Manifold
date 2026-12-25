@@ -34,6 +34,8 @@
 
 #import <Foundation/Foundation.h>
 
+#import "HEVCAccessUnitBuilder.h"   // ManifoldHEVCHDR10SEI (pure C, no libdatachannel)
+
 NS_ASSUME_NONNULL_BEGIN
 
 /// Turns this file's per-second lines on (`[WHEP-RTP] +Ns`, `[WHEP-AUDIO] rtp`, the per-SR
@@ -78,6 +80,32 @@ typedef struct {
     uint32_t videoOrigin;
 } ManifoldWHEPSenderReport;
 
+/// The codec the server is sending, decided from the first video RTP packet's payload type.
+typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
+    ManifoldWHEPVideoCodecUndecided = 0,   ///< H.265 was offered and no video packet has arrived yet.
+    ManifoldWHEPVideoCodecH264      = 1,
+    ManifoldWHEPVideoCodecHEVC      = 2,
+};
+
+/// One complete HEVC access unit, copied out of the depacketizer. The H.264 callback's fields, and the
+/// ones HEVC adds (HEVCAccessUnitBuilder.h describes each).
+@interface ManifoldWHEPHEVCAccessUnit : NSObject
+/// Length-prefixed (4-byte big-endian) NAL units, without the parameter sets.
+@property (nonatomic, readonly) NSData *data;
+@property (nonatomic, readonly, nullable) NSData *vps;
+@property (nonatomic, readonly, nullable) NSData *sps;
+/// Every PPS the stream holds, in id order. Empty until one has arrived.
+@property (nonatomic, readonly) NSArray<NSData *> *ppsList;
+@property (nonatomic, readonly) BOOL parameterSetsChanged;
+/// Any random-access picture (16–23), not only an IDR.
+@property (nonatomic, readonly) BOOL keyframe;
+@property (nonatomic, readonly) uint8_t randomAccessType;
+@property (nonatomic, readonly) BOOL rasl;
+@property (nonatomic, readonly) uint32_t rtpTimestamp;
+/// The stream's latest HDR10 SEI. All zero (`hasMDCV`, `hasCLL` false) when none has been read.
+@property (nonatomic, readonly) ManifoldHEVCHDR10SEI hdr10SEI;
+@end
+
 /// One WHEP playback session's WebRTC half: a receive-only PeerConnection that produces an
 /// offer and consumes an answer. It does NO networking of its own beyond ICE/DTLS — the
 /// SDP exchange is plain HTTP and belongs to the caller (see WHEPClient.swift).
@@ -101,7 +129,10 @@ typedef struct {
 ///                   returns its own candidates in the answer, and on many networks host
 ///                   candidates plus those are sufficient. Try nil first; add a STUN server
 ///                   if ICE fails to find a working pair.
+/// @param offersHEVC Offer H.265 (Main, `profile-id=1`) and H.264, and take whichever the server sends.
+///                   NO offers what Manifold always has, and nothing about HEVC exists in the session.
 + (nullable instancetype)sessionWithStunServer:(nullable NSString *)stunServer
+                                    offersHEVC:(BOOL)offersHEVC
                                          error:(NSString *_Nullable *_Nullable)outError;
 
 /// Fires on the MAIN queue for every PeerConnection state transition.
@@ -158,6 +189,13 @@ typedef struct {
                                                      BOOL parameterSetsChanged,
                                                      BOOL keyframe,
                                                      uint32_t rtpTimestamp);
+
+/// `onVideoAccessUnit` for an HEVC stream: same queue, same order, same rules. Only one of the two ever
+/// fires in a session. SET THIS BEFORE -setRemoteAnswer:, for the same reason. Atomic, likewise.
+@property (copy, nullable) void (^onHEVCAccessUnit)(ManifoldWHEPHEVCAccessUnit *accessUnit);
+
+/// Fires once on the MAIN queue when the codec is decided. Only in a session that offers H.265.
+@property (nonatomic, copy, nullable) void (^onVideoCodec)(ManifoldWHEPVideoCodec codec);
 
 #pragma mark - Inbound audio (RTP → Opus packets)
 

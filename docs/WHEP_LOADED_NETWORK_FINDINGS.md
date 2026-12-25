@@ -983,6 +983,13 @@ is the evidence that reopens it. The counters are `accessUnitsIncompleteReferenc
 `…Disposable` / `…RefUnknown` and their emitted counterparts, defined in
 `H264AccessUnitBuilder.h`.
 
+### 13.6a HEVC does not tear: it freezes (2026-12-24)
+
+This section describes H.264. For HEVC, VideoToolbox does raise an error (-12909) on the first picture whose reference is missing, so
+`LiveVideoDecoder` waits for the next keyframe. On the same local loss with retransmission blocked, HEVC showed 0 damaged pictures and froze for
+up to two keyframe intervals; H.264 showed 332 damaged of 758 (`HEVC_WHEP_PLAN.md`, Stage 3 results). Measured on one Mac and one encoder
+per codec. The H.264 decision above stands.
+
 ### 13.7 What was NOT done, and is still on the board
 
 Both halves of this are consequences of a high skip rate, and the skip rate is high for a
