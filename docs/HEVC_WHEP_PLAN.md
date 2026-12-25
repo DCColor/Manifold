@@ -404,8 +404,8 @@ distinct picture on SDI was hashed, and compared with a clean run of the same cl
   keyframe. The longest freezes are two keyframe intervals: the next keyframe was hit as well. 15 loss replays through `LiveVideoDecoder`
   itself agree: 0 wrong frames shown.
 - **H.264 shows damaged frames after a skipped one,** the behavior shipped on purpose (`WHEP_LOADED_NETWORK_FINDINGS.md` §13). Not changed.
-- So the two codecs behave differently under the same loss: HEVC freezes where H.264 tears. NACK repair, which this test disables, is
-  what makes either rare.
+- So the two codecs behave differently under the same loss: HEVC freezes where H.264 tears. This test disables NACK
+  repair, but repair would not have saved these frames: see *Repaired packets do not save their frame* below.
 
 **File playback is unchanged.** `b9d360c`, `4e28583` and Stage 3 are byte-identical over 396 captures: 11 files (limited and full-range H.264
 and HEVC, ProRes 422 and 4444, DNxHR in MXF), Range Auto, Legal and Full, playback and scrub. Now a standing check: CLAUDE.md,
@@ -433,14 +433,14 @@ Sync clip until 19:24:01, except DCC Live from 19:22:41 to 19:23:02; then real f
 - **Decode:** the first video packet was pt 101. 14,387 access units, 14,174 frames, native `x420`. 14 decode errors, all −12909 (a missing
   reference); 181 frames were dropped waiting for a keyframe, and 18 came before the first one.
 - **Loss:** 405,323 video packets, 60 lost, 56 recovered by NACK, 4 never. **21 frames were still skipped**, more than the 4 missing packets
-  can explain, so some repairs did not save their frame. Why is not established: for Stage 5.
+  can explain, so some repairs did not save their frame (why: *Repaired packets do not save their frame*, below).
 - **Freezes:** 14, each from the failed frame to the next keyframe: 0.15 to 0.95 s, 8.3 s in total. All 14 PLIs were followed by a keyframe
   (586 ms on average), which 1 s keyframes would bring anyway.
 - **Buffer:** median 0.282 s (target 0.300), minimum 0: it ran empty at the freezes.
 - **Audio:** 2 sequence gaps, 0 failed. Audio clock against the video clock after the first 30 s: mean 0.0 ms, −32.8 to +7.7 ms.
   **Flash to beep was not measured:** the SDI capture was refused (below).
 - **Header:** Rec. 709, limited, from the stream's SPS. Frame rate 23.974, measured.
-- **Found on the way, not from Stage 3:** stopping SDI output froze the window's picture (`BUGS.md`, *Stopping DeckLink output during a live
+- **Found on the way, not from Stage 3:** stopping SDI output froze the window's picture (fixed since; `BUGS.md`, *Stopping DeckLink output during a live
   stream freezes the window's picture*). The window's picture was therefore not seen for most of this run. The figures above come from the
   log, not the screen.
 
@@ -459,11 +459,32 @@ main10, CBR 6000, keyint 1 s, P010, Rec. 2100 PQ partial, 23.976, Opus 256.
   −14.9 to +4.9 ms after the first 30 s.
 - **No HDR10 SEI** in the stream, so there is no mastering display or MaxCLL (§5).
 
+**Repaired packets do not save their frame (read from both runs' logs and the code, 2026-12-24; not changed).** The repairs were on time and
+were thrown away.
+
+| | Lost | Asked for, arrived | Not asked, arrived | Arrival after the loss was seen: mean, longest | Frames skipped |
+|---|---|---|---|---|---|
+| Run A | 60 | 54 of 54 | 2 of 6 | 11.2 ms, 80.7 ms | 21 |
+| Run B | 62 | 56 of 56 | 2 of 6 | 26.8 ms, 52.6 ms | 20 |
+
+- **Not late:** every repair came well inside the 300 ms playout buffer.
+- **Why they do not help:** `RTPReceiver.c` has no reorder queue. On a gap it drops the part-built NAL and marks the frame damaged at once,
+  before a repair can arrive. The repaired packet is counted as recovered, but its frame is already lost.
+- **The 4 that never arrived in each run were never asked for:** one missing packet in ten is deliberately not requested, as a control group
+  (`MD_DEFAULT_CONTROL_PER_MILLE`).
+- **H.264 is the same:** same receiver, same rule, same skipped frames. The difference comes after: H.264 decodes on and tears, HEVC waits
+  for a keyframe. `WHEP_LOADED_NETWORK_FINDINGS.md` §13.7 already names the remedy.
+- **Proposed, not started:** a bounded reorder buffer that holds packets after a gap until the repair arrives or a deadline inside the playout
+  buffer passes. In these two runs it could have saved most of the skipped frames, for both codecs. With it, the control group would cost
+  real frames and should go.
+
 **Still to do:**
 - **A/V sync for HEVC (open; skipped 2026-12-24 by decision):** a separate short run with the sync clip, flash against beep measured from the SDI capture. OBS must first release the
   card's input: its "Decklink" source in the scene DCC Live holds it (`EnableVideoInput` returns 0x80000009).
 - **On the ASUS (away):** the SDR byte check of the window's pixels, HEVC over WHEP, 4:2:0 and 4:2:2. The display readback above is the
   app's own output, not what the display is sent. The LG is not a substitute.
+- **With the second display (away):** move the window between displays while SDI output starts, runs and stops, on a live stream
+  (`BUGS.md`, *Stopping DeckLink output during a live stream freezes the window's picture*).
 
 Evidence: `~/Code/_scratch/manifold-hevc-stage3` and `~/Code/_scratch/manifold-file-identity`.
 
@@ -501,7 +522,8 @@ Evidence: `~/Code/_scratch/manifold-hevc-stage3` and `~/Code/_scratch/manifold-f
 - **Freeze or tear, for HEVC (Robbie decides).** HEVC freezes to the next keyframe after a lost reference; H.264 tears (Stage 3
   results). Robbie compares freezing and tearing side by side for HEVC, on the same recorded loss, and decides which ships. The
   freeze stays until then. VideoToolbox refuses a frame whose reference is missing (−12909), so whether HEVC can be made to tear
-  is not established: that is the first thing to find out. H.264 is not part of this comparison.
+  is not established: that is the first thing to find out. H.264 is not part of this comparison. A reorder buffer (Stage 3 results,
+  *Repaired packets do not save their frame*) would make both rarer, so decide on it first.
 - **A reordering sender** (`max_num_reorder_pics` > 0), to decide whether Stage 1's refusal can become play. Today's
   WHEP path assumes decode order is output order for H.264 too; Cloudflare broke on B-frames before (§13.4).
 - **Gate:** written findings; the refusal kept or lifted by decision; freeze or tear for HEVC decided.

@@ -1409,6 +1409,7 @@ final class MetalVideoRenderer {
     func hostViewDidMoveToWindow() {
         sampleHeadroom(context: "window on screen")
         retargetDisplayLink(reason: "window shown")
+        windowVisibilityChanged()
         guard displayTransform == .reference else { return }
         publishColorState()
         sourceColorStateChanged()
@@ -1475,6 +1476,10 @@ final class MetalVideoRenderer {
         linkTargetObservers.append(nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                   object: nil, queue: .main) { [weak self] _ in
             self?.retargetDisplayLink(reason: "display reconfiguration")
+        })
+        linkTargetObservers.append(nc.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, let w = note.object as? NSWindow, w === self.hostView?.window else { return }
+            self.windowVisibilityChanged()
         })
     }
 
@@ -3728,7 +3733,17 @@ final class MetalVideoRenderer {
         if Self.pacerPresentNoTx {
             presentGateLock.lock(); let pacerOn = pacerPresentsActive; presentGateLock.unlock()
             let wantTransaction = WindowPresentTiming.optionBPresentsWithTransaction(pacerPresenting: pacerOn)
-            if metalLayer.presentsWithTransaction != wantTransaction { metalLayer.presentsWithTransaction = wantTransaction }
+            // ⚠️ IN ITS OWN TRANSACTION, ALWAYS. Written bare, this property opens an IMPLICIT transaction on this thread, and a
+            // display-link or pacer thread has no run loop to commit it. Every later `CATransaction.commit()` here is then nested in
+            // it and reaches nothing: the first link tick after DeckLink output stopped froze a live stream's picture for good, with
+            // every present reported as made (0.9.5 to 1.0; docs/BUGS.md 2026-12-24, WINDOW_PRESENT_PATH.md §7.3's secondary suspect).
+            // `drawableSize` below opens none (measured). Any other layer property written on this thread belongs in a transaction too.
+            if metalLayer.presentsWithTransaction != wantTransaction {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                metalLayer.presentsWithTransaction = wantTransaction
+                CATransaction.commit()
+            }
         }
         if let drawableSize, metalLayer.drawableSize != drawableSize {
             metalLayer.drawableSize = drawableSize
@@ -4117,6 +4132,40 @@ final class MetalVideoRenderer {
     private var presentedWindowStartNs: UInt64 = 0
     private var lastPresentedPts: Double = -1
 
+    // MARK: Pictures that reach the screen (`ScreenPresentWatch`; docs/BUGS.md 2026-12-24)
+
+    private let screenWatchLock = NSLock()               // leaf
+    private var screenWatch = ScreenPresentWatch()       // screenWatchLock
+    private var screenShownLogged = 0                    // render thread: `shown` at the last [Play] line
+
+    /// RENDER THREAD, before the present: count this present, and count it as shown when Core Animation says it reached the screen.
+    /// A `presentedTime` of 0 is a picture that did not.
+    private func watchPresent(of drawable: CAMetalDrawable) {
+        drawable.addPresentedHandler { [weak self] d in
+            guard let self, d.presentedTime > 0 else { return }
+            self.screenWatchLock.lock(); let e = self.screenWatch.noteShown(at: d.presentedTime); self.screenWatchLock.unlock()
+            if let e { Self.logScreenEvent(e) }
+        }
+        screenWatchLock.lock(); let e = screenWatch.notePresent(at: CACurrentMediaTime()); screenWatchLock.unlock()
+        if let e { Self.logScreenEvent(e) }
+    }
+
+    private static func logScreenEvent(_ e: ScreenPresentWatch.Event) {
+        switch e {
+        case .stopped(let n, let s):
+            PlaybackCounters.addScreenStop()
+            NSLog("[SCREEN] ⚠️ PICTURES STOPPED REACHING THE SCREEN — %d presents in %.1f s and none was shown; the window holds an old picture", n, s)
+        case .resumed(let s):
+            NSLog("[SCREEN] pictures reach the screen again, %.1f s after the last one", s)
+        }
+    }
+
+    /// MAIN. The host window's visibility: a covered or minimized window's pictures need not be shown, so they are not judged.
+    private func windowVisibilityChanged() {
+        let v = hostView?.window?.occlusionState.contains(.visible) ?? false
+        screenWatchLock.lock(); screenWatch.setVisible(v); screenWatchLock.unlock()
+    }
+
     private func tickPresentedFPS(_ pts: Double) {
         if pts != lastPresentedPts {
             lastPresentedPts = pts
@@ -4128,9 +4177,12 @@ final class MetalVideoRenderer {
         if elapsed >= 1_000_000_000 {
             presentedFPS = Double(presentedFrameCount) * 1e9 / Double(elapsed)
             #if DEBUG
+            screenWatchLock.lock(); let shown = screenWatch.shown; screenWatchLock.unlock()
             if presentedFrameCount > 0 {
-                FileHandle.standardError.write(Data(String(format: "[Play] presented %.1f fps\n", presentedFPS).utf8))
+                FileHandle.standardError.write(Data(String(format: "[Play] presented %.1f fps · on screen %.1f fps\n", presentedFPS,
+                                                           Double(shown - screenShownLogged) * 1e9 / Double(elapsed)).utf8))
             }
+            screenShownLogged = shown
             #endif
             presentedWindowStartNs = nowNs
             presentedFrameCount = 0
@@ -4490,6 +4542,7 @@ final class MetalVideoRenderer {
         let rpDrawStart = CACurrentMediaTime()
         #endif
         guard let drawable = metalLayer.nextDrawable() else { return }
+        watchPresent(of: drawable)
         #if DEBUG
         let rpDrawEnd = CACurrentMediaTime()
         #endif
@@ -4699,6 +4752,7 @@ final class MetalVideoRenderer {
             return nil
         }
         let wait = CACurrentMediaTime() - t0
+        watchPresent(of: drawable)
         pacerPresentStats.drawableWait.add(wait)
         encodeDisplayStage(from: pending.texture, width: pending.width, height: pending.height, into: cb, drawable: drawable)
         #if DEBUG

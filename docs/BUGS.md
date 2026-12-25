@@ -2594,38 +2594,60 @@ changes the shipping path, so it needs the H.264 replay and a live check.
 
 ---
 
-## ☐ OPEN 2026-12-24 — HIGH — PRE-EXISTING, IN 1.0 — Stopping DeckLink output during a live stream freezes the window's picture
+## ☑ FIXED IN SOURCE 2026-12-24 — HIGH — IN 0.9.5 TO 1.0 — Stopping DeckLink output during a live stream freezes the window's picture
 
-**What happens:** with a live stream playing, start DeckLink output, then stop it. The window's picture stays on the frame it was
-showing. The scopes and the decoder keep running, and the log reports 24 frames presented a second, so nothing in the app says so.
-Starting DeckLink output again brings the picture back; stopping it freezes it again. Whether reconnecting, or resizing the window,
-clears it was not tested.
+**What happened:** with a live stream or a file playing, start DeckLink output, then stop it. The window's picture stayed on the frame it
+was showing. The scopes and the decoder kept running, and the log reported 24 frames presented a second, so nothing in the app said so.
+Starting DeckLink output again brought the picture back; stopping it froze it again. SDI output itself was not affected.
 
-**Found** by Robbie in HEVC over WHEP Stage 3's Run A: SDI output ran 19:17:25 to 19:17:29, and at 19:24 the scopes showed new footage
-while the picture still showed the sync clip. Two captures of the window 1.5 s apart held the same frame (000389).
+**Found** by Robbie in HEVC over WHEP Stage 3's Run A: at 19:24 the scopes showed new footage while the picture still showed the sync clip.
 
-**Reproduced locally, 2026-12-24**, on a local SRT H.264 stream of the sync clip through MediaMTX. Three captures of the window after each
-step, compared by hash over the picture; three start/stop cycles per launch, one launch each:
+**Cause.** `performDisplayTick` set the layer's `presentsWithTransaction` outside a `CATransaction`.
+- That setter opens an implicit transaction on the calling thread. A run loop would commit it; the display-link and pacer threads have none,
+  so it stayed open for the life of the thread.
+- Every later `CATransaction.commit()` on that thread was then nested inside it, and nothing reached the render server.
+- Since plain B (`d804fb8`), the setting changes when output stops, and from then on the window presents through `CATransaction`. Those are
+  the presents that were lost. While output runs, presents are scheduled on the command buffer and need no transaction, so the picture moved.
 
-| Build | SDI on | After SDI stops (1.5 s and about 5 s) |
-|---|---|---|
-| Stage 3 | moving, 3 of 3 cycles | **frozen, 3 of 3** |
-| `b9d360c`, before Stage 3 | moving, 3 of 3 | **frozen, 3 of 3** |
-| Stage 3 with `MANIFOLD_PACER_PRESENT_TX=1` | moving, 3 of 3 | moving, 3 of 3 |
+**Evidence:** with `CA_DEBUG_TRANSACTIONS=1` the system log reports "Deleted thread with uncommitted CATransaction", created by
+`-[CAMetalLayer setPresentsWithTransaction:]` called from `performDisplayTick`. A standalone test shows the same: the bare write leaves a
+transaction open even after a later begin and commit; the write inside its own begin and commit leaves none; `drawableSize` opens none.
 
-**Cause: plain B** (`d804fb8`, 2026-11-20; `WINDOW_PRESENT_PATH.md` §4.5, §7.5). While output runs, the layer's `presentsWithTransaction` is
-false; when it stops, `performDisplayTick` sets it back to true and presents go through `CATransaction` again. Those presents are made
-and do not reach the screen. **Why they do not is UNKNOWN.**
+**Fix:** the write has its own `CATransaction.begin()` and `commit()`. Plain B is unchanged: the mode changes at the same moments, and
+presents are still scheduled while output runs, so what it fixed holds.
 
-**Affected:** by the code, 0.9.5 to 1.0 (build 36), Release included. The released app itself was not tested. **Not affected in the same way:**
-a file, because stopping output pauses it; whether its picture is live again on the next play was not tested. SDI output itself is not
-affected.
+**The public 1.0 code has it:** built from `4c69775` (build 36), not the released app. Stopping output froze a live SRT stream in 2 of 2
+cycles, and a playing file in 2 of 2; the file was still frozen after Play. A paused file was not affected: steps and play reached the
+window. (This entry said before that files were not affected in the same way. That was wrong.)
 
-**Why no test caught it:** the present-path nights and the soaks used files, or left output running.
+**The window's log now counts what reaches the screen.** `[Play] presented 24.0 fps · on screen 24.0 fps`: the second figure counts presents
+the system reports as shown. If a visible window is handed at least 10 pictures over 2 s and none is shown, `[SCREEN] ⚠️ PICTURES STOPPED
+REACHING THE SCREEN` is logged once, in every configuration, and again when they return. Export Diagnostics counts the stops ("Window
+picture stops"). Checked against the real freeze, with the counter in and the fix out: `on screen 0.0 fps` and one stop line after 2.0 s.
 
-**A fix touches `MetalVideoRenderer`,** so the file-identity check applies, and so do the plain B measurements it must not undo
-(`CARD_PULL_MARGIN.md` §19–§20). Test it with `~/Code/_scratch/manifold-hevc-stage3/sdistop.py` on a live stream, and with a file played
-after output stops. Not started: Robbie decides when.
+**Tested with the fix, 2026-12-24, local streams.** Window captures compared by hash; every row moved in 3 of 3 captures at each step, with
+0 `[SCREEN]` lines and 0 pacer missed deadlines:
+
+| Case | Result |
+|---|---|
+| SRT, 4 start/stop cycles, `CA_DEBUG_TRANSACTIONS=1` | moving; 0 transactions left open |
+| SRT, WHEP, HLS and NDI, 2 cycles each | moving |
+| Full screen with SDI on, SDI stopped in full screen, leaving full screen, a resize with SDI on | moving |
+| Changing stream with SDI on (WHEP to SRT), and back with SDI off | moving |
+| A file playing: output started and stopped twice, then Play | moving |
+| A file paused: output started and stopped, then stepped and played | picture kept, then every step and play shown |
+
+Display Transform switched eight times with SDI on (LG, 120 Hz, PQ file): every switch reached the window within 0.9 s, on `4e28583` and on
+the fix alike. 0 card holds, 0 missed deadlines, longest `nextDrawable` 0.36 ms with the fix.
+
+File playback is byte-identical to `b9d360c` (`scripts/file-identity/`, 396 captures). `swift test`: 1,666 passed, 3 skipped.
+
+**Not tested:** moving the window between displays while output starts, runs and stops (one display connected; open with the ASUS checks).
+The long plain B soak (`CARD_PULL_MARGIN.md` §19–§20) was not repeated.
+
+**Why no test caught it:** the present-path nights and the soaks left output running, or did not look at the window after it stopped.
+
+**Not in a public build yet:** 1.0 users have it until the next release.
 
 ## ☐ OPEN — NEW 2026-12-24 — NOT INVESTIGATED — `testT64NoHardwareIdRefusesThenRetries` crashed once under `swift test --parallel`
 

@@ -1003,6 +1003,8 @@ one, so **0.45% packet loss costs ~3.5% of frames before anything else goes wron
   tearing **and** stutter rather than trading one for the other. It would supersede parts of the
   completeness rule. See §10.4 and §10.5, where the reorder window was already demoted once —
   this is a second, stronger reason to build it.
+  **Seen again 2026-12-24, HEVC over Cloudflare:** two 10-minute runs, 110 of 110 requested repairs arrived, on average 11 and 27 ms after the
+  loss was seen, and 41 frames were still skipped (`HEVC_WHEP_PLAN.md`, *Repaired packets do not save their frame*).
 - **Tightening the head-loss over-drop.** When a loss burst straddles a frame boundary both
   neighboring frames are skipped, because the missing packets took their timestamps with them.
   There is a provable tightening available: `first_mb_in_slice == 0` identifies a picture's first

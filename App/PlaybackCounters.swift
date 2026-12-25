@@ -22,6 +22,11 @@ enum PlaybackCounters {
     nonisolated(unsafe) private static var sdiAudioStops = 0
     nonisolated(unsafe) private static var sdiAudioRecoveries = 0
     nonisolated(unsafe) private static var sdiAudioGaveUp = 0
+    nonisolated(unsafe) private static var screenStops = 0
+
+    /// The renderer (`ScreenPresentWatch`): a visible window was handed pictures for 2 s and none reached the screen.
+    static func addScreenStop() { lock.lock(); screenStops += 1; lock.unlock() }
+    static var screenStopCount: Int { lock.lock(); defer { lock.unlock() }; return screenStops }
 
     /// The output pacer's thread, in its missed-deadline branch: the deadlines that tick skipped (`OutputPacer.loop`).
     static func addPacerMissedDeadlines(_ n: Int) {
@@ -69,6 +74,8 @@ enum PlaybackCounters {
                 + "re-arms it took; GAVE UP is a picture left frozen)",
             "SDI audio stops        : \(sdiAudioSummary(s)) (the card's audio callback stopped for 3 s while playing with sound, "
                 + "since launch)",
+            "Window picture stops   : \(screenStopCount) (a visible window was handed pictures for 2 s and none reached the screen, "
+                + "since launch)",
         ]
     }
 
@@ -76,6 +83,6 @@ enum PlaybackCounters {
     static var logLine: String {
         let s = snapshot
         return "[DIAG] playback counters since launch (as in Export Diagnostics): pacer missed deadlines \(s.pacerMissed) · "
-            + "card holds while playing \(s.cardHolds) · renderer \(RendererRecoveryStats.summary) · SDI audio \(sdiAudioSummary(s))"
+            + "card holds while playing \(s.cardHolds) · renderer \(RendererRecoveryStats.summary) · SDI audio \(sdiAudioSummary(s)) · window picture stops \(screenStopCount)"
     }
 }

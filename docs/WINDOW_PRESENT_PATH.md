@@ -817,6 +817,10 @@ the default three: the code sets neither `maximumDrawableCount` nor `allowsNextD
   - The drawable-size write has always done the same (`:3718-3720`).
   - Night 5's B-on blocks toggled the mode at every pacer start and stop without a stall.
   - So this is not enough on its own to cause the stall. UNKNOWN whether it contributes.
+  - **Update 2026-12-24: the property does open an implicit transaction, and nothing committed it.** It did not show as a stall. It froze the
+    window's picture after output stopped, from 0.9.5 to 1.0 (`BUGS.md`, *Stopping DeckLink output during a live stream freezes the
+    window's picture*). The write now has its own transaction; plain B is otherwise unchanged. `drawableSize` was tested and opens none.
+    Whether the open transaction contributed to the 1 s stall is still UNKNOWN.
 - **Why Reference and not Bypass or OS: not explained by the code.**
   - On a calibrated display, Reference's layer state is the same as Bypass's: colorspace nil (`plan.layerColorSpace`, logged as
     "REFERENCE on a calibrated display, no conversion", `:2313`), no `edrMetadata`, `.never` tone mapping (`:2177`), and an
