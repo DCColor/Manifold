@@ -56,7 +56,7 @@ public enum ReadFailure: Equatable, Sendable {
     }
 
     /// The codec as `UnsupportedCodec`'s banners name it, then chroma and bit depth: "H.265 4:2:2 10-bit".
-    static func formatName(_ f: SPSFormat) -> String {
+    public static func formatName(_ f: SPSFormat) -> String {
         "\(f.codec == .h264 ? "H.264" : "H.265") \(f.chromaName) \(max(f.bitDepthLuma, f.bitDepthChroma))-bit"
     }
 

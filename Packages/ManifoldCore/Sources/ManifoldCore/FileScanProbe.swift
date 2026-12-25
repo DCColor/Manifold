@@ -41,7 +41,7 @@ enum FileScanProbe {
     /// ⚠️ Not `MXFDeclaredRange.headerBytes`, which counts from the pack's value and so stops short by the pack and
     /// its fill: on FFmpeg-made MXF the picture descriptor is the last set in the header and is cut (docs/BUGS.md,
     /// the MXF header read entry). Bounded at 16 MB.
-    private static func mxfHeader(url: URL) -> [UInt8]? {
+    static func mxfHeader(url: URL) -> [UInt8]? {
         guard let fh = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? fh.close() }
         guard let head = try? fh.read(upToCount: 64 * 1024), head.count >= 64 else { return nil }

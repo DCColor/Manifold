@@ -1,8 +1,9 @@
-# pattern.py <420|422|444> <8|10> <full|lim> <out.yuv>: 1280x720, 24 frames of known codes. Top half: 16 flat patches (black, mid, white, then a
+# pattern.py <420|422|444> <8|10> <full|lim> <out.yuv> [WxH]: 1280x720 unless given, 24 frames of known codes. Top half: 16 flat patches (black, mid, white, then a
 # luma and chroma staircase over the whole code range). Bottom half: a full-range ramp that moves 8 px a frame, so a wrong frame also shows.
 import array, sys
 ch, bits, rng, out = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
-W, H, M, s = 1280, 720, (1 << bits) - 1, 1 << (bits - 8)
+W, H = map(int, sys.argv[5].split('x')) if len(sys.argv) > 5 else (1280, 720)
+M, s = (1 << bits) - 1, 1 << (bits - 8)
 lo, hi = (0, M) if rng == 'full' else (16*s, 235*s)
 clo, chi = (0, M) if rng == 'full' else (16*s, 240*s)
 mid = 128*s

@@ -63,7 +63,10 @@ enum FileChromaProbe {
     /// is what fills `pix_fmt` for DNx (the demuxer alone does not know it); it is the cost the scrub
     /// producer and the playback source each already pay, paid once more here so that both are told
     /// the answer instead of each working it out.
-    static func resolveLibav(url: URL) -> ResolvedChroma {
+    ///
+    /// `videoStream` gets the open file and the first video stream's index before the chroma is read, so an MXF is opened
+    /// once for both questions (`MXFEssenceProbe`).
+    static func resolveLibav(url: URL, videoStream: ((UnsafeMutablePointer<AVFormatContext>, Int) -> Void)? = nil) -> ResolvedChroma {
         // Timed, because it runs on the caller's (main) actor like `LibavFrameSource.open()` does:
         // the load cost S2 adds, stated per file rather than assumed small.
         let t0 = CFAbsoluteTimeGetCurrent()
@@ -77,6 +80,7 @@ enum FileChromaProbe {
         for i in 0..<Int(ctx!.pointee.nb_streams) {
             guard let par = ctx!.pointee.streams[i]?.pointee.codecpar,
                   par.pointee.codec_type == AVMEDIA_TYPE_VIDEO else { continue }
+            videoStream?(ctx!, i)
             let pixFmt = AVPixelFormat(par.pointee.format)
             guard pixFmt != AV_PIX_FMT_NONE else { return failed("libav stated no pix_fmt") }
             let declared = LibavPixelConversion.declaredChroma(pixFmt: pixFmt)

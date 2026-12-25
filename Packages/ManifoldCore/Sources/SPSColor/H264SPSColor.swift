@@ -71,13 +71,22 @@ public enum H264SPSColor {
         var log2MaxPocLsb = 4
         var frameMbsOnly = true
         var mbAdaptiveFrameField = false
+        // What the picture's size and the intra rule need (`SPSPicture.swift`).
+        var profileIdc = 0
+        var constraintSet3 = false
+        var chromaFormatIdc = 1
+        var maxNumRefFrames = 0
+        var widthInMbs = 0
+        var heightInMapUnits = 0
+        var crop = [0, 0, 0, 0]                         // left, right, top, bottom, in crop units
     }
 
     static func readSPS(_ r: inout BitReader, _ shape: inout Shape) -> SPSColor {
         let malformed = SPSColor(reach: .malformed)
 
         let profileIdc = r.bits(8)
-        _ = r.bits(8)                                   // constraint_set0..5_flag + reserved_zero_2bits
+        shape.profileIdc = profileIdc
+        shape.constraintSet3 = r.bits(8) & 0x10 != 0    // constraint_set0..5_flag + reserved_zero_2bits
         _ = r.bits(8)                                   // level_idc
         shape.spsID = r.ue()
         guard shape.spsID <= 31 else { return malformed }    // seq_parameter_set_id
@@ -87,6 +96,7 @@ public enum H264SPSColor {
         if highProfiles.contains(profileIdc) {
             let chromaFormatIdc = r.ue()
             guard chromaFormatIdc <= 3 else { return malformed }
+            shape.chromaFormatIdc = chromaFormatIdc
             if chromaFormatIdc == 3 { shape.separateColourPlane = r.bit() == 1 }   // separate_colour_plane_flag
             guard r.ue() <= 6, r.ue() <= 6 else { return malformed }   // bit_depth_luma/chroma_minus8
             _ = r.bit()                                 // qpprime_y_zero_transform_bypass_flag
@@ -118,15 +128,15 @@ public enum H264SPSColor {
             return malformed
         }
 
-        _ = r.ue()                                      // max_num_ref_frames
+        shape.maxNumRefFrames = r.ue()                  // max_num_ref_frames
         _ = r.bit()                                     // gaps_in_frame_num_value_allowed_flag
-        _ = r.ue()                                      // pic_width_in_mbs_minus1
-        _ = r.ue()                                      // pic_height_in_map_units_minus1
+        shape.widthInMbs = r.ue() + 1                   // pic_width_in_mbs_minus1
+        shape.heightInMapUnits = r.ue() + 1             // pic_height_in_map_units_minus1
         shape.frameMbsOnly = r.bit() == 1               // frame_mbs_only_flag
         if !shape.frameMbsOnly { shape.mbAdaptiveFrameField = r.bit() == 1 }   // mb_adaptive_frame_field_flag
         _ = r.bit()                                     // direct_8x8_inference_flag
         if r.bit() == 1 {                               // frame_cropping_flag
-            for _ in 0..<4 { _ = r.ue() }               // left, right, top, bottom offsets
+            for i in 0..<4 { shape.crop[i] = r.ue() }   // left, right, top, bottom offsets
         }
 
         // ── vui_parameters(), H.264 §E.1.1 — optional, and absent is common ────────────────

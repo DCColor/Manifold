@@ -315,6 +315,9 @@ public enum BitstreamScan {
 
     // MARK: NAL framing
 
+    /// The NAL units of an Annex B buffer, start codes removed.
+    public static func annexBUnits(_ p: [UInt8]) -> [ArraySlice<UInt8>] { split(p, lengthSize: nil) }
+
     /// Length-prefixed NAL units when `lengthSize` is given and the packet does not open with a start code;
     /// Annex B otherwise.
     static func split(_ p: [UInt8], lengthSize: Int?) -> [ArraySlice<UInt8>] {

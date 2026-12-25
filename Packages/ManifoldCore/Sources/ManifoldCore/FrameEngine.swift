@@ -15,6 +15,7 @@ import CodecSupport    // UnsupportedCodec, OpenFailure — a failed open's erro
 import FrameGrid
 import FileScan        // InterlacedChroma — per-field 4:2:0 (I3)
 import PictureGeometry // the file's orientation (docs/BUGS.md, iPhone clips, 2026-10-29)
+import SPSColor        // SPSFormat — naming a format this Mac cannot decode (docs/XAVC_MXF_PLAN.md)
 import RendererWatchdog // the picture-freeze watchdog's decision (PacingRendererWatchdog.swift)
 import Markers         // StartTimecodePrecedence — the start timecode and its override (CHAPTER_MARKERS_PLAN §13)
 // The file audio reader's output layout, and the size check a source's own layout must pass first.
@@ -164,6 +165,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// `playbackError` again, so a closed banner came back on each scrub (2026-12-03), and a file that failed to open is
     /// not opened by a seek. Cleared at the commit of the next load, so reopening the file tries again and says so again.
     private var libavOpenFailed = false
+
+    /// What an MXF holding H.264 or HEVC was found to be, read once at the load (`MXFEssenceProbe`); nil for every other file.
+    /// Only the failed open reads it, for the banner: neither codec plays from MXF yet (docs/XAVC_MXF_PLAN.md, Stage 1).
+    private var mxfEssence: MXFVideoEssence?
 
     /// `videoReadFailed` has raised its banner for this load. Once per file: every loop, and every seek back to the damage,
     /// fails again, and a closed banner must stay closed. Cleared with `playbackError` at the next load, and in `stop()`.
@@ -3034,6 +3039,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         playbackError = nil
         resetReadFailures()
         libavOpenFailed = false
+        mxfEssence = nil
         pictureCaveat = nil
         audioCaveat = nil
         audioFallbackAnnounced = false
@@ -3308,6 +3314,19 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         audioPresence = .unknown
     }
 
+    /// On a Mac that can't decode `format`, say that instead of `message`, if the banner still reads `message`. Off the main
+    /// actor: the first check in a run decodes a picture.
+    private func nameMissingDecoder(for format: SPSFormat, replacing message: String) {
+        let generation = loadGeneration
+        Task { [weak self] in
+            let answer = await Task.detached(priority: .userInitiated) { DecodeCapability.remembered(format) }.value
+            guard let self, self.loadGeneration == generation else { return }
+            NSLog("[PLAYBACK] decode capability for %@: %@", ReadFailure.formatName(format), "\(answer)")
+            guard answer == .cannotDecode, self.playbackError == message else { return }
+            self.playbackError = ReadFailure.macCannotDecode(format: ReadFailure.formatName(format)).message
+        }
+    }
+
     /// Everything a file with nothing for the renderer has to end and state as "none", so the previous file's colour,
     /// geometry and frame cannot outlive it.
     private func retirePreviousPicture() {
@@ -3558,7 +3577,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         libavFileFormatDescription = nil                  // MXF: no description of its own
         // The chroma first (Stage 3b S2): the scrub producer below and the playback source are both
         // built with it. AVFoundation is blind to MXF, so it is libav's `pix_fmt`.
-        adoptFileChroma(FileChromaProbe.resolveLibav(url: url))
+        var essence: MXFVideoEssence?
+        let chroma = FileChromaProbe.resolveLibav(url: url) { essence = MXFEssenceProbe.read($0, videoIndex: $1, url: url) }
+        mxfEssence = essence
+        adoptFileChroma(chroma)
         // Both commit paths call this, so neither can forget it. MXF resolves to the LIBAV
         // producer inside — AVFoundation is blind to MXF for scrub exactly as it is for playback.
         installScrubProducer(for: url, useLibav: true)
@@ -3992,8 +4014,15 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                 libavOpenFailed = true
                 switch error {
                 case LibavFrameSource.LibavError.noDecoder(let name, let longName):
-                    playbackError = cameraRaw?.message ?? UnsupportedCodec.message(
+                    let general = cameraRaw?.message ?? UnsupportedCodec.message(
                         name: name, longName: longName, container: isMXF ? "MXF" : nil)
+                    switch mxfEssence {
+                    case .refused(let refusal): playbackError = refusal.message
+                    case .decodable(let format, _):
+                        playbackError = general
+                        nameMissingDecoder(for: format, replacing: general)
+                    case nil: playbackError = general
+                    }
                 case LibavFrameSource.LibavError.open(let code):
                     playbackError = OpenFailure.message(OpenFailure.reason(libavCode: code))
                 case LibavFrameSource.LibavError.noVideoStream:

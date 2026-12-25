@@ -158,10 +158,10 @@ When the deployment target is next raised, add the same rule as Graviton-Release
   single server's traces.
 - **File-identity check, standing.** Any change that touches `MetalVideoRenderer`, `PassthroughShader` or `ChromaFormat` must show
   that file playback is byte-identical to the build before it: `scripts/file-identity/make-fixtures.sh` once, then
-  `scripts/file-identity/run.py capture <build-folder> <label>` for each build (one guarded launch, about 5 minutes; tell Robbie first)
-  and `run.py compare <A> <B>`. It covers limited and full-range H.264 and HEVC, ProRes 422 and 4444, and DNxHR in MXF, at Range Auto,
-  Legal and Full, playback and scrub: raw export, PNG, v210, display readback and scope histograms. A change meant to alter file
-  pictures states beforehand which captures should differ, and every other one must still match. Fixtures: `~/Code/Manifold/fixtures/file-identity/`.
+  `scripts/file-identity/run.py capture <build-folder> <label>` for each build (one guarded launch, about 7 minutes; tell Robbie first)
+  and `run.py compare <A> <B>`. It covers limited and full-range H.264 and HEVC, ProRes 422 and 4444 in MOV and MXF,
+  and DNxHR HQX, DNxHR 444 and DNxHD 1080i in MXF, at Range Auto, Legal and Full, playback and scrub: raw export, PNG, v210,
+  display readback and scope histograms. A change meant to alter file pictures states beforehand which captures should differ, and every other one must still match. Fixtures: `~/Code/Manifold/fixtures/file-identity/`.
 - The renderer carries two sets of colour codes. **Source codes** (`source*Code`, what the source is)
   change only through `MetalVideoRenderer.setSourceColorSpace` (and a live teardown only through
   `SavedDisplayProviders.restore`, which clears it). They drive the Source line, an override's decode

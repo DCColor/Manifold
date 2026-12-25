@@ -320,8 +320,9 @@ let package = Package(
         // as FileChroma: ManifoldCore does the libav read and calls in here.
         .target(
             name: "CodecSupport",
-            // The live decoder's failure rule and the SPS's chroma and bit depth (ReadFailure, DecodeCapability).
-            dependencies: ["ColorimetryModel", "SPSColor"],
+            // The live decoder's failure rule and the SPS's chroma and bit depth (ReadFailure, DecodeCapability); the scan
+            // readers for H.264 in MXF (MXFVideoEssence).
+            dependencies: ["ColorimetryModel", "FileScan", "SPSColor"],
             path: "Sources/CodecSupport",
             swiftSettings: [
                 .swiftLanguageMode(.v5)

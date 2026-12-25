@@ -1,0 +1,28 @@
+MANIFOLD DECODE TEST
+
+This checks how fast your Mac decodes two Sony camera clips, one HD and one 4K.
+It takes about half a minute. Nothing is installed, and nothing is sent anywhere.
+
+BEFORE YOU START
+Quit other video apps, and plug in if you're on a laptop.
+Keep all the files in this folder together.
+
+TO RUN IT
+1. Open Terminal. (Press Command-Space, type Terminal, press Return.)
+2. Type the word bash, then a space. Don't press Return yet.
+3. Drag the file "Run Decode Test.command" from this folder into the Terminal window.
+4. Press Return.
+5. If macOS asks whether Terminal may access this folder, click Allow.
+
+Please don't double-click the file: macOS blocks downloaded tools that way.
+Starting it from Terminal avoids that. The script takes macOS's "downloaded" mark off
+the one small test tool in this folder, and changes no settings.
+
+WHEN IT SAYS "DONE"
+Send back the new file in this folder named "Decode Test Results.txt".
+It holds your chip, your macOS version, and the test numbers. It has no names,
+file paths, or anything else about you. You can open it to check.
+If it says the software decoder couldn't decode a clip, that's a normal result,
+not a problem with your Mac.
+
+Then you can delete this folder.

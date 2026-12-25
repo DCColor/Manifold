@@ -3,14 +3,15 @@
 
 STANDING CHECK (CLAUDE.md): run it for any change that touches MetalVideoRenderer, PassthroughShader or ChromaFormat.
 
-  scripts/file-identity/make-fixtures.sh                        once: the 11 files, from known codes
-  scripts/file-identity/run.py capture <build-folder> <label>   one guarded launch, about 5 min; <build-folder> is under the repo root
+  scripts/file-identity/make-fixtures.sh                        once: the 15 files, from known codes
+  scripts/file-identity/run.py capture <build-folder> <label>   one guarded launch, about 7 min; <build-folder> is under the repo root
   scripts/file-identity/run.py compare <label A> <label B>      exit 0 only if every capture is present and byte-identical
 
 <build-folder> is a derived-data folder of a Profile build (.build-cc). For the baseline, `git archive <commit>` into ~/Code/_scratch, link the
 vendored ThirdParty libraries, and build with -derivedDataPath <repo>/.build-<commit>: manifold-proc.sh only drives builds under the repo root.
 
-Files: H.264 and HEVC, 4:2:0 8-bit and 4:2:2 10-bit, limited and full range; ProRes 422 and 4444; DNxHR HQX in MXF. Each at Range Auto, Legal and
+Files: H.264 and HEVC, 4:2:0 8-bit and 4:2:2 10-bit, limited and full range; ProRes 422 and 4444, in MOV and in
+MXF; DNxHR HQX and 444 and DNxHD 1080i in MXF. Each at Range Auto, Legal and
 Full. Each capture is Debug > Chroma Scrub Bench: the frame playback put on screen (paused at the start), then, after 60 scrubs, the same position
 from the scrub decoder. Compared: the raw export (.rgba32f), the PNG, the v210 dump SDI output would carry, the display readback, and the waveform
 and parade histograms. Nothing here uses a DeckLink device.
@@ -24,7 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(os.pat
 OUT = os.environ.get('FILE_IDENTITY_OUT', os.path.expanduser('~/Code/_scratch/manifold-file-identity'))
 FIX = os.environ.get('FILE_IDENTITY_FIXTURES', os.path.normpath(os.path.join(REPO, '../fixtures/file-identity')))
 FILES = [f'{k}_{c}_{r}.mp4' for k in ('h264', 'hevc') for c in ('420_8', '422_10') for r in ('lim', 'full')] \
-      + ['prores_422_lim.mov', 'prores_4444_lim.mov', 'dnxhr_hqx_lim.mxf']
+      + ['prores_422_lim.mov', 'prores_4444_lim.mov', 'dnxhr_hqx_lim.mxf'] \
+      + ['prores_422_mxf_lim.mxf', 'prores_4444_mxf_lim.mxf', 'dnxhr_444_lim.mxf', 'dnxhd_1080i_lim.mxf']
 RANGES, TAGS = ('Auto', 'Legal', 'Full'), ('playback', 'scrub')
 KINDS = ('.rgba32f', '.png', '.v210', '.display.rgba32f')
 PROC = f'{REPO}/scripts/manifold-proc.sh'
