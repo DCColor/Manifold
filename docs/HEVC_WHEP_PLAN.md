@@ -860,7 +860,8 @@ AAC (SRT), SDI output on at 1080p24. Calibrate Sync was run from its own sheet, 
 | WHEP | −4.2 | +21.1 | +21.3 | −37.7 |
 | WHEP, less what that connection's raw timestamps say | −2.9 | −2.4 | −2.3 | −2.2 |
 
-- **The WHEP spread isn't the codec.** Each connection gets its own raw timestamps, and SDI doesn't apply the sender's correction for them. New entry in `BUGS.md`.
+- **The WHEP spread isn't the codec.** Each connection gets its own raw timestamps, and SDI didn't apply the sender's correction for them. **Fixed the same day:** SDI and the computer now agree within
+  2.5 ms on 16 connections (`BUGS.md`, *WHEP: sound on SDI ignores the sender's clock reports*).
 
 **The SRT cross-check did not meet 5 ms, for either codec.** H.264 read +7.9, +8.6 and +7.9. HEVC SDR read −6.2 and +9.0, and once gave no figure. HEVC PQ read +5.6 and −10.4. The stream itself is right
 (flash and beep within 0.35 ms, and +0.2 ms on SDI). The computer's sound is what swings. New entry in `BUGS.md`.

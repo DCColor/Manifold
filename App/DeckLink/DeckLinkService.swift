@@ -1511,6 +1511,8 @@ final class DeckLinkService: ObservableObject {
                 // stays ENABLED and fed with zeros, so a destination flip never starves it, never
                 // re-prerolls, and never touches the video.
                 if !self.sdiIsAudioDestination() && !Self.sdiAudioBoth { return true }
+                // A web stream whose sender has not said yet how its sound and picture line up: silence, as on the computer.
+                if tap.isAwaitingLiveReadLine { return true }
                 return self.isCardAudioSilentProvider?() ?? true
             },
             isDestinationSilent: { [weak self] in self?.sdiIsAudioDestination() == false && !Self.sdiAudioBoth },

@@ -149,9 +149,8 @@ final class WHEPAudioReceiver {
         }
 
         // Sender timeline, unwrapped past the 32-bit rollover. The INTEGER tick count is what gets
-        // stamped (`makeSampleBuffer`); the seconds are for the clock gate and the log lines only.
+        // stamped (`makeSampleBuffer`); seconds are derived from it below, for the log lines only.
         let senderTicks = unwrap(rtpTimestamp)
-        let senderSeconds = Double(senderTicks) / WHEPOpusDecoder.sampleRate
 
         // ── THE AXIS: SENDER TIMELINE, ABSOLUTE, NOT REBASED ────────────────────────────────
         //
@@ -168,7 +167,7 @@ final class WHEPAudioReceiver {
         // a constant +0.425 s, ~640 underruns, real=0f of 884924 frames scheduled. Every callback
         // fell into the ring-empty branch.
         //
-        // `senderSeconds` is already absolute and correct on the sender timeline whether or not
+        // `senderTicks` is already absolute and correct on the sender timeline whether or not
         // anything is anchored — exactly SRT's situation — so there is nothing to rebase.
         //
         // ⚠️ THE DESKTOP PATH MOVED WITH IT, AND HAD TO. The synchronizer timebase is
@@ -194,8 +193,6 @@ final class WHEPAudioReceiver {
                 + "(absolute RTP time, not rebased through now(); held %d packet(s) waiting for "
                 + "the first video frame; SSRCs ASSUMED aligned)", heldBeforeClock)
         }
-        let presentation = senderSeconds
-
         // The heartbeat MUST fire on this path too: "every decode returned nothing" is the single
         // failure this instrumentation exists to name, and returning early without logging is how
         // it would stay invisible.
@@ -204,6 +201,14 @@ final class WHEPAudioReceiver {
             return
         }
         packets += 1
+
+        // The decoder drops its first 120 frames (Opus priming) from the FRONT of the first packet, so what is left starts
+        // that much later. Stamped at the packet's own time, it left a 2.5 ms hole after it, and the SDI ring, which counts
+        // samples, ran 2.5 ms early for the whole session (docs/BUGS.md, "a 2.5 ms silence at session start").
+        let trimmed = packets == 1
+            ? max(0, (opus.withUnsafeBytes { FrameEngine.opusPacketFrames($0) } ?? 0) - pcm.count / channelCount) : 0
+        let ptsTicks = senderTicks + Int64(trimmed)
+        let presentation = Double(ptsTicks) / WHEPOpusDecoder.sampleRate
 
         // The channel count is the DECODER's, established on the first successful decode — the same
         // rule the file path uses, so the meters size their bars from what actually decoded rather
@@ -218,7 +223,7 @@ final class WHEPAudioReceiver {
         framesDecoded += frames
         guard frames > 0,
               let sb = Self.makeSampleBuffer(pcm, frames: frames, channels: channelCount,
-                                             ptsTicks: senderTicks) else {
+                                             ptsTicks: ptsTicks) else {
             sampleBufferFailures += 1
             heartbeat()
             return

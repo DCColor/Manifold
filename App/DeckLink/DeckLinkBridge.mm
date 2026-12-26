@@ -851,7 +851,7 @@ public:
             m_errEma = 0.0;
             const bool toComputer = m_audio.isDestinationSilent && m_audio.isDestinationSilent();
             logAudioBranch(toComputer ? "SILENCE · audio destination is Computer"
-                                      : "SILENCE · transport gate (isCardAudioSilent: muted or shuttleRate != 1)",
+                                      : "SILENCE · transport gate (isCardAudioSilent: muted or shuttleRate != 1; or a web stream waiting for its sync line)",
                            silent, -1, want);
             return scheduleSilence(want) ? S_OK : E_FAIL;
         }

@@ -192,6 +192,24 @@ public final class AudioTapBuffer: @unchecked Sendable {
         liveReadOffset.clear()
     }
 
+    /// A web stream (WHEP) opened: SDI holds its sound until the sender's line is known (`setLiveReadLine`),
+    /// as the computer's sound waits for its first anchor.
+    public func awaitLiveReadLine() {
+        lock.lock(); defer { lock.unlock() }
+        liveReadOffset.awaitLine()
+    }
+
+    /// The line the computer's sound is steering to: the audio with picture time `t` is stamped
+    /// `t − (offset + slope · (t − atTime))`. Followed on SDI without a skip or a repeat (`LiveReadOffsetFader`).
+    public func setLiveReadLine(offset: Double, slope: Double, atTime: Double) {
+        lock.lock(); defer { lock.unlock() }
+        liveReadOffset.setLine(offset: offset, slope: slope, atTime: atTime)
+    }
+
+    public var isAwaitingLiveReadLine: Bool { lock.lock(); defer { lock.unlock() }; return liveReadOffset.isAwaitingLine }
+    /// The line's offset as SDI last served it; nil while SDI reads nothing.
+    public var servedLiveReadLine: Double? { lock.lock(); defer { lock.unlock() }; return liveReadOffset.servedLine }
+
     public var liveReadOffsetSeconds: Double { lock.lock(); defer { lock.unlock() }; return liveReadOffset.offset }
 
     // MARK: - Ingest (decode/enqueue thread)
@@ -474,6 +492,7 @@ public final class AudioTapBuffer: @unchecked Sendable {
                 : "AudioTap[\(path.rawValue)]: channel roles → "
                   + (roles.isEmpty ? "none declared (meters show numbers)" : roles.joined(separator: " "))
         }
+        var silence = 0, skip = 0   // WHEP only: a lost or late packet keeps its time (`LiveRingJoin`)
         // Anchor the session clock, or re-anchor on an unexpected PTS jump (seek/gap not routed
         // through reset()).
         if basePTS.isNaN || forceAnchor {
@@ -483,19 +502,25 @@ public final class AudioTapBuffer: @unchecked Sendable {
             let expected = basePTS + Double(framesWritten) / sampleRate
             if abs(pts - expected) > discontinuityToleranceSeconds {
                 writeHead = 0; framesWritten = 0; basePTS = pts
+            } else if path == .whep {
+                (silence, skip) = LiveRingJoin.join(gap: Int(((pts - expected) * sampleRate).rounded()), frames: frames)
             }
         }
         let chan = channels
         let cap = capacityFrames
         ring.withUnsafeMutableBufferPointer { rp in
-            for f in 0..<frames {
+            for f in 0..<silence {
                 let dstBase = ((writeHead + f) % cap) * chan
+                for c in 0..<chan { rp[dstBase + c] = 0 }
+            }
+            for f in skip..<frames {
+                let dstBase = ((writeHead + silence + f - skip) % cap) * chan
                 let srcBase = f * chan
                 for c in 0..<chan { rp[dstBase + c] = src[srcBase + c] }
             }
         }
-        writeHead = (writeHead + frames) % cap
-        framesWritten += frames
+        writeHead = (writeHead + silence + frames - skip) % cap
+        framesWritten += silence + frames - skip
         buffersIngested += 1
         let framesNow = framesWritten
         let doLog = framesNow - lastLoggedFrames >= Int(sampleRate)   // ~ every 1 s of audio

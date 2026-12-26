@@ -8386,7 +8386,10 @@ it stood:
 - **Not this bug, unchanged:** at a color change on SDI the colorimetry still arrives one frame early (*DeckLink: on SDI, a colorimetry change arrives one frame before…*).
 - **Tests:** `FrameColorGateTests` (7). They don't compile on `b45b9ec`, where nothing ties a color to its frame; the table is the evidence of the fault there.
 - **Gates:** file identity 540 of 540 captures identical to `b45b9ec`; `swift test` 1,729 passed, 3 skipped; C tests 0 failed; Profile and Release build; no new warnings in Profile (Release not compared).
-- **Not run:** Cloudflare, an override changed during a stream, and a reconnect from one HDR stream to another.
+- **Run afterwards (2026-12-26),** WHEP PQ with SDI on, every drawn frame checked:
+  - Override changed during the stream (Auto → Rec.2020 HLG → Rec.709 → Auto): 0 wrong of 547 frames in the window, scopes and SDI. The SDI input saw each change once, with the known one-frame-early colorimetry.
+  - Disconnect and reconnect, PQ → HLG → PQ: 0 wrong of 454. SDI went straight from PQ to HLG and back on the wire; it holds the last picture and its tag in between.
+- **Not run:** Cloudflare.
 - **DEBUG hook added:** `MANIFOLD_FRAME_COLOR_TRACE=<n>` prints `[FRAME-COLOR]` for the first n frames and at every change.
 
 Evidence: `~/Code/_scratch/manifold-colorstart`.
@@ -8427,18 +8430,49 @@ all to. They now read "· no source" and name no matrix, ruler or graticule. A f
 ## ✅ FIXED 2026-12-26 (on `b45b9ec`, uncommitted) — a Dolby Vision profile 5 file showed two messages, and one blamed the Mac
 
 It showed the profile 5 warning and "This Mac can't decode this file's video." The Mac isn't the reason. When no picture is read from such a file there is now one message
-(wording pending Robbie):
+(shipped in `bcccd3e`):
 
 > This file is Dolby Vision Profile 5, which Manifold can't play. It has no standard HDR or SDR picture to show instead.
 
 - If a picture does decode, the older warning stands alone, as before. If the file plays and then stops, the damage message still shows.
-- **Checked** with a stand-in: a PQ file given a profile 5 record. No real profile 5 file was on this Mac. Tests: `DolbyVisionTests`, `ReadFailureTests`.
+- **Checked** with a stand-in, and on 2026-12-26 with a real profile 5 file (`SOND_DOLBYVISION_51.mp4`): the one message, alone. Tests: `DolbyVisionTests`, `ReadFailureTests`.
 
 ---
 
-## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — WHEP: sound on SDI ignores the sender's clock reports, so its sync differs from the computer's and changes per connection
+## ✅ FIXED 2026-12-26 (on `bcccd3e`, uncommitted) — PRE-EXISTING — WHEP: sound on SDI ignores the sender's clock reports, so its sync differs from the computer's and changes per connection
 
-**Found by the HEVC sync run** (`HEVC_WHEP_PLAN.md`, *A/V sync run*). It is the same for H.264 and HEVC. Not fixed.
+**Fixed.** The SDI read now follows the same line as the computer's sound: same offset, same slope, handed over at the same moment (`FrameEngine.mirrorLiveAudio` → `AudioTapBuffer.setLiveReadLine` →
+`LiveReadOffsetFader`).
+- A small change glides, with the sound interpolated between samples, so nothing is skipped or repeated. A change over 50 ms crossfades in 10 ms.
+- SDI holds its sound until the sender's first report, as the computer's sound does. With no report it starts anyway, uncorrected, as before.
+- A lost sound packet keeps its place as silence. It used to be closed up, which moved SDI sound early by the packet's length.
+- The card's catch-up steps of up to 2 samples a callback are spread over the read on WHEP. Files, SRT, NDI and HLS read exactly as before.
+
+**Measured** on the SDI input, flash to beep, ms, positive = sound late (local MediaMTX, ffmpeg sender, 1080p24, one connection per row). "Computer" is Calibrate Sync's figure.
+
+| | Correction | SDI | Computer | SDI − computer |
+|---|---|---|---|---|
+| Before, H.264 (5) | +19.0 to +95.5 | −31.3 to +36.1 | +58.7 to +73.1 | −22.6 to −94.4 |
+| Before, HEVC (5) | +4.2 to +80.2 | −24.8 to +54.2 | +59.9 to +63.6 | −5.7 to −88.4 |
+| After, H.264 (5) | +9.6 to +93.6 | +58.3 to +58.4 | +57.7 to +60.7 | −2.4 to +0.6 |
+| After, HEVC (5) | +11.2 to +45.2 | +59.9 to +60.0 | +59.6 to +60.9 | −1.0 to +0.5 |
+| After, final build, H.264 with −58 ms saved (3) | +52.7 to +94.7 | +1.5 to +1.6 | +0.3 to +2.2 | −0.6 to +1.3 |
+| After, final build, HEVC (3) | +10.4 to +52.4 | +59.1 | +59.4 to +59.9 | −0.8 to −0.3 |
+
+- **The steady +58 to +60 ms** is the local server's own clock reports, the same on both outputs, and is what Calibrate removes. −58 ms, saved from one connection, gave +0.4 and −0.4 ms on the next.
+- **Stopping and starting SDI mid-stream,** twice: +59.9, +59.9 and +59.8 ms.
+- **A steady tone** has no break on SDI on four connections, nor with the correction forced to drift 150 ppm and step 20 ms, or to step 70 ms.
+- **During a forced 20 ms step,** SDI and the computer part by up to 7.3 ms for about 7 s, because SDI starts moving at once and the computer's sound gathers speed. Both then arrive. Real corrections here
+  moved by hundredths of a millisecond.
+- **Corrections forced to −78, −98 and −150 ms:** SDI plays clean, no underruns. The older "SDI breaks up beyond about −30 ms" was not seen on WHEP at 24p. Not re-tested at other rates or on SRT.
+- **Held for 31.8 minutes on one H.264 connection** (−58 ms saved), measured seven times: SDI +1.57 at the start and +1.44 at the end, +1.55 to +1.57 between; computer +1.2 to +2.2. No drift. In the last
+  window four beeps wandered between −0.6 and +2.6 ms, as the card's loop took about 6 s to settle after one timing hiccup. An HEVC connection held for 27.3 minutes: SDI +59.10 to +59.14, computer +58.7 to +59.5.
+- **File sound on SDI is unchanged:** the sync clip as a file reads −0.09 ms on SDI (−0.20 to −0.07) in 3 plays of `bcccd3e` and 3 of the fix.
+- Late 0 and dropped 0 in every run. Tests: `LiveReadLineTests` (11). They don't compile on `bcccd3e`, which has no line on the SDI read.
+- **Gates:** file identity 540 of 540 captures identical; `swift test` 1,740 passed, 3 skipped; C tests 0 failed; Profile and Release build. Evidence: `~/Code/_scratch/manifold-whepsdi`.
+- **Not covered:** Cloudflare, OBS as the sender, other frame rates. Calibrations saved for SDI by eye on a web stream before this fix should be made again.
+
+**As found by the HEVC sync run** (`HEVC_WHEP_PLAN.md`, *A/V sync run*). It was the same for H.264 and HEVC.
 
 - **What:** a WHEP stream numbers its sound and picture separately, and the sender's reports say how the two line up. Manifold applies that to the sound played by the
   computer (`mirrorLiveAudio`, "the SR line"). The SDI output places the sound by its raw timestamps (`WHEPAudioReceiver`) and never applies it.
@@ -8455,6 +8489,41 @@ It showed the profile 5 warning and "This Mac can't decode this file's video." T
 - **Consequence:** with Audio to SDI on a WHEP stream, sync on SDI is off by that amount, and **Calibrate's proposal is for the computer's sound, not for SDI**.
 - **SRT is not affected:** sound and picture are on one clock. Flash to beep on SDI was +0.2 ms for H.264, HEVC SDR and HEVC PQ.
 - **UNKNOWN:** how large the correction is with OBS over Cloudflare on a typical connection.
+
+---
+
+## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — NDI: no sound on SDI at all
+
+**Found while checking the other transports for the WHEP fault above.** Reported, not fixed.
+- **Measured:** an NDI source with sound, Audio to SDI. The SDI input receives digital silence for the whole session, 3 of 3 runs, and the same on `bcccd3e`. The picture is right.
+- **Why:** NDI sound is stamped "now" as it is pulled. The card asks for the sound of the picture it is about to queue, about 180 ms before it plays, and that sound isn't in the buffer yet: "ring empty at the
+  cursor (underrun)" on every callback. The computer's sound has a 200 ms lead for this; the SDI read has none.
+- **Not known:** whether other NDI senders or frame rates differ. Tested with a local sender at 24p.
+
+---
+
+## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — HLS: sound on SDI is about 190 ms late
+
+**Found in the same check.** Reported, not fixed.
+- **Measured:** flash to beep on SDI +214, +212, +217 and +218 ms on four connections, and +214 on `bcccd3e`. The clip's own sound is 22 ms late once decoded, so Manifold adds about 190 to 196 ms. Steady within a connection.
+- HLS has no audio offset and no calibration, so the user can't correct it.
+- **Cause not traced.** The tap's stamps come from the player's item clock (`HLSAudioTap`); the first ones are made before playback starts.
+- The computer's sound on HLS was not measured: Apple's player plays it and Calibrate doesn't run on HLS.
+
+---
+
+## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — Picking another saved stream while one is connected changes the running stream's settings
+
+The pick is refused ("A web stream is already connected — disconnect it before connecting another."), but the running stream has already been given the other stream's saved audio offset and its color override
+set back to Auto (`[AUDIO-OFFSET] connect` and `[WHEP-COLOR] override → Auto (new connection)` are logged before the refusal). Seen in the log; the effect with differing settings was not tried. Not fixed.
+
+---
+
+## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — Live on SDI: when the picture slips a frame, SDI sound is up to a frame out for about 20 s
+
+A live stream hands the card its newest picture. On a connection whose pictures arrive close to the card's own frame edge, a picture can go out a frame early or late, and the sound walks back to it at 2 ms a second.
+Seen on 3 of 5 H.264 and 2 of 5 HEVC WHEP connections before the sync fix, and 4 of 5 and 0 of 5 after: it depends on the connection. The sound no longer clicks while it does this. The same family as
+*SDI audio is not sample-continuous*. The test's own input capture also moves the card's clock, so how often it happens in normal use is not known.
 
 ---
 
@@ -8480,7 +8549,10 @@ The flash is found when the average picture level passes half of full scale (`Fl
 
 ---
 
-## ☐ OPEN 2026-10-12 — UNINVESTIGATED — WHEP: a 2.5 ms silence at session start
+## ✅ FIXED 2026-12-26 (on `bcccd3e`, uncommitted) — WHEP: a 2.5 ms silence at session start
+
+**Fixed with the SDI sync fix above.** It was the Opus pre-skip: the decoder drops 120 frames from the front of the first packet, but the rest was stamped at the packet's own time. It is now stamped 2.5 ms later, so
+there is no hole. The same slip made SDI sound 2.5 ms early for the whole session. **As recorded:**
 
 Every WHEP session in S3 and its follow-up (MediaMTX, Opus) logs one resampler hole of 120 frames in its first window:
 the first audio buffer is 840 samples (17.5 ms) instead of 960. Once per session, at the start; never at a loop seam.

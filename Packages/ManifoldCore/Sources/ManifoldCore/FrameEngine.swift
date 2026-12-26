@@ -4541,6 +4541,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // Held by the steering, in its line; nothing is anchored yet, so a start value is placed by
         // the first anchor with no splice. The SDI read takes the same O, for this session only.
         audioTap.clearLiveReadOffset()
+        // SDI follows the sender's line too, and waits for it as the anchor below does (`setLiveReadLine`).
+        if srFit != nil { audioTap.awaitLiveReadLine() }
         // The session value (the bookmark's, or what the user has nudged it to): every session this
         // connect opens starts on it, so a transport's own reconnect keeps the user's offset.
         let startOffset = liveAudioSessionOffset
@@ -5180,6 +5182,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // healthy stream): the starvation recovery tracks a late picture rather than the line.
         steering?.setReference(media: target, host: m.hostTime, rate: reference.rate,
                                pictureLate: m.pictureLate)
+        // The same line, to the SDI read: the card plays by the picture's own time, so it needs the offset and
+        // not the target. Only where there is a fit; SRT and NDI stamp both on one timeline.
+        if srFit != nil { audioTap.setLiveReadLine(offset: offset, slope: slope, atTime: m.senderPTS) }
 
         // ⚠️ EMITTED BEFORE THE PUSH GUARD, AND THAT ORDERING IS THE WHOLE POINT OF THIS LINE.
         // It used to sit after `guard shouldPush`, while `lastStatsHost` was advanced before it —
@@ -5191,11 +5196,13 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // thing fires cannot measure what it is throttling.
         if statsDue {
             NSLog("%@ mirror — %d mapping change(s) + %d heartbeat tick(s) → %d setRate call(s) "
-                + "· smoothedRate=%.5f · clockRate=%.5f · posErr=%.1f ms%@",
+                + "· smoothedRate=%.5f · clockRate=%.5f · posErr=%.1f ms%@%@",
                   tag, changes, ticks, pushes, smoothedNow, m.rate,
                   positionError.isFinite && pinned ? positionError * 1000 : .nan,
                   pinned ? (shouldPush ? "" : " · (no push this window)")
-                         : " · LOOP: posErr not used — the steering line carries the error")
+                         : " · LOOP: posErr not used — the steering line carries the error",
+                  srFit == nil ? "" : String(format: " · line %+.3f ms, on SDI %@", offset * 1000,
+                                             audioTap.servedLiveReadLine.map { String(format: "%+.3f ms", $0 * 1000) } ?? "not read"))
         }
 
         guard shouldPush else { return }
@@ -5530,6 +5537,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// The beep detector's slot on every live sink this engine opens. EMPTY unless calibration is on
     /// (the app's `SyncCalibrationModel` starts and stops it), in every configuration.
     public nonisolated let calibrationBeepTap = CalibrationBeepTap()
+
+    /// An Opus packet's length in frames at 48 kHz, from its header (`OpusPacketLength`, for the app's WHEP receiver).
+    public nonisolated static func opusPacketFrames(_ packet: UnsafeRawBufferPointer) -> Int? { OpusPacketLength.frames(packet) }
 
     @discardableResult
     private nonisolated func applyLiveAudioOffset(_ seconds: Double, steering: LiveAudioResampleSteering)
