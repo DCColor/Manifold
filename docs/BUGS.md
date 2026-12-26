@@ -1949,8 +1949,8 @@ causes to tell apart: the CPU copy at P010/P216, the HEVC encoder, or the scene 
   connection with no picture and only a log line.
 - **Now:** the offer is H.265 (Main and Main 10) and H.264, which is what Manifold plays. Opus on the audio line is unchanged. When a server agrees to
   neither, the banner says so: "Connected, but the server isn’t sending video Manifold can play. …"
-- **Verified** on MediaMTX and on a local test server that declines the video line. **Cloudflare still to be checked** with the new offer
-  (`docs/HEVC_WHEP_PLAN.md`, Stage 4 results, *Still open*).
+- **Verified** on MediaMTX and on a local test server that declines the video line. **Cloudflare checked 2026-12-26** with the new offer: HEVC PQ, HEVC SDR
+  and H.264 all play (`docs/HEVC_WHEP_PLAN.md`, Stage 4 live check).
 
 ---
 
@@ -2556,7 +2556,8 @@ MediaMTX. Scheduled as the first step of HEVC over WHEP Stage 4 (`docs/HEVC_WHEP
 
 **Fixed 2026-12-26.** `WHEPVideoAnswer` (`Packages/ManifoldCore/Sources/LiveConnectionWatch/`) reads the payload types, `nack`, `nack pli` and
 `sprop-max-don-diff` from the raw answer, per codec, before the answer is applied. Checked on MediaMTX with the offer rewritten on the way: other payload
-numbers, the two codecs' numbers swapped, and no `nack` (0 repairs asked for, where the old rule would have asked). Cloudflare with the new offer is still to be checked.
+numbers, the two codecs' numbers swapped, and no `nack` (0 repairs asked for, where the old rule would have asked). Checked on Cloudflare with the new
+offer the same day: both codecs' numbers and repair support read correctly from its answer.
 
 ---
 
@@ -8355,14 +8356,30 @@ it stood:
 
 ---
 
-## ☐ OPEN 2026-10-12 — WHEP and HLS draw their first frame before the renderer has the stream's color codes
+## ☐ OPEN 2026-10-12 — WHEP and HLS draw their first frames before the renderer has the stream's color codes
 
 **Found by the `[MATRIX]` line** (§6.11, *S3 follow-up*), in the build before the 601 fix and after it alike.
 - **What:** on connect, the first frame arrives tagged with the stream's matrix (601 or 2020) while the renderer still
   holds the assumed 709 codes: `[MATRIX] picture decodes Rec. 601 … use Rec. 709 (CICP 1) — ⚠️ DISAGREE`, then
   `agree` on the next change, about a frame later. SRT does not do it.
-- **Consequence:** for that frame, the scopes (and an SDI frame, if output is on) use the 709 matrix and the assumed
-  primaries. One frame; not seen on screen in a measurement.
+- **Consequence:** until the codes arrive, the scopes (and SDI, if output is on) use the 709 matrix and the assumed
+  primaries. ~~One frame; not seen on screen in a measurement.~~ Over WHEP it is up to three presents, below.
+- **Measured over WHEP, 2026-12-26** (Cloudflare, `b93b748`, normal launches, SDI output off; from the app's log, not from captured pictures):
+
+  | | HEVC PQ | HEVC SDR |
+  |---|---|---|
+  | First picture to the codes being applied | about 0.12 s | about 0.09 s |
+  | Presents drawn before that (`[EDR] color state #3 installed … after`) | **3** | **3** |
+  | Startup realigns before the first picture | 110.5 ms | 102.3 ms |
+  | Wrong color in the window | **Yes:** PQ drawn as Rec. 709 SDR, then redrawn | No: the assumed codes were already right |
+
+  Two more sessions the same day, both Rec. 709, so nothing looked wrong: H.264, 3 presents, about 0.1 s, realigns 73.6 ms; HEVC, 2 presents, about 0.05 s,
+  one realign of 38.0 ms. The gap grows and shrinks with the realign.
+  The scope header also reads the assumed Rec. 709 from the moment of connecting, about 3 s, most of it before any picture.
+- **Likely cause for WHEP (read in the code, fits all four sessions, not proved):** `WHEPFrameRouter.deliver` schedules the change with `asyncAfter` for when the first
+  frame is due. The startup realign then makes that frame due about 0.1 s sooner, and the scheduled change does not move with it.
+- **SDI, from the code, not measured:** each frame carries the signal it was drawn under, so those PQ frames would go out tagged SDR Rec. 709.
+- **Next (Robbie, 2026-12-26):** reproduce it on the local server with SDI output on, as part of the fix.
 - **To decide:** publish the stream's codes before its first frame, as files do (`FrameEngine.onSourceColorTags`).
 
 ---

@@ -694,8 +694,8 @@ Evidence: `~/Code/_scratch/manifold-hevc-live4`.
 
 #### Stage 4 results (2026-12-26, on `520851c`, uncommitted)
 
-**Status: built, every local check met. HEVC over WHEP is on in every build, and `MANIFOLD_WHEP_HEVC` is gone. Open: Cloudflare with the new offer, and an OBS
-to MediaMTX HEVC run.**
+**Status: built, every local check met. HEVC over WHEP is on in every build, and `MANIFOLD_WHEP_HEVC` is gone. Cloudflare with the new
+offer: passed 2026-12-26, below. Open: an OBS to MediaMTX HEVC run.**
 
 **What changed**
 - **F4:** payload types, `nack`, `nack pli` and `sprop-max-don-diff` come from the raw answer (`WHEPVideoAnswer`), per codec. Repairs are asked for only if the server agreed to them for the codec that arrives.
@@ -734,10 +734,42 @@ to MediaMTX HEVC run.**
 `MetalVideoRenderer`, `PassthroughShader` and `ChromaFormat` are untouched.
 
 **Still open**
-- **Cloudflare with the new offer**, HEVC SDR, HEVC PQ and H.264. The H.265 Main 10 line, and the missing VP8 and VP9 lines, are new to it since the last live runs.
+- ~~**Cloudflare with the new offer**, HEVC SDR, HEVC PQ and H.264.~~ Done 2026-12-26, below.
+- **A codec change that reaches an open Cloudflare session.** Not seen in the live check: OBS was away longer than the 15 s stop.
 - **OBS to MediaMTX over WHIP with HEVC** (Run C's preferred form). The runs here published with ffmpeg over SRT.
 
 Evidence: `~/Code/_scratch/manifold-hevc-stage4`.
+
+#### Stage 4 live check over Cloudflare (2026-12-26, `b93b748`)
+
+**In short:** Cloudflare accepts the new offer, and HEVC PQ, HEVC SDR and H.264 all play in a normal launch with no environment variables. Nothing was lost, skipped
+or frozen. Switching OBS from H.264 to HEVC ended the session with the "stopped sending" message, and connecting again played HEVC.
+
+OBS at 1080p23.976 on the profile named, its log matching the profile's row each time. SDI output off.
+
+| | HEVC PQ (WHIP Cloudflare HEVC PQ) | HEVC SDR (WHIP Cloudflare HEVC) | H.264 (WHIP Cloudflare) | HEVC SDR, after the codec change |
+|---|---|---|---|---|
+| Connected for | 4 min | 4 min | 24.5 min (the 4 min planned, then waiting for the change) | 1 min |
+| Codecs the answer kept | H265 pt 101, H264 pt 96 | the same | the same | the same |
+| Codec that arrived | HEVC, pt 101 | HEVC, pt 101 | H.264, pt 96 | HEVC, pt 101 |
+| Repairs agreed (`nack`, `nack pli`) | yes, both codecs | yes, both | yes, both | yes, both |
+| Packets, missing | 169,252, 0 | 166,593, 0 | 966,471, 0 | 40,937, 0 |
+| Frames received, decoded | 5,832, 5,818 | 6,025, 6,008 | 34,882, 34,871 | 1,459, 1,454 |
+| Decode errors, skipped, freezes | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Buffer (`[WHEP-FLOW]`, every 10 s), median, lowest, s | 0.281, 0.267 | 0.285, 0.222 | 0.285, 0.228 | 0.282, 0.276 |
+| Waveform header | luma Rec. 2020 · PQ (nits) | luma Rec. 709 (10-bit) | luma Rec. 709 (10-bit) | luma Rec. 709 (10-bit) |
+
+- **Every frame not decoded came before the session's first keyframe.**
+- **The answer keeps one H.265 line, pt 101, `profile-id=1`,** and drops the Main 10 line (pt 100). Main 10 arrives on it and decodes, as in F2.
+- **No repair was needed,** so these runs show only that repairs were agreed. Repairs themselves: Stage 3b's live check.
+- **Codec change.** OBS stopped at 12:56:01 and was back on HEVC at 12:56:33. At 12:56:17 the 15 s stop ended the session: "The stream stopped sending video (the broadcaster may have
+  ended it). Connect again when the broadcast is back." Connecting again in the same launch played HEVC.
+- **"The sender changed from H.264 to HEVC…" was not exercised.** The session had ended before HEVC started. Whether Cloudflare would pass a faster change to an open
+  session is not known.
+- **Start-up color:** the stream's codes reached the window 2 to 3 presents after the first picture, which drew PQ as Rec. 709 SDR for about 0.12 s. Already open in `BUGS.md`
+  ("WHEP and HLS draw their first frames before…"), with the figures.
+
+Evidence: `~/Code/_scratch/manifold-hevc-live5`.
 
 ### Stage 5 — Loss and latency verification. ~1 session
 
