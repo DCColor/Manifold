@@ -687,8 +687,10 @@ final class MetalVideoRenderer {
     }
 
     // Frame queue: PTS (seconds) + pixel buffer, ordered by PTS. Guarded by lock.
-    private struct QueuedFrame { let pts: Double; let pixelBuffer: CVPixelBuffer }
+    private struct QueuedFrame { let pts: Double; let pixelBuffer: CVPixelBuffer; let color: StreamColorEdge? }
     private var frameQueue: [QueuedFrame] = []
+    /// Which queued stream frames may be drawn yet (`StreamColorEdge`). Guarded by `queueLock`.
+    private var colorGate = FrameColorGate()
     private let queueLock = UnfairLock()   // priority-donating; dissolves the live-path inversion
     /// Recent inter-frame PTS deltas (presentation order) + their cached median Δ, for the depth
     /// half-frame correction (see the depth read in performDisplayTick). Written in `enqueue`, read in
@@ -1858,8 +1860,21 @@ final class MetalVideoRenderer {
         /// screen was right for its state, and the re-present moves it to the new one. Measured 2026-10-30: 84 mode
         /// switches, PQ and HLG, paused and playing, no frame presented under an older state than the one installed.
         let sourceEdge: Bool
+        /// The stream color change this state was published for (`StreamColorEdge.id`), else 0. A numbered state waits here for the
+        /// first frame of its change; every other state is installed at the top of the next tick.
+        let edge: UInt64
     }
     private var pendingColorState: PendingColorState?
+    /// RENDER THREAD ONLY. The newest stream color change installed.
+    private var installedColorEdge: UInt64 = 0
+    /// MAIN. The change the published state belongs to; 0 when it belongs to no frame.
+    private var publishedColorEdge: UInt64 = 0
+    /// MAIN. Inside `applyColorEdge`.
+    private var applyingColorEdge = false
+    /// MAIN. While a prepared change waits for its frame: the picture codes of the frames still on screen, for the scope maths, and
+    /// whether an announcement is owed once it is installed.
+    private var codesUntilColorEdge: (primaries: Int?, transfer: Int?, matrix: Int?)?
+    private var colorEdgeAnnouncementOwed = false
     /// MAIN. The last publish number (`PendingColorState.seq`).
     private var colorStatePublishSeq: UInt64 = 0
     /// MAIN. Set by `setSourceColorSpace` around its publish only, so that publish is marked as a source edge.
@@ -2249,8 +2264,10 @@ final class MetalVideoRenderer {
                                               edrMetadata: edrMetadata, toneMapMode: toneMapMode,
                                               seq: colorStatePublishSeq,
                                               // A source edge not yet installed stays one when a later publish replaces it.
-                                              sourceEdge: publishingSourceEdge || (pendingColorState?.sourceEdge ?? false))
-        pendingRefresh = true
+                                              sourceEdge: publishingSourceEdge || (pendingColorState?.sourceEdge ?? false),
+                                              edge: publishedColorEdge)
+        // A stream's change is drawn with its own frame, so there is no frame on screen to draw again under it.
+        if !applyingColorEdge { pendingRefresh = true }
         refreshLock.unlock()
         wakeDisplayLink()
         hlgAdjustmentActive = hlgAdjust
@@ -2378,6 +2395,8 @@ final class MetalVideoRenderer {
     ///
     /// Main thread; hops if it has to, because a live source's publish site is not always main.
     func sourceColorStateChanged() {
+        // A stream's change is announced when its first frame is drawn (`colorEdgeInstalled`), not while it waits.
+        if Thread.isMainThread, applyingColorEdge { colorEdgeAnnouncementOwed = true; return }
         let post = { NotificationCenter.default.post(
             name: Self.sourceColorStateDidChange, object: self) }
         if Thread.isMainThread { post() } else { DispatchQueue.main.async(execute: post) }
@@ -2416,6 +2435,12 @@ final class MetalVideoRenderer {
         // Colour S6, L3: any source stating its colour ends the released state (`liveSourceReleased` sets it,
         // around its own clearing call). Before the no-op guard: a new source can state the cleared codes.
         if !releasingLiveSource { liveSourceWasReleased = false }
+        // A color stated outside a stream's frames (an activation, a teardown, a file) is installed at once.
+        if !applyingColorEdge {
+            publishedColorEdge = 0
+            codesUntilColorEdge = nil
+            colorEdgeAnnouncementOwed = false
+        }
         // A RE-ASSERT OF THE SAME CODES IS A NO-OP. The metadata observer now arrives second with
         // the values the load path already published; without this it would re-post the state,
         // re-render a frame and print the [EDR] block a second time per source.
@@ -3205,13 +3230,18 @@ final class MetalVideoRenderer {
     // MARK: - Frame intake (called from the engine's tap, background queue)
 
     /// Enqueue a decoded frame for presentation-timed display.
-    func enqueue(_ sampleBuffer: CMSampleBuffer) {
+    ///
+    /// `color` (live sources): the color change this frame was decoded under, the same object on every frame until the next change. The
+    /// frame is not drawn until that change is ready, and the two reach the window and the SDI output together (`FrameColorGate`).
+    /// nil: the color the renderer already has.
+    func enqueue(_ sampleBuffer: CMSampleBuffer, color: StreamColorEdge? = nil) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
         guard pts.isFinite else { return }
 
-        let frame = QueuedFrame(pts: pts, pixelBuffer: pixelBuffer)
+        let frame = QueuedFrame(pts: pts, pixelBuffer: pixelBuffer, color: color)
         queueLock.lock()
+        if let color, colorGate.isStale(color.id) { queueLock.unlock(); return }
         // Ordered insert — keeps frameQueue sorted ascending by pts WITHOUT an O(n log n) sort under
         // the lock. Frames arrive at or near the tail (NDI stamps monotonic PTS; WHEP/VideoToolbox
         // emits in presentation order; the synth harness only reorders locally across B-frames), so
@@ -3273,6 +3303,7 @@ final class MetalVideoRenderer {
             frameQueue.removeFirst(frameQueue.count - maxQueued)
             if let newest = frameQueue.last?.pts { overflow = (newest, frameQueue.count) }
         }
+        let colorToPrepare = colorEdgeToPrepareLocked()
         var evictionLog: String?
         if fileEvictionsPending > 0 {
             let t = CACurrentMediaTime()
@@ -3293,6 +3324,7 @@ final class MetalVideoRenderer {
         }
         #endif
         if let evictionLog { print(evictionLog) }
+        if let colorToPrepare { prepareColorEdge(colorToPrepare) }
 
         // Outside the lock: the sink takes LiveClock's lock, and holding two is how deadlocks are
         // built. Same discipline as onDepthSample below.
@@ -3321,6 +3353,7 @@ final class MetalVideoRenderer {
         pendingSeekRender = true
         presentsSinceFlush = 0
         #if DEBUG
+        frameColorFlushes &+= 1
         settleArmed = true
         #endif
         refreshLock.unlock()
@@ -3663,6 +3696,125 @@ final class MetalVideoRenderer {
         #endif
     }
 
+    // MARK: - A stream's color change and its frame
+
+    /// `queueLock` held. The head frame's change, the first time it is seen at the head.
+    private func colorEdgeToPrepareLocked() -> StreamColorEdge? {
+        guard let color = frameQueue.first?.color, colorGate.request(color.id) else { return nil }
+        return color
+    }
+
+    /// Any thread, no lock held.
+    private func prepareColorEdge(_ edge: StreamColorEdge) {
+        DispatchQueue.main.async { [weak self] in self?.applyColorEdge(edge) }
+    }
+
+    /// MAIN. The source states the change's color through `setSourceColorSpace`, which leaves it waiting in `pendingColorState`;
+    /// then its frames may be drawn. A change that turns out to state nothing new leaves nothing waiting.
+    private func applyColorEdge(_ edge: StreamColorEdge) {
+        let before = scopeCodesOnScreen
+        publishedColorEdge = edge.id
+        applyingColorEdge = true
+        edge.apply()
+        applyingColorEdge = false
+        refreshLock.lock(); let waiting = pendingColorState?.edge == edge.id; refreshLock.unlock()
+        if waiting { codesUntilColorEdge = before } else { colorEdgeInstalled() }
+        queueLock.lock(); colorGate.markReady(edge.id); queueLock.unlock()
+        wakeDisplayLink()
+    }
+
+    /// MAIN. The change is on screen (or changed nothing): the scopes and the readouts follow it.
+    private func colorEdgeInstalled() {
+        codesUntilColorEdge = nil
+        guard colorEdgeAnnouncementOwed else { return }
+        colorEdgeAnnouncementOwed = false
+        sourceColorStateChanged()
+    }
+
+    /// RENDER THREAD, between choosing a frame and drawing it. `edge`: the frame's change, 0 for none.
+    private func installColorState(forEdge edge: UInt64) {
+        guard edge > installedColorEdge else { return }
+        refreshLock.lock()
+        let colorState = (pendingColorState?.edge ?? .max) <= edge ? pendingColorState : nil
+        if colorState != nil { pendingColorState = nil }
+        refreshLock.unlock()
+        if let colorState { installColorState(colorState, compareStamp: nil) }
+        installedColorEdge = edge
+        // Queued before this frame's render completes, so the scopes that read the frame read its codes.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.publishedColorEdge == edge else { return }
+            self.colorEdgeInstalled()
+        }
+    }
+
+    /// RENDER THREAD. The one place the layer's color properties and the drawing state change. The transaction it opens is closed by
+    /// `closeColorStateTransaction()`, after this tick's present.
+    private func installColorState(_ colorState: PendingColorState, compareStamp: (time: CFTimeInterval, label: String)?) {
+        if !colorStateTransactionOpen {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            colorStateTransactionOpen = true
+        }
+
+        // ⚠️ A `nil` HERE IS BYPASS BEING INSTALLED, NOT A MISSING VALUE — see
+        // `PendingColorState.colorSpace`. Do not add a `??` fallback: substituting 709 (or
+        // anything else) would silently turn Bypass into a fourth transform nobody asked for,
+        // and it would look like it was working.
+        metalLayer.colorspace = colorState.colorSpace
+        metalLayer.wantsExtendedDynamicRangeContent = colorState.wantsEDR
+        // HLG in As macOS Shows It (docs/HLG_MACOS_MODE_PLAN.md). Here, with the colorspace, and above `nextDrawable()`,
+        // which `CAMetalLayer.h` requires ("Must be set before calling nextDrawable").
+        metalLayer.edrMetadata = colorState.edrMetadata
+        metalLayer.toneMapMode = colorState.toneMapMode
+        // Read back, so a property the layer silently declines shows in the log rather than being assumed.
+        if (metalLayer.edrMetadata != nil) != activeEDRMetadataSet || metalLayer.toneMapMode != activeToneMapMode {
+            activeEDRMetadataSet = metalLayer.edrMetadata != nil
+            activeToneMapMode = metalLayer.toneMapMode
+            print("[EDR] layer read-back: EDRMetadata " + (metalLayer.edrMetadata == nil ? "nil" : "set")
+                + " · toneMapMode \(metalLayer.toneMapMode.rawValue)"
+                + ((metalLayer.edrMetadata != nil) != (colorState.edrMetadata != nil)
+                   || metalLayer.toneMapMode != colorState.toneMapMode ? "  ⚠️ NOT WHAT WAS SET" : ""))
+        }
+        activeReference = colorState.reference
+        activeDecodeMatrix = colorState.decodeMatrix
+        activeOutput = colorState.output
+        if colorState.lut !== activeLUT {
+            activeLUT = colorState.lut
+            print("[LUT] render thread: " + (activeLUT.map { "drawing with \($0.logLabel)" } ?? "no LUT — the everyday pipeline"))
+        }
+        if let compareStamp { activeCompareStamp = compareStamp }
+        // ORDERING, STATED WHERE IT CAN BE CHECKED — the line the first-frame bug is read off.
+        //
+        // `presents=0` means this source's colour state reached the layer before any of its
+        // frames reached the screen, which is the property the load path is arranged to
+        // guarantee and the one that would regress silently. Non-zero means the old race is
+        // back: a frame was presented first and, because a CAMetalLayer applies its colorspace
+        // AT PRESENT TIME, was drawn through whatever the layer held before — the `pendingRefresh`
+        // queued alongside this is then what repairs it, one tick later, instead of the user
+        // pressing play.
+        //
+        // Ungated, like the rest of the [EDR] family (see the note on `colorSpaceIdentity`):
+        // these lines ship, and a tester's diagnostics export is where this gets noticed.
+        //
+        // ⚠️ ONLY A SOURCE EDGE IS JUDGED (`PendingColorState.sourceEdge`). Until 0.9.1 every install was, and
+        // `presentsSinceFlush` counts since the source loaded, so every mode change printed the warning although
+        // no frame had been drawn through a state that was not its own (docs/BUGS.md, measured 2026-10-30).
+        if colorState.edge != 0, colorState.edge > installedColorEdge {
+            print("[EDR] color state #\(colorState.seq) installed on the layer with its stream's first frame of that color"
+                + " (after \(presentsSinceFlush) present(s) of this source)")
+        } else if colorState.sourceEdge {
+            print("[EDR] color state #\(colorState.seq) installed on the layer after \(presentsSinceFlush) present(s) "
+                + "of this source"
+                + (presentsSinceFlush == 0
+                   ? " — BEFORE its first frame, as intended"
+                   : " — ⚠️ AFTER a frame was already on screen; that frame was drawn through the"
+                     + " previous color state. Re-rendering to repair it."))
+        } else {
+            print("[EDR] color state #\(colorState.seq) installed on the layer (same source: mode, LUT, display, "
+                + "override or teardown); re-presenting the frame on screen under it")
+        }
+    }
+
     /// The body of one display-link tick, run inside `displayTick`'s per-tick autorelease pool.
     /// Split out so the pool wraps the WHOLE tick — drawable, command buffer, and texture wrappers
     /// all release at tick end — without the pool's closure swallowing this code's many early
@@ -3694,8 +3846,9 @@ final class MetalVideoRenderer {
         //
         // The CATransaction is kept: these are still layer-tree mutations and should land as one.
         refreshLock.lock()
-        let colorState = pendingColorState
-        pendingColorState = nil
+        // A stream's color change waits for its first frame (`installColorState(forEdge:)`); anything else is installed here.
+        let colorState = (pendingColorState?.edge ?? 0) <= installedColorEdge ? pendingColorState : nil
+        if colorState != nil { pendingColorState = nil }
         let compareStamp = pendingCompareStamp
         pendingCompareStamp = nil
         let drawableSize = pendingDrawableSize
@@ -3755,66 +3908,7 @@ final class MetalVideoRenderer {
         // state. Left open, the present's transaction nests inside it and both land in one commit:
         // `closeColorStateTransaction()` right after the present, or at the end of a tick that presents nothing.
         defer { closeColorStateTransaction() }
-        if let colorState {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            colorStateTransactionOpen = true
-
-            // ⚠️ A `nil` HERE IS BYPASS BEING INSTALLED, NOT A MISSING VALUE — see
-            // `PendingColorState.colorSpace`. Do not add a `??` fallback: substituting 709 (or
-            // anything else) would silently turn Bypass into a fourth transform nobody asked for,
-            // and it would look like it was working.
-            metalLayer.colorspace = colorState.colorSpace
-            metalLayer.wantsExtendedDynamicRangeContent = colorState.wantsEDR
-            // HLG in As macOS Shows It (docs/HLG_MACOS_MODE_PLAN.md). Here, with the colorspace, and above `nextDrawable()`,
-            // which `CAMetalLayer.h` requires ("Must be set before calling nextDrawable").
-            metalLayer.edrMetadata = colorState.edrMetadata
-            metalLayer.toneMapMode = colorState.toneMapMode
-            // Read back, so a property the layer silently declines shows in the log rather than being assumed.
-            if (metalLayer.edrMetadata != nil) != activeEDRMetadataSet || metalLayer.toneMapMode != activeToneMapMode {
-                activeEDRMetadataSet = metalLayer.edrMetadata != nil
-                activeToneMapMode = metalLayer.toneMapMode
-                print("[EDR] layer read-back: EDRMetadata " + (metalLayer.edrMetadata == nil ? "nil" : "set")
-                    + " · toneMapMode \(metalLayer.toneMapMode.rawValue)"
-                    + ((metalLayer.edrMetadata != nil) != (colorState.edrMetadata != nil)
-                       || metalLayer.toneMapMode != colorState.toneMapMode ? "  ⚠️ NOT WHAT WAS SET" : ""))
-            }
-            activeReference = colorState.reference
-            activeDecodeMatrix = colorState.decodeMatrix
-            activeOutput = colorState.output
-            if colorState.lut !== activeLUT {
-                activeLUT = colorState.lut
-                print("[LUT] render thread: " + (activeLUT.map { "drawing with \($0.logLabel)" } ?? "no LUT — the everyday pipeline"))
-            }
-            if let compareStamp { activeCompareStamp = compareStamp }
-            // ORDERING, STATED WHERE IT CAN BE CHECKED — the line the first-frame bug is read off.
-            //
-            // `presents=0` means this source's colour state reached the layer before any of its
-            // frames reached the screen, which is the property the load path is arranged to
-            // guarantee and the one that would regress silently. Non-zero means the old race is
-            // back: a frame was presented first and, because a CAMetalLayer applies its colorspace
-            // AT PRESENT TIME, was drawn through whatever the layer held before — the `pendingRefresh`
-            // queued alongside this is then what repairs it, one tick later, instead of the user
-            // pressing play.
-            //
-            // Ungated, like the rest of the [EDR] family (see the note on `colorSpaceIdentity`):
-            // these lines ship, and a tester's diagnostics export is where this gets noticed.
-            //
-            // ⚠️ ONLY A SOURCE EDGE IS JUDGED (`PendingColorState.sourceEdge`). Until 0.9.1 every install was, and
-            // `presentsSinceFlush` counts since the source loaded, so every mode change printed the warning although
-            // no frame had been drawn through a state that was not its own (docs/BUGS.md, measured 2026-10-30).
-            if colorState.sourceEdge {
-                print("[EDR] color state #\(colorState.seq) installed on the layer after \(presentsSinceFlush) present(s) "
-                    + "of this source"
-                    + (presentsSinceFlush == 0
-                       ? " — BEFORE its first frame, as intended"
-                       : " — ⚠️ AFTER a frame was already on screen; that frame was drawn through the"
-                         + " previous color state. Re-rendering to repair it."))
-            } else {
-                print("[EDR] color state #\(colorState.seq) installed on the layer (same source: mode, LUT, display, "
-                    + "override or teardown); re-presenting the frame on screen under it")
-            }
-        }
+        if let colorState { installColorState(colorState, compareStamp: compareStamp) }
 
         // One-shot screen wipe: a source was torn down with nothing to replace it. Present a black
         // drawable and stop, dropping the retained last frame so no later tick can repaint it.
@@ -3917,6 +4011,7 @@ final class MetalVideoRenderer {
         // Find the newest frame with pts <= now.
         var chosen: CVPixelBuffer?
         var chosenPts: Double = -1
+        var chosenColor: UInt64 = 0
         var dropCount = 0
         if let holdFloor {
             // HELD: select nothing and present nothing, but go on sampling depth below — the hold
@@ -3927,20 +4022,21 @@ final class MetalVideoRenderer {
             while stale < frameQueue.count, frameQueue[stale].pts <= holdFloor { stale += 1 }
             if stale > 0 { frameQueue.removeFirst(stale) }
         } else {
-            for (i, frame) in frameQueue.enumerated() {
-                if frame.pts <= selectLimit {
-                    chosen = frame.pixelBuffer
-                    chosenPts = frame.pts
-                    dropCount = i
-                } else {
-                    break
-                }
+            // A due stream frame whose color is not ready yet stops the search (`FrameColorGate`); a file's frames never do.
+            if let i = colorGate.selection(count: frameQueue.count, limit: selectLimit,
+                                           pts: { frameQueue[$0].pts }, edge: { frameQueue[$0].color?.id ?? 0 }) {
+                chosen = frameQueue[i].pixelBuffer
+                chosenPts = frameQueue[i].pts
+                chosenColor = frameQueue[i].color?.id ?? 0
+                colorGate.markDrawn(chosenColor)
+                dropCount = i
             }
         }
         // Remove everything up to and including the chosen frame (consumed + stale).
         if chosen != nil, dropCount < frameQueue.count {
             frameQueue.removeFirst(dropCount + 1)
         }
+        let colorToPrepare = colorEdgeToPrepareLocked()
         // Live-source depth signal, sampled under the lock right AFTER consumption so it reflects the
         // buffer the control loop must hold: span = seconds of buffered lead ahead of the clock
         // (newest queued PTS − now). Pushed to onDepthSample AFTER unlock so the sink never runs under
@@ -3982,6 +4078,10 @@ final class MetalVideoRenderer {
             && isPausedProvider?() != true && frameQueue.count >= maxQueued && (oldest.map { $0 > selectNow } ?? false)
         let guardCount = frameQueue.count, guardMax = maxQueued
         queueLock.unlock()
+        // The color this frame belongs to, in the tick that draws it and before anything reads it. Before the next change is asked
+        // for: main would otherwise put that one in the slot this one is still waiting in.
+        if chosen != nil { installColorState(forEdge: chosenColor) }
+        if let colorToPrepare { prepareColorEdge(colorToPrepare) }
         if chosen != nil { onQueueRoom?() }
         if Self.pacerPhaseEnabled {   // option C: what this selection saw, for the pacer right after the tick
             pacerPhaseSample = pacerPhaseSampleNow(selectNow: selectNow, clock: now, clockHost: clockHost, previous: pacerPhasePrevious,
@@ -4265,6 +4365,9 @@ final class MetalVideoRenderer {
         noteCarriedPixelFormat(pixelFormat)
         let frameChroma = ChromaSubsampling(rendererFormat: pixelFormat)
         let frameOutput = activeOutput   // colour S7 (D1): the state this frame is drawn under
+        #if DEBUG
+        noteFrameColor(pixelBuffer, pts: pts)
+        #endif
         let lumaFormat: MTLPixelFormat = is10Bit ? .r16Unorm : .r8Unorm
         let chromaFormat: MTLPixelFormat = is10Bit ? .rg16Unorm : .rg8Unorm
 
@@ -5409,7 +5512,12 @@ final class MetalVideoRenderer {
     /// The codes the scope maths use, matching `scopeTexture`. `ScopeColorFeed` writes the headers from the same place.
     private var scopeCodes: (primaries: Int?, transfer: Int?, matrix: Int?) {
         if let c = stillScopeColor { return (c.primaries, c.transfer, c.matrix) }
-        return (picturePrimariesCode, pictureTransferCode, pictureMatrixCode)
+        return scopeCodesOnScreen
+    }
+
+    /// MAIN. The picture codes of the frames being drawn: the renderer's own, except while a stream's change waits for its frame.
+    private var scopeCodesOnScreen: (primaries: Int?, transfer: Int?, matrix: Int?) {
+        codesUntilColorEdge ?? (picturePrimariesCode, pictureTransferCode, pictureMatrixCode)
     }
 
     #if DEBUG
@@ -6943,6 +7051,46 @@ final class MetalVideoRenderer {
         lastMatrixAgreement = line
         print(line)
     }
+
+    #if DEBUG
+    /// `MANIFOLD_FRAME_COLOR_TRACE=<n>` (launch environment): one `[FRAME-COLOR]` line for each of the first n frames drawn after a
+    /// flush, and for every later frame whose own tags or drawing state differ from the frame before it, or disagree with each
+    /// other. The frame's tags are the ones its source stamped at decode, so OK means the window, the scope maths and the SDI
+    /// tag all describe this frame; WRONG means one of them describes another. Read with no LUT and in As macOS Shows It.
+    private static let frameColorTrace = Int(ProcessInfo.processInfo.environment["MANIFOLD_FRAME_COLOR_TRACE"] ?? "") ?? 0
+    private var frameColorCount = 0        // render thread
+    private var frameColorLast = ""        // render thread
+    private var frameColorFlush: UInt64 = 0   // render thread
+    private var frameColorFlushes: UInt64 = 0 // refreshLock
+
+    /// RENDER THREAD, before the frame is drawn.
+    private func noteFrameColor(_ pb: CVPixelBuffer, pts: Double) {
+        guard Self.frameColorTrace > 0 else { return }
+        refreshLock.lock(); let flushes = frameColorFlushes; refreshLock.unlock()
+        if flushes != frameColorFlush { frameColorFlush = flushes; frameColorCount = 0 }
+        frameColorCount += 1
+        func code(_ key: CFString, _ f: (CFString) -> Int32) -> Int? {
+            (CVBufferCopyAttachment(pb, key, nil) as? String).map { Int(f($0 as CFString)) }.flatMap { $0 == 2 ? nil : $0 }
+        }
+        let p = code(kCVImageBufferColorPrimariesKey, CVColorPrimariesGetIntegerCodePointForString)
+        let t = code(kCVImageBufferTransferFunctionKey, CVTransferFunctionGetIntegerCodePointForString)
+        let m = code(kCVImageBufferYCbCrMatrixKey, CVYCbCrMatrixGetIntegerCodePointForString)
+        let want = OutputSignal.resolve(picturePrimaries: p, pictureTransfer: t, source: nil)
+        let hdr = t == 16 || t == 18
+        let window = metalLayer.wantsExtendedDynamicRangeContent == hdr
+        let sdi = activeOutput.signal.eotf == want.eotf && activeOutput.signal.colorimetry == want.colorimetry
+        let c = (primaries: picturePrimariesCode, transfer: pictureTransferCode, matrix: pictureMatrixCode)
+        let scopes = (c.transfer ?? 1) == (t ?? 1) && (c.matrix ?? 1) == (m ?? 1) && (c.primaries ?? 1) == (p ?? 1)
+        func s(_ v: Int?) -> String { v.map(String.init) ?? "-" }
+        let state = "frame \(s(p))-\(s(t))-\(s(m)) | window \(window ? "ok" : "WRONG") (EDR \(metalLayer.wantsExtendedDynamicRangeContent), "
+            + "\(metalLayer.colorspace.map(Self.colorSpaceIdentity) ?? "nil")) | scopes \(scopes ? "ok" : "WRONG") (\(s(c.primaries))-\(s(c.transfer))-\(s(c.matrix)))"
+            + " | sdi \(sdi ? "ok" : "WRONG") (\(activeOutput.signal.logLine))"
+        let ok = window && scopes && sdi
+        guard frameColorCount <= Self.frameColorTrace || state != frameColorLast else { return }
+        frameColorLast = state
+        print(String(format: "[FRAME-COLOR] #%d host %.4f pts %.4f %@ | ", frameColorCount, CACurrentMediaTime(), pts, ok ? "OK" : "WRONG") + state)
+    }
+    #endif
 
     private func colorParams(for pixelBuffer: CVPixelBuffer) -> ColorParams {
         let tag = CVBufferCopyAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, nil) as? String

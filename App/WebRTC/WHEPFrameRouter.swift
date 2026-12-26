@@ -565,6 +565,9 @@ final class WHEPFrameRouter {
     /// The reading behind `announcedColorimetry` (nil = activation's assumption), so `deliver` can tell
     /// an override change from an SPS change for the log. Decode queue only.
     private var announcedReading: StreamColorimetry?
+    /// The HDR10 metadata announced with it, and the change every frame carries until the next (`StreamColorEdge`). nil before the first.
+    private var announcedHDR10: HDR10StaticMetadata?
+    private var colorEdge: StreamColorEdge?
     /// The colour the frame being delivered is tagged with: the SPS reading with the user's override
     /// applied (Stage C). Decode queue only; set in `deliver` before the promote, which tags with it.
     private var frameColorimetry = StreamColorimetry.undeclared
@@ -840,7 +843,7 @@ final class WHEPFrameRouter {
 
     /// A new SPS has been read. DECODE QUEUE, from the decoder, before its access unit decodes — so
     /// the frames that follow are tagged with what they were encoded as. Logged once per change; the
-    /// renderer hears about it from `deliver`, when the first frame decoded under it is due.
+    /// renderer hears about it with the first frame decoded under it (`deliver`).
     func noteSPSColor(_ sps: SPSColor, asksFullRange: Bool) {
         let next = StreamColorimetry(sps: sps, isFullRange: asksFullRange)
         guard !haveSPSColor || next != colorimetry else { return }
@@ -849,17 +852,17 @@ final class WHEPFrameRouter {
         NSLog("%@", next.spsColorLine(transport: "WHEP"))
     }
 
-    /// The renderer's half of a colour change. MAIN, timed by `deliver`. `clock` is the route's clock
-    /// when the change was seen: a hop that outlives its stream (a disconnect, or a reconnect inside
-    /// the delay) finds a different clock or none, and does nothing.
+    /// The renderer's half of a colour change. MAIN, from the `StreamColorEdge` `deliver` made. `clock` is the route's clock
+    /// when the change was seen: one that outlives its stream (a disconnect or a reconnect) finds a different clock or none, and
+    /// does nothing.
     ///
     /// `byOverride`: the user's override changed and the SPS did not (Stage C), so the log says that.
     private func applyColorimetry(_ colorimetry: LiveDisplayRoute.Colorimetry, reading: StreamColorimetry,
-                                  byOverride: Bool, for clock: LiveClock) {
+                                  hdr10: HDR10StaticMetadata?, byOverride: Bool, for clock: LiveClock) {
         dispatchPrecondition(condition: .onQueue(.main))
         stateLock.lock(); let current = liveClock === clock; stateLock.unlock()
         guard current else { return }
-        route.updateColorimetry(colorimetry)
+        route.updateColorimetry(colorimetry, hdr10: hdr10)
         WHEPClient.shared.noteColorimetry(reading)
         if byOverride {
             NSLog("[WHEP-COLOR] renderer now: %@ (%@)", reading.summary, colorimetry.provenance.label)
@@ -940,6 +943,8 @@ final class WHEPFrameRouter {
         haveSPSColor = false
         announcedColorimetry = .assumedRec709SDR
         announcedReading = nil
+        announcedHDR10 = nil
+        colorEdge = nil
         framesDelivered = 0
         framesEnqueued = 0
         promoteFailures = 0
@@ -1100,15 +1105,16 @@ final class WHEPFrameRouter {
         frameColorimetry = frameColorimetry.carried(fullRange: fullRange)
         StreamRange.mark(promoted, fullRange: fullRange)
 
-        // A COLOUR CHANGE REACHES THE RENDERER WHEN ITS FIRST FRAME IS DUE — the first SPS's reading
-        // included, since activation stated an assumption. The frames still queued ahead of this one
-        // were decoded under the old SPS; timing the hop for this frame's presentation keeps the
-        // renderer's half and the buffer tags describing the same pictures. An untagged stream reads
-        // as `.assumedRec709SDR` and never hops. An override change (Stage C) is announced the same
-        // way, from the first frame tagged with it.
+        // A COLOUR CHANGE REACHES THE RENDERER WITH ITS FIRST FRAME, the first SPS's reading included, since activation stated an
+        // assumption. Every frame carries the change it was decoded under (`StreamColorEdge`), and the renderer installs it in the
+        // tick that draws it: until 2026-12-26 this was timed for when the frame was due, and the startup realign drew the first
+        // pictures of a PQ stream as Rec. 709 SDR (docs/BUGS.md). The HDR10 SEI, read before this access unit was decoded, goes with
+        // it. An untagged stream reads as `.assumedRec709SDR` and never changes. An override change (Stage C) is announced the
+        // same way, from the first frame tagged with it.
         let reading = frameColorimetry
         let stated = reading.route(undeclaredAxisCode: 1)
-        if stated != announcedColorimetry {
+        let hdr10 = lastHDR10SEI.flatMap { $0.hasAny ? $0 : nil }
+        if stated != announcedColorimetry || hdr10 != announcedHDR10 {
             // Compared as what the renderer is told at Auto, not as whole readings: the SPS's raw parse
             // differs between two SPS that say the same colour. Before any announcement the renderer holds
             // activation's assumption: an untagged stream never announces its SPS, so its first override
@@ -1117,8 +1123,9 @@ final class WHEPFrameRouter {
             let byOverride = before == reading.applying(.auto).route(undeclaredAxisCode: 1)
             announcedColorimetry = stated
             announcedReading = reading
-            DispatchQueue.main.asyncAfter(deadline: .now() + LiveDisplayRoute.secondsUntilDue(presentationPTS, clock)) { [weak self] in
-                self?.applyColorimetry(stated, reading: reading, byOverride: byOverride, for: clock)
+            announcedHDR10 = hdr10
+            colorEdge = StreamColorEdge { [weak self] in
+                self?.applyColorimetry(stated, reading: reading, hdr10: hdr10, byOverride: byOverride, for: clock)
             }
         }
 
@@ -1137,7 +1144,7 @@ final class WHEPFrameRouter {
             return
         }
 
-        renderer.enqueue(sampleBuffer)
+        renderer.enqueue(sampleBuffer, color: colorEdge)
         framesEnqueued += 1
         logFlowIfDue()
     }
@@ -1567,20 +1574,13 @@ final class WHEPFrameRouter {
     }
 
     /// The stream's latest HDR10 SEI: one `[HDR10-SEI]` line per change, and the output's static metadata, as SRT's is
-    /// (`SRTFrameRouter.noteHDR10SEI`). DECODE QUEUE. Never used to render the picture.
+    /// (`SRTFrameRouter.noteHDR10SEI`): `deliver` states it with the next frame's color. DECODE QUEUE. Never used to render the picture.
     func noteHDR10SEI(_ raw: ManifoldHEVCHDR10SEI) {
         guard raw.hasMDCV || raw.hasCLL else { return }
         let metadata = SRTFrameRouter.hdr10Metadata(raw)
         guard metadata != lastHDR10SEI else { return }
         lastHDR10SEI = metadata
         NSLog("%@", SRTFrameRouter.hdr10Line(metadata))
-        stateLock.lock(); let clock = liveClock; stateLock.unlock()
-        DispatchQueue.main.async { [weak self] in
-            // A hop that outlives its stream does nothing, as `applyColorimetry`'s does.
-            guard let self, let clock else { return }
-            self.stateLock.lock(); let current = self.liveClock === clock; self.stateLock.unlock()
-            if current { self.route.updateHDR10(metadata.hasAny ? metadata : nil) }
-        }
     }
 
     /// ── THE CROSS-CHECK: DOES THE SENDER DO WHAT IT SAYS? ───────────────────────────────────

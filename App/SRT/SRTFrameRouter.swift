@@ -386,9 +386,13 @@ final class SRTFrameRouter {
     /// What the renderer has been (or is about to be) told, so `deliver` can see a change. nil until
     /// the first SPS. Session thread only.
     private var announcedColorimetry: LiveDisplayRoute.Colorimetry?
-    /// SRTClient's hop to main, carrying its session generation: `first` activates the route, a later
-    /// change updates it, after `delay` seconds (the first new-colour frame's presentation).
-    private var onStreamColorimetry: ((StreamColorimetry, _ first: Bool, _ delay: Double) -> Void)?
+    /// The HDR10 metadata announced with it, and the change every frame carries until the next (`StreamColorEdge`). nil until a change
+    /// after activation. Session thread only.
+    private var announcedHDR10: HDR10StaticMetadata?
+    private var colorEdge: StreamColorEdge?
+    /// SRTClient's half, carrying its session generation. `first`: called on THIS thread, and activates the route. Not first: called
+    /// on MAIN, from the change's `StreamColorEdge`, and updates it.
+    private var onStreamColorimetry: ((StreamColorimetry, _ first: Bool) -> Void)?
 
     // MARK: - Decode + promote state (SESSION THREAD only)
 
@@ -438,7 +442,7 @@ final class SRTFrameRouter {
     // into `HDR10StaticMetadata` here and logged as `[HDR10-SEI]` ONCE PER CHANGE, compared per access
     // unit, so x265's two SEI NALs (CLL, then MDCV) on one keyframe make one line. Nothing renders from
     // it (§6.2, no tone-map). Since S7 it is the output's static metadata: on each change it goes to the
-    // renderer through the route (`LiveDisplayRoute.updateHDR10`).
+    // renderer through the route (`LiveDisplayRoute.updateColorimetry`, and `holdHDR10` before the first SPS).
 
     /// What `[HDR10-SEI]` last said, this stream. nil until the stream carries any.
     private(set) var lastHDR10SEI: HDR10StaticMetadata?
@@ -767,8 +771,8 @@ final class SRTFrameRouter {
         publishBufferReadout()
     }
 
-    /// The stream's SPS colour changed mid-stream. MAIN, from SRTClient, timed for the first
-    /// new-colour frame's presentation. The buffer tags already changed on the session thread; this
+    /// The stream's SPS colour changed mid-stream. MAIN, from SRTClient, with the first
+    /// new-colour frame (`StreamColorEdge`). The buffer tags already changed on the session thread; this
     /// is the renderer's half (`LiveDisplayRoute.updateColorimetry`).
     ///
     /// `byOverride`: the user's override changed and the SPS did not (Stage B), so the log says that
@@ -777,7 +781,7 @@ final class SRTFrameRouter {
         dispatchPrecondition(condition: .onQueue(.main))
         stateLock.lock(); let active = liveClock != nil; stateLock.unlock()
         guard active else { return }
-        route.updateColorimetry(colorimetry.route(undeclaredAxisCode: nil))
+        route.updateColorimetry(colorimetry.route(undeclaredAxisCode: nil), hdr10: hdr10ForUpdate)
         NSLog(byOverride ? "[SRT-COLOR] renderer now: %@" : "[SRT] colorimetry changed mid-stream: %@",
               colorimetry.summary)
     }
@@ -835,8 +839,8 @@ final class SRTFrameRouter {
     /// thread that will call `decode`, which is what LiveVideoDecoder's "one thread owns the
     /// session" rule requires.
     ///
-    /// `onColorimetry` is called on THIS thread with each change of the stream's SPS colour — the
-    /// first one activates the route; see the colorimetry block.
+    /// `onColorimetry` is called with each change of the stream's SPS colour: on THIS thread for the first, which activates the
+    /// route (see the colorimetry block), and on MAIN for a later one, with the first frame decoded under it (`StreamColorEdge`).
     ///
     /// `onRefused` is called on THIS thread, at most once, when the HEVC format gate refuses the
     /// stream (decision 7), with the banner's words.
@@ -844,7 +848,7 @@ final class SRTFrameRouter {
     /// `onChromaFallback` is called on THIS thread, at most once, when a decoded picture carries less
     /// chroma than its SPS declares (Stage 3b S3), with the banner's words. The stream stays up.
     func prepareDecoder(format: ManifoldSRTVideoFormat,
-                        onColorimetry: @escaping (StreamColorimetry, _ first: Bool, _ delay: Double) -> Void,
+                        onColorimetry: @escaping (StreamColorimetry, _ first: Bool) -> Void,
                         onRefused: @escaping (String) -> Void,
                         onChromaFallback: @escaping (String) -> Void) {
         // UNDECLARED ASSUMES LIMITED: H.264 and HEVC with no `video_full_range_flag` ARE limited, by the
@@ -852,6 +856,8 @@ final class SRTFrameRouter {
         colorimetry = .undeclared
         haveSPSColor = false
         announcedColorimetry = nil
+        announcedHDR10 = nil
+        colorEdge = nil
         onStreamColorimetry = onColorimetry
         onFormatRefused = onRefused
         formatCheckedSPS = nil
@@ -959,8 +965,8 @@ final class SRTFrameRouter {
     /// so the frames that follow are tagged with what they were encoded as.
     ///
     /// The FIRST reading activates the route, carrying this colour (see the colorimetry block). A
-    /// later reading only changes the tags here; `deliver` announces it to the renderer when the
-    /// first frame decoded under it is due.
+    /// later reading only changes the tags here; `deliver` announces it to the renderer with the
+    /// first frame decoded under it.
     private func noteSPSColor(_ sps: SPSColor, asksFullRange: Bool) {
         let next = StreamColorimetry(sps: sps, isFullRange: asksFullRange)
         // Once per change. A repeat of the same SPS never reaches here (the decoder compares bytes);
@@ -973,7 +979,9 @@ final class SRTFrameRouter {
         // An override set before the first SPS (Stage B) rides the activation.
         let effective = next.applying(stateLock.withLock { colorOverride })
         announcedColorimetry = effective.route(undeclaredAxisCode: nil)
-        onStreamColorimetry?(effective, true, 0)
+        // The activation states the SEI read before this SPS (`noteHDR10SEI`), so `deliver` compares with that.
+        announcedHDR10 = heldHDR10
+        onStreamColorimetry?(effective, true)
     }
 
     /// Release everything the session thread owns. SESSION THREAD, from onEnded — the last instant
@@ -1002,6 +1010,8 @@ final class SRTFrameRouter {
         announcedChromaFallback = false
         haveSPSColor = false
         announcedColorimetry = nil
+        announcedHDR10 = nil
+        colorEdge = nil
         onStreamColorimetry = nil
         transferSession = nil
         pixelBufferPool = nil
@@ -1120,14 +1130,21 @@ final class SRTFrameRouter {
     /// what was last logged. SESSION THREAD.
     ///
     /// Colour S7 (D7): also handed to the renderer, on MAIN, through the route's one colour call, where it becomes the
-    /// output's static metadata (HDMI's InfoFrame). Still never used to render the picture.
+    /// output's static metadata (HDMI's InfoFrame). Still never used to render the picture. Before the first SPS it is held for the
+    /// activation; after it, `deliver` states it with the next frame's color.
     private func noteHDR10SEI(_ raw: ManifoldHEVCHDR10SEI) {
         let metadata = Self.hdr10Metadata(raw)
         guard metadata != lastHDR10SEI else { return }
         lastHDR10SEI = metadata
         NSLog("%@", Self.hdr10Line(metadata))
-        DispatchQueue.main.async { [route] in route.updateHDR10(metadata.hasAny ? metadata : nil) }
+        guard !haveSPSColor else { return }
+        DispatchQueue.main.async { [route, held = heldHDR10] in route.holdHDR10(held) }
     }
+
+    /// SESSION THREAD. The last SEI, or nil when it says nothing.
+    private var heldHDR10: HDR10StaticMetadata? { lastHDR10SEI.flatMap { $0.hasAny ? $0 : nil } }
+    /// MAIN. The metadata of the frame whose change is being stated (`deliver`), for `updateColorimetry`.
+    private var hdr10ForUpdate: HDR10StaticMetadata?
 
     /// The SEI's raw codes as `HDR10StaticMetadata`. THE REORDER IS HERE: the SEI codes its primaries
     /// GREEN, BLUE, RED (c = 0, 1, 2; H.265 D.3.28, as SMPTE ST 2086), and the model holds R, G, B.
@@ -2447,14 +2464,19 @@ final class SRTFrameRouter {
         frameColorimetry = frameColorimetry.carried(fullRange: fullRange)
         StreamRange.mark(promoted, fullRange: fullRange)
 
-        // A COLOUR CHANGE REACHES THE RENDERER WHEN ITS FIRST FRAME IS DUE. This frame was decoded
+        // A COLOUR CHANGE REACHES THE RENDERER WITH ITS FIRST FRAME (`StreamColorEdge`). This frame was decoded
         // under a later SPS than the renderer has been told about; the frames ahead of it in the
         // queue were not. See the colorimetry block. An override change (Stage B) is announced the
-        // same way, from the first frame tagged with it, and so is a range change.
-        let stated = frameColorimetry.route(undeclaredAxisCode: nil)
-        if let announced = announcedColorimetry, stated != announced {
+        // same way, from the first frame tagged with it, and so are a range change and a new HDR10 SEI.
+        let stated = frameColorimetry.route(undeclaredAxisCode: nil), hdr10 = heldHDR10
+        if let announced = announcedColorimetry, stated != announced || hdr10 != announcedHDR10 {
             announcedColorimetry = stated
-            onStreamColorimetry?(frameColorimetry, false, LiveDisplayRoute.secondsUntilDue(presentationPTS, clock))
+            announcedHDR10 = hdr10
+            let color = frameColorimetry, state = onStreamColorimetry
+            colorEdge = StreamColorEdge { [weak self] in
+                self?.hdr10ForUpdate = hdr10
+                state?(color, false)
+            }
         }
         stateChroma(carried: CVPixelBufferGetPixelFormatType(promoted), renderer: renderer)
         // Tag the buffer every downstream consumer actually reads (shader matrix, layer colorspace,
@@ -2472,7 +2494,7 @@ final class SRTFrameRouter {
             return
         }
 
-        renderer.enqueue(sampleBuffer)
+        renderer.enqueue(sampleBuffer, color: colorEdge)
         framesEnqueued += 1
         logFlowIfDue()
     }

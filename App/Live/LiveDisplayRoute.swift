@@ -256,8 +256,12 @@ final class LiveDisplayRoute {
     ///
     /// Applied to the renderer this route TOOK THE DISPLAY FROM, never to whatever a caller holds —
     /// the same rule as `deactivate`. A route that is not active does nothing.
-    func updateColorimetry(_ colorimetry: Colorimetry) {
+    ///
+    /// Called from a frame's `StreamColorEdge`, so the change reaches the window and SDI with that frame. `hdr10`: the stream's
+    /// static metadata at that frame, stated in the same call, so SDI changes its signal once.
+    func updateColorimetry(_ colorimetry: Colorimetry, hdr10: HDR10StaticMetadata?) {
         dispatchPrecondition(condition: .onQueue(.main))
+        self.hdr10 = hdr10
         guard saved.isHolding, let host = saved.host else { return }
         let rangeChanged = host.sourceIsFullRange != colorimetry.isFullRange
         if rangeChanged { host.isFullRangeProvider = { [isFullRange = colorimetry.isFullRange] in isFullRange } }
@@ -277,28 +281,11 @@ final class LiveDisplayRoute {
     /// the route takes the display; cleared at `deactivate`, when the stream is gone.
     private var hdr10: HDR10StaticMetadata?
 
-    /// The stream's SEI changed. Through the one colour setter (CLAUDE.md), with the codes the route last set.
-    func updateHDR10(_ metadata: HDR10StaticMetadata?) {
+    /// The stream's SEI, read before the route takes the display (SRT: its first SPS is what activates the route). `activate` states it.
+    /// Once the route is active the metadata comes with the frame it was read before (`updateColorimetry`).
+    func holdHDR10(_ metadata: HDR10StaticMetadata?) {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard metadata != hdr10 else { return }
         hdr10 = metadata
-        guard saved.isHolding, let host = saved.host else { return }
-        host.setSourceColorSpace(primaries: host.sourcePrimariesCode, transfer: host.sourceTransferCode,
-                                 matrix: host.sourceMatrixCode, provenance: host.sourceColorProvenance,
-                                 hdr10: metadata)
-    }
-
-    /// How long until a frame at `presentationPTS` is due, for timing a colour change to it.
-    ///
-    /// ⚠️ READ THE CLOCK AFTER `registerFrame`, NEVER BEFORE, and guard non-finite. Until its anchor
-    /// the clock is "never due" — `now()` returns −∞ — and the FIRST frame of a stream is the one that
-    /// anchors it, which is exactly the frame carrying the first SPS's colour. A `now()` read before
-    /// `registerFrame` predates that anchor: measured, it made this delay +∞ and the hop never
-    /// ran, so a PQ stream over WHEP stayed "assumed 709" for the whole connection (2026-10-07,
-    /// before release). Unknown → now.
-    static func secondsUntilDue(_ presentationPTS: Double, _ clock: LiveClock) -> Double {
-        let due = presentationPTS - clock.now()
-        return due.isFinite ? max(0, due) : 0
     }
 
     // MARK: - Deactivate

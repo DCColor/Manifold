@@ -382,6 +382,8 @@ final class NDIService: ObservableObject {
     private var hasParsedColorInfo = false
     /// One "here is what this source says it is" line per connection, then only on change.
     private var reportedColorInfo = false
+    /// The change every frame carries until the next (`StreamColorEdge`). nil before a connection's first frame.
+    private var colorEdge: StreamColorEdge?
     /// Armed at connect and on every colorimetry change; disarmed after one frame. The readback it
     /// gates is cheap but this is a per-frame path, and the answer cannot change between frames.
     private var verifyNextOutputTags = true
@@ -833,6 +835,7 @@ final class NDIService: ObservableObject {
         lastMetadataXML = nil
         hasParsedColorInfo = false
         reportedColorInfo = false
+        colorEdge = nil
         verifyNextOutputTags = true
         colorInfo = .assumedRec709
         declaredColorInfo = .assumedRec709
@@ -887,7 +890,7 @@ final class NDIService: ObservableObject {
 
         // What is this frame, actually? What the sender declared (re-read per frame — colorimetry
         // can change under us), resolved against whatever the user has asserted in the picker.
-        let info = effectiveColorInfo(forFrameMetadata: frame.metadataXML)
+        let info = effectiveColorInfo(forFrameMetadata: frame.metadataXML, from: bridge)
 
         // Tag the SOURCE buffer with what the sender declared. This is the line that replaces the
         // unconditional Rec.709 the bridge used to stamp here — and that hardcode was the bug:
@@ -918,7 +921,7 @@ final class NDIService: ObservableObject {
         let stamp = Self.monotonicNow()
         noteHoldTimecode(audio: false, stamp: stamp, timecode: frame.timecode, now: stamp)
         guard let sampleBuffer = makeSampleBuffer(converted, pts: stamp) else { return }
-        renderer.enqueue(sampleBuffer)
+        renderer.enqueue(sampleBuffer, color: colorEdge)
         logFrameRate()
     }
 
@@ -2211,7 +2214,7 @@ final class NDIService: ObservableObject {
     /// preset — a change lands in the same place: re-tag the buffers, re-point the layer colorspace
     /// and the EDR opt-in, republish the model. The receive path does not care which it was, and
     /// that is exactly why the override needed no new machinery.
-    private func effectiveColorInfo(forFrameMetadata xml: String?) -> SourceColorimetry {
+    private func effectiveColorInfo(forFrameMetadata xml: String?, from receiver: NDIBridge) -> SourceColorimetry {
         if !hasParsedColorInfo || xml != lastMetadataXML {
             hasParsedColorInfo = true
             lastMetadataXML = xml
@@ -2248,9 +2251,11 @@ final class NDIService: ObservableObject {
         // The layer colorspace + the EDR opt-in follow the CICP codes, on the main thread
         // (setSourceColorSpace runs a CATransaction). transfer 16/18 is what turns
         // wantsExtendedDynamicRangeContent on — i.e. this is where PQ-over-NDI becomes HDR,
-        // whether the PQ came from the sender or from the user asserting it.
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+        // whether the PQ came from the sender or from the user asserting it. It goes with this frame and
+        // every later one, and the renderer installs it with the first it draws (`StreamColorEdge`).
+        colorEdge = StreamColorEdge { [weak self, weak receiver] in
+            // A receiver that has been replaced or closed says nothing about the renderer's color now.
+            guard let self, let receiver, self.bridge === receiver else { return }
             self.colorInfo = effective
             self.declaredColorInfo = declared
             // ⚠️ THE PROVENANCE COMES FROM `effective`, NOT FROM THE CODES. This is the site

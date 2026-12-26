@@ -575,20 +575,17 @@ final class SRTClient: ObservableObject {
                 // runs INLINE on this session's own thread, so it cannot be reached after the join
                 // that proves this thread is gone. Only the hops can outlive the session, and they
                 // carry its generation.
-                SRTFrameRouter.shared.prepareDecoder(format: f, onColorimetry: { colorimetry, first, delay in
-                    // SESSION THREAD. The first reading hops at once — `async`, so it stays in
-                    // order behind the format hop. A later change is timed for the presentation
-                    // of the first frame decoded under it.
+                SRTFrameRouter.shared.prepareDecoder(format: f, onColorimetry: { colorimetry, first in
+                    // The first reading comes on the SESSION THREAD and hops at once — `async`, so it stays in
+                    // order behind the format hop. A later change comes on MAIN, with the first frame
+                    // decoded under it (`StreamColorEdge`), and must be stated before this returns.
                     if first {
                         DispatchQueue.main.async {
                             client.handleStreamColorimetry(generation: generation, format: f,
                                                            colorimetry, first: true)
                         }
                     } else {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                            client.handleStreamColorimetry(generation: generation, format: f,
-                                                           colorimetry, first: false)
-                        }
+                        client.handleStreamColorimetry(generation: generation, format: f, colorimetry, first: false)
                     }
                 }, onRefused: { message in
                     // SESSION THREAD. The format gate refused the stream's SPS, or VideoToolbox cannot

@@ -832,6 +832,8 @@ final class HLSClient: ObservableObject {
     /// What the renderer was last told, as the codes and whether they were the user's override. A
     /// change of either is a `setSourceColorSpace`. Display tick only, and also written at connect.
     private var lastPublishedColour: (codes: (Int?, Int?, Int?), overridden: Bool)?
+    /// The change every frame carries until the next (`StreamColorEdge`). nil before a connection's first. Same discipline.
+    private var colorEdge: StreamColorEdge?
 
     // ── THE COLOUR OVERRIDE (docs/COLOR_MANAGEMENT_FINDINGS.md §6.9, Stage E) ──────────────────
     //
@@ -947,6 +949,7 @@ final class HLSClient: ObservableObject {
         armedAt = 0
         lastDeclaredCICP = nil
         lastPublishedColour = nil
+        colorEdge = nil
         colorimetry = nil
 
         // Start on the ASSUMED default (709 SDR), replaced from the buffer's own CICP on the first
@@ -1343,7 +1346,7 @@ final class HLSClient: ObservableObject {
                                        frameRate: declared ?? frameRateEstimator.estimate,
                                        largestRendition: largestRendition)
 
-        publishColorTagsIfChanged(of: pixelBuffer)
+        publishColorTagsIfChanged(of: pixelBuffer, from: pull)
         // The 8-bit flag (see `tracksObservation`), on every frame, both ways: the output's pool
         // recycles buffers.
         SourceBitDepth.mark(pixelBuffer, eightBit: eightBitSource)
@@ -1355,7 +1358,7 @@ final class HLSClient: ObservableObject {
         guard let sampleBuffer = Self.makeSampleBuffer(pixelBuffer, pts: Self.monotonicNow()) else {
             return
         }
-        renderer.enqueue(sampleBuffer)
+        renderer.enqueue(sampleBuffer, color: colorEdge)
 
         // The first frame's FORMAT is inherently a success-path fact, so it stays here. The RATE
         // and the LATENCY do not: both moved to `heartbeatTick`, because a reporter that only runs
@@ -1372,39 +1375,15 @@ final class HLSClient: ObservableObject {
     ///
     /// `AVPlayerItemVideoOutput` propagates the CICP the stream signalled in-band onto the vended
     /// buffer, so this reads what the platform published rather than what we hoped it published.
-    /// Hopped to main because `setSourceColorSpace` runs a `CATransaction`.
+    /// Stated on main, because that is where `setSourceColorSpace` runs.
     ///
-    /// ── ⚠️ THE COLOUR STATE LANDS ONE FRAME LATE, BY CONSTRUCTION. RECORDED, NOT FIXED. ──────
+    /// ── THE COLOUR STATE LANDS WITH ITS FRAME (2026-12-26) ─────────────────────────────────────
     ///
-    /// The install is `DispatchQueue.main.async`; `renderer.enqueue` on the next line is
-    /// synchronous, on the display-tick thread. So the very buffer whose tags triggered the change
-    /// is enqueued — and presented — under the PREVIOUS rendition's colour state. On a 601→709 step
-    /// that is one frame decoded with the wrong Kr/Kb, which is a visible chroma error.
-    ///
-    /// THIS PATH CANNOT HAVE THE FILE PATH'S PROPERTY, AND THE REASON IS STRUCTURAL RATHER THAN A
-    /// MISSING PRECAUTION. `setSourceGeometry`'s own doc comment states how the file path is immune:
-    /// `FrameEngine` calls `setSourceColorSpace` on the main actor, off the format description
-    /// already in hand, and *"BEFORE `beginReading` — which is the only thing in that function that
-    /// creates a reader and therefore the only thing that can enqueue a frame."* The tags are known
-    /// before any frame can exist. **Here the tags arrive ON the buffer.** There is no instant at
-    /// which they are known and the frame does not yet exist, so no ordering of these two lines can
-    /// produce that guarantee. Fixing it would mean holding a frame back one tick whenever the tags
-    /// change — trading a one-frame colour error for a one-frame stutter, on a live monitor, at
-    /// every rendition step.
-    ///
-    /// WHAT BOUNDS IT TO ONE FRAME IS `pendingRefresh`, which `setSourceColorSpace` sets alongside
-    /// the state so that *"a frame already on screen is re-presented under the new state rather
-    /// than waiting for the next one."* The next tick re-presents correctly.
-    ///
-    /// ⚠️ AND THAT IS WHY THIS IS NOT THE STUCK CASE BUGS.md RECORDS. In *"A file's first frame is
-    /// presented before the layer knows what colour it is"*, the wrong state PERSISTS — a
-    /// `CAMetalLayer` applies its colorspace at PRESENT time, so "the presented drawable keeps the
-    /// interpretation it was presented under, and nothing in a paused deck presents again". A
-    /// PAUSED deck has no next present, so the error is permanent until playback. A live stream
-    /// presents continuously and is never paused (`isPausedProvider = { false }`), so the same
-    /// mechanism that makes the file case stick is what makes this one self-clear in ~16–40 ms.
-    /// **If a live source ever gains a freeze/pause, this stops being bounded and becomes the
-    /// stuck case** — that is the condition to re-read this note under, not the arithmetic.
+    /// Here the tags arrive ON the buffer, so there is no instant at which they are known and the frame does not yet exist, as there
+    /// is on the file path. Until 2026-12-26 the frame was therefore drawn under the previous state and repaired a tick later. Now
+    /// the frame carries the change (`StreamColorEdge`) and the renderer holds it until main has prepared the state, then installs
+    /// both in one tick. The cost is that the picture before it stays up for about a tick longer at a rendition step that changes
+    /// colour, and a connection's first picture is about a tick later (docs/BUGS.md, "WHEP and HLS draw their first frames before…").
     ///
     /// ── THE OVERRIDE (§6.9, Stage E) WINS HERE, INSIDE THE COMPARISON ──────────────────────────
     ///
@@ -1413,14 +1392,14 @@ final class HLSClient: ObservableObject {
     /// override's preset while one is in force, and "same as last time" compares THAT, with whether
     /// it was an override: a rendition change under an override changes nothing the renderer sees,
     /// and the override's own change (or its return to Auto) is announced like a rendition change,
-    /// landing one frame late the same way. At Auto this is the code above, unchanged.
+    /// with its first frame. At Auto this is the code above, unchanged.
     ///
     /// Both halves (§6.9 finding 10): the frame itself is re-tagged with the preset, every frame,
     /// before it is wrapped and enqueued, because the shader takes its YCbCr matrix from the buffer.
     /// MEASURED SAFE ON AVPlayer's BUFFERS (Stage E): `AVPlayerItemVideoOutput` recycles ~20 buffers,
     /// and every vend comes with its attachments reset (a stamped PQ never read back, nor a marker
     /// key of our own, across ~370 vends), so a stamp cannot leak into the next frame's reading.
-    private func publishColorTagsIfChanged(of buffer: CVPixelBuffer) {
+    private func publishColorTagsIfChanged(of buffer: CVPixelBuffer, from source: HLSPull) {
         let codes = Self.cicp(of: buffer)
         let override = colorimetryOverride
         let declaredChanged = lastDeclaredCICP.map { $0 != codes } ?? true
@@ -1444,8 +1423,9 @@ final class HLSClient: ObservableObject {
 
         let declared = Self.declaredColorimetry(codes)
         let effective = SourceColorimetry.resolve(declared: declared, override: override)
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.pull != nil else { return }
+        let state = { [weak self, weak source] in
+            // A pull that has been replaced or closed says nothing about the renderer's color now.
+            guard let self, let source, self.pull === source else { return }
             if publishChanged {
                 // `Self.cicp(of:)` returns nil for an attachment the buffer does not carry, so the
                 // codes are the resolution here — the file rule, not NDI's.
@@ -1457,6 +1437,7 @@ final class HLSClient: ObservableObject {
             }
             self.colorimetry = (effective, declared)
         }
+        if publishChanged { colorEdge = StreamColorEdge(apply: state) } else { DispatchQueue.main.async(execute: state) }
         // An override's change, or its return to Auto, rather than the stream's.
         if publishChanged, publish.overridden || wasOverridden {
             let c = publish.codes

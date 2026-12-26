@@ -352,7 +352,7 @@ that did arrive.
 
 #### Stage 3 results (2026-12-24, on `4e28583`, uncommitted)
 
-**Status: wired, every local check met, Run C (H.264 fallback) clean, Runs A and B played for 10 minutes each with short freezes from packet loss (14 and 8). Open: the A/V sync run and the ASUS byte check.** Behind `MANIFOLD_WHEP_HEVC=1` (DEBUG) until Stage 4.
+**Status: wired, every local check met, Run C (H.264 fallback) clean, Runs A and B played for 10 minutes each with short freezes from packet loss (14 and 8). Open: ~~the A/V sync run~~ (done 2026-12-26, after Stage 5) and the ASUS byte check.** Behind `MANIFOLD_WHEP_HEVC=1` (DEBUG) until Stage 4.
 Moved here from Stage 4: the codec is picked from the first video packet's payload type, and the HEVC side reads the raw answer.
 
 **Without the variable:** the offer is identical to `4e28583`'s, 43 lines, apart from its random ports, ICE and DTLS values. An
@@ -478,7 +478,7 @@ were thrown away.
   real frames and should go.
 
 **Still to do:**
-- **A/V sync for HEVC (open; skipped 2026-12-24 by decision):** a separate short run with the sync clip, flash against beep measured from the SDI capture. OBS must first release the
+- ~~**A/V sync for HEVC (open; skipped 2026-12-24 by decision):**~~ **Done 2026-12-26, *A/V sync run*, after Stage 5.** A separate short run with the sync clip, flash against beep measured from the SDI capture. OBS must first release the
   card's input: its "Decklink" source in the scene DCC Live holds it (`EnableVideoInput` returns 0x80000009).
 - **On the ASUS (away):** the SDR byte check of the window's pixels, HEVC over WHEP, 4:2:0 and 4:2:2. The display readback above is the
   app's own output, not what the display is sent. The LG is not a substitute.
@@ -767,7 +767,8 @@ OBS at 1080p23.976 on the profile named, its log matching the profile's row each
 - **"The sender changed from H.264 to HEVC…" was not exercised.** The session had ended before HEVC started. Whether Cloudflare would pass a faster change to an open
   session is not known.
 - **Start-up color:** the stream's codes reached the window 2 to 3 presents after the first picture, which drew PQ as Rec. 709 SDR for about 0.12 s. Already open in `BUGS.md`
-  ("WHEP and HLS draw their first frames before…"), with the figures.
+  ("WHEP and HLS draw their first frames before…"), with the figures. **Fixed 2026-12-26, uncommitted:** each color change now travels with its first frame. Locally, 0 wrong frames
+  over WHEP, SRT, HLS and NDI, and SDI switches to HDR once. Not repeated over Cloudflare.
 
 Evidence: `~/Code/_scratch/manifold-hevc-live5`.
 
@@ -826,6 +827,47 @@ The median buffer was 0.284 to 0.291 s in every part of every run. H.264 on `520
 - **Not covered:** jitter or a varying round trip, a real distant server, 1080p, and a link that is also congested.
 
 Evidence: `~/Code/_scratch/manifold-hevc-stage4` (`rtt.txt`, `rtt2.txt`).
+
+### A/V sync run (2026-12-26, local MediaMTX, on `b45b9ec` with the start-up color fix)
+
+**In short: HEVC keeps the same sync as H.264.** Over WHEP all six clips agree within 4 ms, and on SDI the codec makes no more than 0.7 ms of difference. The run also found two older faults
+that have nothing to do with the codec: sound on SDI over WHEP misses a correction, and the computer's sound over SRT swings by about ±10 ms.
+
+**Method.** The 24p sync clip as H.264 SDR and as HEVC (Main 10) SDR, PQ and HLG, with SDR white placed at 203 and at 300 nits as OBS would. ffmpeg sent them through MediaMTX with Opus (WHEP) or
+AAC (SRT), SDI output on at 1080p24. Calibrate Sync was run from its own sheet, one connection per figure. The card's own input recorded SDI. Positive = sound late.
+
+**Calibrate Sync over WHEP, ms** (computer's sound)
+
+| Clip | Result | Against H.264 | Flash level, of full scale | Flashes, beeps |
+|---|---|---|---|---|
+| H.264 SDR | +58.2 | | 0.92 | 10, 10 |
+| HEVC SDR | +58.8 | +0.6 | 0.92 | 10, 10 |
+| HEVC PQ, 203 nits | +57.6 | −0.6 | 0.56 | 11, 10 |
+| HEVC PQ, 300 nits | +57.6 | −0.6 | 0.60 | 10, 10 |
+| HEVC HLG, 203 nits | +59.2 | +0.9 | 0.70 | 17, 17 |
+| HEVC HLG, 300 nits | +61.9 | +3.7 | 0.76 | 10, 10 |
+
+- **All within the 5 ms asked for.** The ~58 ms itself comes from the local server's clock reports, not from the clip, and is the same for every codec.
+- **Every flash was found.** The detector's threshold is 0.50, so PQ at 203 nits passes with little to spare. Below about 103 nits it would not (`BUGS.md`).
+- **Known offset, found.** In one HEVC connection the sound was moved 80 ms late partway through: +58.8 ms before, +138.3 after, a change of **79.4 ms**.
+  A first try, with the offset on a separate connection, read +151.2, which is 92 to 93 ms over the baseline. The server's reported line differs between connections, so that try couldn't be exact.
+
+**Flash to beep on SDI, ms** (sound to SDI)
+
+| | H.264 SDR | HEVC SDR | HEVC PQ | HEVC HLG |
+|---|---|---|---|---|
+| SRT | +0.2 | +0.2 | +0.2 | not run |
+| WHEP | −4.2 | +21.1 | +21.3 | −37.7 |
+| WHEP, less what that connection's raw timestamps say | −2.9 | −2.4 | −2.3 | −2.2 |
+
+- **The WHEP spread isn't the codec.** Each connection gets its own raw timestamps, and SDI doesn't apply the sender's correction for them. New entry in `BUGS.md`.
+
+**The SRT cross-check did not meet 5 ms, for either codec.** H.264 read +7.9, +8.6 and +7.9. HEVC SDR read −6.2 and +9.0, and once gave no figure. HEVC PQ read +5.6 and −10.4. The stream itself is right
+(flash and beep within 0.35 ms, and +0.2 ms on SDI). The computer's sound is what swings. New entry in `BUGS.md`.
+
+**Not covered:** OBS as the sender, Cloudflare, and other frame rates.
+
+Evidence: `~/Code/_scratch/manifold-colorstart` (`runs/cal_*`, `runs/sdi_*`, `split.py`, `wire.py`).
 
 ## 5. Not established
 

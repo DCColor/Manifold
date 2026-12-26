@@ -2112,7 +2112,7 @@ Three pieces. Piece 1 is `f926f47`; pieces 2 and 3 were committed together as `5
 - **Finding 10, both halves.** With an override in force every vended frame is re-tagged with the preset
   (`SourceColorimetry.apply(to:)`, the SRT/WHEP tags) before it is wrapped and enqueued, because the shader
   takes its YCbCr matrix from the buffer.
-- **Finding 15, one frame late, kept.** The renderer hears through the same `main.async` hop as a rendition
+- **Finding 15, one frame late, kept.** (**Superseded 2026-12-26:** a stream's color now arrives with its frame, `BUGS.md`, *WHEP and HLS draw their first frames before…*.) The renderer hears through the same `main.async` hop as a rendition
   change, so the frame that carries the change is presented under the previous state and the next tick
   re-presents it. Measured change → `[SCOPE-COLOR] source` **5–38 ms** (28 changes), inside one 40 ms frame
   plus the hop. HLS has no presentation queue, so no timed hop is needed (SRT +0.55–0.83 s, WHEP +0.41–0.48 s).

@@ -225,6 +225,7 @@ All are `DEBUG` unless noted. They add log lines and change nothing else.
 | `MANIFOLD_CARDCLOCK_LOG` | `DeckLinkBridge.mm:32-43`, `MetalVideoRenderer.swift:1722` | `[CARDCLOCK]` | cardclock, cardlock, w1c | Keep hidden |
 | `MANIFOLD_AUDIO_CORR_LOG` | `DeckLinkBridge.mm:44-48` | `[AUDIO-CORR]` | w1c-defout, w1c-run, w1c-wire | Keep hidden |
 | `MANIFOLD_AVLAG_FILE` | `App/WindowDeck.swift:1892-1903` | `[AV-LAG]` for files too | linkpace-summary.py | Keep hidden. `[AV-LAG]` itself is pre-ship removal (`docs/BUGS.md:1467`), but soak/repro/run.sh reads it. |
+| `MANIFOLD_FRAME_COLOR_TRACE` (added 2026-12-26) | `App/MetalVideoRenderer.swift` (`noteFrameColor`) | `[FRAME-COLOR]`: each frame's own tags against the window, scope and SDI color it was drawn with | none in the repo | Keep hidden |
 | `MANIFOLD_DECKLINK_SIGNAL_TRACE` | `DeckLinkService.swift:1908` | `[SIGNAL-TRACE]` | none found | Remove or keep hidden |
 | `MANIFOLD_SCRUB_STATS` | `Packages/ManifoldCore/Sources/ManifoldCore/ScrubFrameProducer.swift:76-82` | `[SCRUB]` latency | chroma | Keep hidden |
 | `MANIFOLD_SCOPE_PERF` | `App/ScopePerf.swift:9-124` (counters in 20+ view bodies, each one `guard enabled` at `:26`) | `[SCOPE-PERF]` | none found | Remove (costs one Bool check per view update while it stays) |

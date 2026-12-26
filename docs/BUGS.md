@@ -1823,6 +1823,8 @@ What stays and what goes at Stage 3: `CARD_CLOCK_FINDINGS.md` §10.6. The comple
   - **`MANIFOLD_DECKLINK_REFUSE_MODE_ONCE=1`** (launch environment, added 2026-10-22): the first DeckLink mode check
     of the process reads as refused, so the log-and-retry path can be run on a card that never refuses (*a mode
     switch to 1080p25 was refused once*, below). `#ifdef DEBUG` in `App/DeckLink/DeckLinkBridge.mm`.
+  - **`MANIFOLD_FRAME_COLOR_TRACE=<n>`** (launch environment, added 2026-12-26): `[FRAME-COLOR]` lines, each frame's own tags against the window, scope
+    and SDI color it was drawn with, for the first n frames of a source and at every change. `noteFrameColor` in `App/MetalVideoRenderer.swift`, `#if DEBUG`.
   - **`MANIFOLD_DECKLINK_SIGNAL_TRACE=1`** (launch environment, added 2026-10-22, color S7 P5): `[SIGNAL-TRACE]`
     lines with the scheduled-frame index at which the SDI frame's pixels change (an FNV-1a over every 64th v210
     word) and at which its output signal changes. `SignalTrace` in `App/DeckLink/DeckLinkService.swift`, `#if DEBUG`.
@@ -8356,7 +8358,40 @@ it stood:
 
 ---
 
-## ☐ OPEN 2026-10-12 — WHEP and HLS draw their first frames before the renderer has the stream's color codes
+## ✅ FIXED 2026-12-26 (on `b45b9ec`, uncommitted) — WHEP and HLS draw their first frames before the renderer has the stream's color codes
+
+**Fixed:** a color change now travels with the first frame it belongs to. The window, the scopes and SDI all change with that frame, at the start and mid-stream.
+
+- **Cause, reproduced on the local server with SDI on.** The change was scheduled for a time, or sent through the main thread, apart from its frame.
+  - WHEP, and SRT mid-stream: a timer set for when the frame was due. A startup realign or a clock jump moved the frame and not the timer.
+  - HLS and NDI: the frame reached the renderer before the main thread had told it the color.
+- **How:** each stream frame carries its change (`App/Live/StreamColorEdge.swift`). The renderer asks for the change when that frame is next in line, holds the frame until the
+  change is ready, and installs both in one tick (`FrameColorGate`, `MetalVideoRenderer.installColorState(forEdge:)`). HDR10 metadata goes the same way.
+- **Measured:** each frame's own tags against the window, the scopes and the SDI signal it was drawn with. "Wrong" counts frames.
+
+  | Run, SDI on | `b45b9ec` | Fixed |
+  |---|---|---|
+  | WHEP PQ, first ten frames | 2 | 0 |
+  | WHEP HLG, first ten frames | 3 | 0 |
+  | HLS PQ, first ten frames | 1 | 0 |
+  | NDI PQ, sound to SDI | 3 | 0 |
+  | NDI PQ, sound to the computer; SRT PQ | 0 | 0 |
+  | SRT HLG, HLS HLG, first ten frames | not run | 0 |
+  | WHEP, SDR → PQ → HLG every 2 s, with 56 clock jumps (66 on the fix) | 9 | 0 |
+  | SRT, the same, with about 31 clock jumps (56 on the fix) | 3 | 0 |
+  | HLS, the same, no jumps | 2 | 0 |
+
+- **SDI, read back from the wire:** it went SDR, then PQ or HLG. Now it switches once, before the first picture. The static metadata is right.
+- **First picture:** 0.227 s (PQ) and 0.229 s (HLG) after the first frame arrives, against 0.232 and 0.228 s. On the final build, 0.231 and 0.226 s.
+- **Not this bug, unchanged:** at a color change on SDI the colorimetry still arrives one frame early (*DeckLink: on SDI, a colorimetry change arrives one frame before…*).
+- **Tests:** `FrameColorGateTests` (7). They don't compile on `b45b9ec`, where nothing ties a color to its frame; the table is the evidence of the fault there.
+- **Gates:** file identity 540 of 540 captures identical to `b45b9ec`; `swift test` 1,729 passed, 3 skipped; C tests 0 failed; Profile and Release build; no new warnings in Profile (Release not compared).
+- **Not run:** Cloudflare, an override changed during a stream, and a reconnect from one HDR stream to another.
+- **DEBUG hook added:** `MANIFOLD_FRAME_COLOR_TRACE=<n>` prints `[FRAME-COLOR]` for the first n frames and at every change.
+
+Evidence: `~/Code/_scratch/manifold-colorstart`.
+
+**As first reported (2026-10-12):**
 
 **Found by the `[MATRIX]` line** (§6.11, *S3 follow-up*), in the build before the 601 fix and after it alike.
 - **What:** on connect, the first frame arrives tagged with the stream's matrix (601 or 2020) while the renderer still
@@ -8379,8 +8414,69 @@ it stood:
 - **Likely cause for WHEP (read in the code, fits all four sessions, not proved):** `WHEPFrameRouter.deliver` schedules the change with `asyncAfter` for when the first
   frame is due. The startup realign then makes that frame due about 0.1 s sooner, and the scheduled change does not move with it.
 - **SDI, from the code, not measured:** each frame carries the signal it was drawn under, so those PQ frames would go out tagged SDR Rec. 709.
-- **Next (Robbie, 2026-12-26):** reproduce it on the local server with SDI output on, as part of the fix.
-- **To decide:** publish the stream's codes before its first frame, as files do (`FrameEngine.onSourceColorTags`).
+
+---
+
+## ✅ FIXED 2026-12-26 (on `b45b9ec`, uncommitted) — the scope headers named Rec. 709 with nothing connected or open
+
+The waveform, parade, YRGB and vectorscope headers read, for example, "luma Rec. 709 (10-bit)" in an empty window. Only the CIE header said "no source", as L3 meant them
+all to. They now read "· no source" and name no matrix, ruler or graticule. A file or stream brings the description back. Test: `ScopeHeaderTextTests`.
+
+---
+
+## ✅ FIXED 2026-12-26 (on `b45b9ec`, uncommitted) — a Dolby Vision profile 5 file showed two messages, and one blamed the Mac
+
+It showed the profile 5 warning and "This Mac can't decode this file's video." The Mac isn't the reason. When no picture is read from such a file there is now one message
+(wording pending Robbie):
+
+> This file is Dolby Vision Profile 5, which Manifold can't play. It has no standard HDR or SDR picture to show instead.
+
+- If a picture does decode, the older warning stands alone, as before. If the file plays and then stops, the damage message still shows.
+- **Checked** with a stand-in: a PQ file given a profile 5 record. No real profile 5 file was on this Mac. Tests: `DolbyVisionTests`, `ReadFailureTests`.
+
+---
+
+## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — WHEP: sound on SDI ignores the sender's clock reports, so its sync differs from the computer's and changes per connection
+
+**Found by the HEVC sync run** (`HEVC_WHEP_PLAN.md`, *A/V sync run*). It is the same for H.264 and HEVC. Not fixed.
+
+- **What:** a WHEP stream numbers its sound and picture separately, and the sender's reports say how the two line up. Manifold applies that to the sound played by the
+  computer (`mirrorLiveAudio`, "the SR line"). The SDI output places the sound by its raw timestamps (`WHEPAudioReceiver`) and never applies it.
+- **Measured,** flash to beep, ms, positive = sound late:
+
+  | WHEP connection | Raw timestamps say | On the SDI wire | Correction not applied | Calibrate says (computer's sound) |
+  |---|---|---|---|---|
+  | H.264 SDR | −1.3 | −4.2 | +60.0 | +61.4 |
+  | HEVC SDR | +23.5 | +21.1 | +35.2 | +60.1 |
+  | HEVC PQ | +23.7 | +21.3 | +35.2 | +58.9 |
+  | HEVC HLG | −35.5 | −37.7 | +95.7 | +60.2 |
+
+- SDI follows the raw timestamps, 2.2 to 2.9 ms earlier, on every run. The correction it misses ranged from −40 to +96 ms across the day's WHEP connections.
+- **Consequence:** with Audio to SDI on a WHEP stream, sync on SDI is off by that amount, and **Calibrate's proposal is for the computer's sound, not for SDI**.
+- **SRT is not affected:** sound and picture are on one clock. Flash to beep on SDI was +0.2 ms for H.264, HEVC SDR and HEVC PQ.
+- **UNKNOWN:** how large the correction is with OBS over Cloudflare on a typical connection.
+
+---
+
+## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — SRT: the computer's sound swings about ±10 ms around the picture, so one calibration can be 10 ms off
+
+**Found by the HEVC sync run** (`HEVC_WHEP_PLAN.md`, *A/V sync run*). The same with H.264 and HEVC. Not fixed, cause not traced.
+
+- **Measured** on local SRT (ffmpeg through MediaMTX, 1080p24, loopback). The clip's flash and beep are within 0.35 ms in the stream. The computer's sound moved from 10 to 20 ms
+  early to 10 to 16 ms late and back over tens of seconds.
+- **Calibrate gave** +7.9, +8.6 and +7.9 ms for H.264, −6.2 and +9.0 for HEVC SDR, and +5.6 and −10.4 for HEVC PQ. One HEVC run, started after the minute the guide asks for, never settled
+  enough to give a figure in 75 s (60 pairs).
+- **SDI holds +0.2 ms** throughout, so the picture and the stream are steady. The swing is in how the computer's sound is steered. `AUDIO_RESAMPLER_DESIGN.md` already gives ±13 ms as the healthy
+  range on local SRT.
+- **The same on `b45b9ec`,** so the color fix didn't cause it: H.264 swung −14 to +9 ms and gave no figure in 60 pairs, HEVC SDR swung −9 to +10 ms and gave +8.2 ms.
+- **Not known:** whether OBS as the sender does the same.
+
+---
+
+## ☐ OPEN — NEW 2026-12-26 — Calibrate Sync can miss the flash on a PQ stream when OBS's SDR white is below about 103 nits
+
+The flash is found when the average picture level passes half of full scale (`FlashDetector.threshold`). White at 203 nits in PQ is 0.56 and at 300 nits 0.60, and both are found.
+100 nits is 0.498 and 80 nits 0.479, so neither would be. Worked out, not run. HLG has more room (0.70 at 203 nits). Not fixed.
 
 ---
 
