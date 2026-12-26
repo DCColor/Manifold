@@ -36,8 +36,16 @@ public struct DolbyVisionConfig: Equatable, Sendable {
     /// The player window's warning banner (0.9.1, Robbie 2026-10-31), or nil. Profile 5, or any profile with no
     /// compatible base layer: the picture on screen is not the file's. Never for a valid 8.x or 7, whose base layer is
     /// shown correctly and which the Inspector row alone describes.
-    public var bannerText: String? {
+    public var bannerText: String? { bannerText(pictureRead: true) }
+
+    /// `pictureRead` false: the decoder gave no picture at all, so "can't display it correctly" would say too little. One
+    /// message then, in place of the read failure's own (`ReadFailure.bannerMessage`): the profile is the reason, not this
+    /// Mac and not damage.
+    public func bannerText(pictureRead: Bool) -> String? {
         guard profile == 5 || !hasCompatibleBaseLayer else { return nil }
+        guard pictureRead else {
+            return "This file is Dolby Vision Profile \(profile), which Manifold can’t play. It has no standard HDR or SDR picture to show instead."
+        }
         return "Dolby Vision Profile \(profile): this file has no compatible base layer, so Manifold can't display it correctly."
     }
 

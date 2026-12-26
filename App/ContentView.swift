@@ -2947,7 +2947,8 @@ struct ContentView: View {
     /// STANDING, LIKE `deckLinkRefusalBanner`, AND IN ITS STYLE: true for as long as the file is loaded, so no timer. Closing
     /// it holds until the engine reads another file (or this one again). The Inspector's Dolby Vision row says the same, and stays.
     @ViewBuilder private var dolbyVisionBanner: some View {
-        if engine.hasMedia, let message = engine.metadata?.dolbyVision?.bannerText, !dolbyVisionBannerClosed {
+        if engine.hasMedia, let message = engine.metadata?.dolbyVision?.bannerText(pictureRead: !engine.dolbyVisionPictureUnread),
+           !dolbyVisionBannerClosed {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)

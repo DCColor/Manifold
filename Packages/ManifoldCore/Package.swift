@@ -330,7 +330,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CodecSupportTests",
-            dependencies: ["CodecSupport", "SPSColor"],
+            dependencies: ["CodecSupport", "ColorimetryModel", "SPSColor"],
             path: "Tests/CodecSupportTests",
             swiftSettings: [
                 .swiftLanguageMode(.v5)

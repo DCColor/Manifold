@@ -3,6 +3,7 @@ import ShortcutRegistry
 import CoreGraphics
 import Metal
 import Combine
+import ColorimetryModel   // ScopeHeaderText
 import ManifoldCore   // ScopeTrace — the -O-compiled trace-build (fast in Debug too)
 
 /// Vectorscope graticule reference — WHICH gamut's target boxes overlay the plot. Independent of
@@ -78,6 +79,8 @@ final class VectorscopeScopeModel: ObservableObject {
     @Published var sourcePrimariesCode: Int?
     /// A still's caveat for the header, or nil. Written only by `ScopeColorFeed`.
     @Published var headerNote: String?
+    /// False with nothing connected or open, when the header reads "no source". Written only by `ScopeColorFeed`.
+    @Published var sourcePresent = false
 
     // Square chroma-plane buffer. Tracks the rendered square side, clamped — a
     // bigger slot gives a crisper plot. (Light touch: the vectorscope is usually
@@ -465,7 +468,8 @@ struct VectorscopeScopeView: View {
                     // graticule reference. Was hardcoded "709"; now it reads the real matrix, so a
                     // 2020 source no longer mislabels as 709 while CIE/inspector say 2020.
                     ScopeSlotHeader(name: "VECTORSCOPE",
-                                    suffix: " · \(ycbcrMatrixLabel(model.sourceMatrixCode)) · graticule \(graticuleLabel) · boxes \(boxAmplitude.headerTag)\(model.headerNote.map { " · \($0)" } ?? "")",
+                                    suffix: ScopeHeaderText.suffix(sourcePresent: model.sourcePresent, described:
+                                        " · \(ycbcrMatrixLabel(model.sourceMatrixCode)) · graticule \(graticuleLabel) · boxes \(boxAmplitude.headerTag)\(model.headerNote.map { " · \($0)" } ?? "")"),
                                     selection: slotSelection)
                     vectorscopeOptions
                     Spacer(minLength: 4)

@@ -72,6 +72,14 @@ public enum ReadFailure: Equatable, Sendable {
         }
     }
 
+    /// `message`, or nil when the file's Dolby Vision banner already gives the reason (`DolbyVisionConfig.bannerText`): no
+    /// picture was read from a file whose base layer no standard decoder can show. A file that played up to a point and then
+    /// stopped is damaged whatever its profile, and still says so.
+    public func bannerMessage(dolbyVision: DolbyVisionConfig?) -> String? {
+        if case .unreadable(past: _?) = self { return message }
+        return dolbyVision?.bannerText == nil ? message : nil
+    }
+
     /// The sound's reader stopped before the end; the picture carries on. `past`: where the sound ends, nil when none was read.
     public static func soundMessage(past: String?) -> String {
         guard let past else { return "Manifold couldn’t read this file’s sound. The file may be damaged or incomplete." }

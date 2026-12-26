@@ -42,6 +42,8 @@ final class YRGBScopeModel: ObservableObject {
     @Published var sourceTransferCode: Int?
     /// A still's caveat for the header, or nil. Written only by `ScopeColorFeed`.
     @Published var headerNote: String?
+    /// False with nothing connected or open, when the header reads "no source". Written only by `ScopeColorFeed`.
+    @Published var sourcePresent = false
 
     // Each column (Y, R, G, B) is columnWidth px; the image is 4 columns wide. Tracks slot/4, clamped: at the
     // minimum, 4 × 128 = 512 columns in all.
@@ -243,7 +245,7 @@ struct YRGBScopeView: View {
                     ScopeSlotHeader(name: "YRGB PARADE",
                                     suffix: valueScopeHeaderSuffix(lead: "Y \(ycbcrMatrixLabel(model.sourceMatrixCode)) · RGB",
                                                                    active: activeScale, sdrScale: scopeScale,
-                                                                   forced: verticalScale != .auto, note: model.headerNote),
+                                                                   forced: verticalScale != .auto, note: model.headerNote, sourcePresent: model.sourcePresent),
                                     selection: slotSelection)
                     ScopeValueAxisGear(line1On: $line1On, line1Position: $line1Position,
                                        line2On: $line2On, line2Position: $line2Position,

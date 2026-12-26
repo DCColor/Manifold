@@ -27,6 +27,8 @@ final class ParadeScopeModel: ObservableObject {
     @Published var sourceTransferCode: Int?
     /// A still's caveat for the header, or nil. Written only by `ScopeColorFeed`.
     @Published var headerNote: String?
+    /// False with nothing connected or open, when the header reads "no source". Written only by `ScopeColorFeed`.
+    @Published var sourcePresent = false
 
     // Each channel column is columnWidth px; the full image is 3 columns wide.
     // columnWidth tracks the per-channel slot width (slot/3), clamped.
@@ -257,7 +259,7 @@ struct ParadeScopeView: View {
                     ScopeSlotHeader(name: "PARADE",
                                     suffix: valueScopeHeaderSuffix(lead: "RGB", active: activeScale,
                                                                    sdrScale: scopeScale, forced: verticalScale != .auto,
-                                                                   note: model.headerNote),
+                                                                   note: model.headerNote, sourcePresent: model.sourcePresent),
                                     selection: slotSelection)
                     ScopeValueAxisGear(line1On: $line1On, line1Position: $line1Position,
                                        line2On: $line2On, line2Position: $line2Position,

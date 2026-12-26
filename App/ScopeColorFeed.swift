@@ -147,10 +147,14 @@ final class ScopeColorFeed: ObservableObject {
         parade?.headerNote = now.note
         yrgb?.headerNote = now.note
         vectorscope?.headerNote = now.note
+        waveform?.sourcePresent = now.sourcePresent
+        parade?.sourcePresent = now.sourcePresent
+        yrgb?.sourcePresent = now.sourcePresent
+        vectorscope?.sourcePresent = now.sourcePresent
         let header = now.note ?? (now.sourcePresent
             ? Self.cieHeader(primaries: now.primaries, transfer: now.transfer,
                              provenance: now.provenance, statedByLUT: now.statedByLUT)
-            : "no source")
+            : ScopeHeaderText.noSource)
         cie?.spaceReadout = header
 
         func code(_ c: Int?) -> String { c.map(String.init) ?? "–" }

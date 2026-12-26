@@ -56,6 +56,15 @@ final class DolbyVisionTests: XCTestCase {
         XCTAssertNil(banner(7, compat: 6))
     }
 
+    /// No picture at all: one message, which names the profile and not the Mac or damage. Never for a file with a base layer.
+    func testBannerWhenNoPictureWasRead() {
+        let p5 = DolbyVisionConfig(profile: 5, level: 6, compatibilityID: 0)
+        XCTAssertEqual(p5.bannerText(pictureRead: false),
+                       "This file is Dolby Vision Profile 5, which Manifold can’t play. It has no standard HDR or SDR picture to show instead.")
+        XCTAssertEqual(p5.bannerText(pictureRead: true), p5.bannerText)
+        XCTAssertNil(DolbyVisionConfig(profile: 8, level: 6, compatibilityID: 1).bannerText(pictureRead: false))
+    }
+
     /// Everything else: profile, compatibility and level, and "not applied".
     func testOtherProfilesShowProfileAndLevel() {
         XCTAssertTrue(text(9, compat: 2, level: 5) == ("Profile 9.2 (level 5) · not applied", false))

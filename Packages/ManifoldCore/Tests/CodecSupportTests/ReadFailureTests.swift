@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import ColorimetryModel
 import SPSColor
 @testable import CodecSupport
 
@@ -114,6 +115,19 @@ final class ReadFailureTests: XCTestCase {
                        "Manifold couldn’t read this file’s picture past 01:00:04:21. The file may be damaged or incomplete there. Later parts may still play.")
         XCTAssertEqual(ReadFailure.unreadable(past: nil).message, "Manifold couldn’t read this file’s picture. The file may be damaged or incomplete.")
         XCTAssertEqual(ReadFailure.formatName(format(.hevc, 2, 10)), "H.265 4:2:2 10-bit")
+    }
+
+    /// A profile 5 file that gives no picture has one message, its Dolby Vision banner. One that played up to a point, and a
+    /// file with a base layer, keep the read failure's own.
+    func testDolbyVisionWithoutABaseLayerHasOneMessage() {
+        let p5 = DolbyVisionConfig(profile: 5, level: 6, compatibilityID: 0), p81 = DolbyVisionConfig(profile: 8, level: 6, compatibilityID: 1)
+        XCTAssertNil(ReadFailure.macCannotDecode(format: nil).bannerMessage(dolbyVision: p5))
+        XCTAssertNil(ReadFailure.unreadable(past: nil).bannerMessage(dolbyVision: p5))
+        let partway = ReadFailure.unreadable(past: "01:00:04:21")
+        XCTAssertEqual(partway.bannerMessage(dolbyVision: p5), partway.message)
+        for dv in [p81, nil] {
+            XCTAssertEqual(ReadFailure.macCannotDecode(format: nil).bannerMessage(dolbyVision: dv), "This Mac can’t decode this file’s video.")
+        }
     }
 
     func testCodesForTheLogCarryNoDescription() {

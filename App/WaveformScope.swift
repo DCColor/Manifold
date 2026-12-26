@@ -392,7 +392,8 @@ func resolveVerticalScale(override: ScopeVerticalScale, transferCode: Int?) -> A
 /// ("luma Rec. 709" for waveform, "RGB" for parade). A trailing `*` marks a FORCED (manual) ruler
 /// so it reads as an override, not an auto-detected one.
 func valueScopeHeaderSuffix(lead: String, active: ActiveVerticalScale,
-                            sdrScale: ScopeScale, forced: Bool, note: String? = nil) -> String {
+                            sdrScale: ScopeScale, forced: Bool, note: String? = nil, sourcePresent: Bool) -> String {
+    guard sourcePresent else { return ScopeHeaderText.suffix(sourcePresent: false, described: "") }
     let star = forced ? " (set)" : ""
     let tail = note.map { " · \($0)" } ?? ""
     switch active {
@@ -685,6 +686,8 @@ final class WaveformScopeModel: ObservableObject {
     @Published var sourceTransferCode: Int?
     /// A still's caveat for the header, or nil. Written only by `ScopeColorFeed`.
     @Published var headerNote: String?
+    /// False with nothing connected or open, when the header reads "no source". Written only by `ScopeColorFeed`.
+    @Published var sourcePresent = false
 
     // Column buckets (histogram width) — tracks the rendered slot width, clamped, so a wider
     // scope computes more horizontal detail instead of upscaling a fixed buffer.
@@ -955,7 +958,7 @@ struct WaveformScopeView: View {
                     ScopeSlotHeader(name: "WAVEFORM",
                                     suffix: valueScopeHeaderSuffix(lead: "luma \(ycbcrMatrixLabel(model.sourceMatrixCode))",
                                                                    active: activeScale, sdrScale: scopeScale,
-                                                                   forced: verticalScale != .auto, note: model.headerNote),
+                                                                   forced: verticalScale != .auto, note: model.headerNote, sourcePresent: model.sourcePresent),
                                     selection: slotSelection)
                     ScopeValueAxisGear(line1On: $line1On, line1Position: $line1Position,
                                        line2On: $line2On, line2Position: $line2Position,

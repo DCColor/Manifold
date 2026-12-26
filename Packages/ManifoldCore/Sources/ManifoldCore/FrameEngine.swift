@@ -177,6 +177,10 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     /// Asked at the load: this Mac has no decoder for `mxfH264`.
     private var mxfCannotDecode = false
 
+    /// This file is Dolby Vision with no base layer a standard decoder can show, and no picture was read from it. Its Dolby
+    /// Vision banner then says it can't be played, and `playbackError` stays clear (`ReadFailure.bannerMessage`).
+    @Published public private(set) var dolbyVisionPictureUnread = false
+
     /// `videoReadFailed` has raised its banner for this load. Once per file: every loop, and every seek back to the damage,
     /// fails again, and a closed banner must stay closed. Cleared with `playbackError` at the next load, and in `stop()`.
     private var readFailureAnnounced = false
@@ -5833,7 +5837,12 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             }
         }.value
         guard loadGeneration == generation, readFailureAnnounced else { return }
-        showReadFailure(failure.message, isPicture: true)
+        guard let message = failure.bannerMessage(dolbyVision: metadata?.dolbyVision) else {
+            pictureReadStop = nil   // said by the Dolby Vision banner, so it can't stand for a failure of the sound
+            dolbyVisionPictureUnread = true
+            return
+        }
+        showReadFailure(message, isPicture: true)
     }
 
     /// The libav pump's read stopped before the end of the file: a read or decode error, or a truncated file. As
@@ -5891,6 +5900,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         audioReadFailureAnnounced = false
         pictureReadStop = nil
         soundReadStop = nil
+        if dolbyVisionPictureUnread { dolbyVisionPictureUnread = false }
     }
 
     /// A position for a sentence: the source timecode, else elapsed time.

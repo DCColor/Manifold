@@ -210,13 +210,17 @@ Both sources get the same resolver answer, so scrub and playback request the sam
   which returns the file's own codes. The rule then sets only how the shader reads them.
 - **A disagreement is shown** in the log and the Tags line, for example "the MXF says limited range, the stream says full; the footage is S-Log, so full is used".
 
-**Evidence: three checks in DaVinci Resolve (Robbie).** In all three the stream says full and the MXF says limited.
+**Evidence: four checks in DaVinci Resolve (Robbie).** In all four the stream says full and the MXF says limited.
 
 | Date | File | Resolve |
 |---|---|---|
 | 2026-12-23 | BURANO H.264 4K, S-Log3 | Data Levels Auto picks Full, and matches the X-OCN of the same take at Full |
 | 2026-12-23 | BURANO HEVC 8K, S-Log3 | the same |
 | 2026-12-25 | Premiere AS-11, Rec. 709 | Auto matches Video, black at 0. Full lifts black and lowers white |
+| 2026-12-26 | `H001C011`, BURANO H.264 4K, S-Log3, as Manifold plays it | Data Levels Auto matches Manifold exactly, on the waveform and the RGB parade |
+
+**Outside MXF (Robbie, 2026-12-26):** `25p.mp4` (*CS Validation Manifold*), until then undecided, is correctly full range, as Manifold shows it. It is camera footage rendered to
+H.265, which follows the stream's own flag. `C0581_S006.MP4` has no result yet.
 
 The AS-11's own codes agree: its color bars put black at 64 and 75 % white near 720, which is limited range.
 
@@ -338,7 +342,7 @@ The whole-file rule is relaxed for the camera clips: they are Sony test footage,
 - **Codes:** playback and scrub against FFmpeg's decode of the same frame, first, middle and last. Exact match, luma and chroma.
 - **Range:** every row of the synthetic table, at Auto, Legal and Full.
 - **Levels in the app:** scopes, float export and v210 on the synthetic files, to the 2026-12-23 tolerances (10-bit: ±0.1 point, ±1 code).
-- **Resolve:** the 4K clip at Auto, waveform side by side.
+- **Resolve:** the 4K clip at Auto, waveform side by side. **Met 2026-12-26** (`H001C011`, waveform and RGB parade; §4.2).
 - **Size:** HD exports are 1920×1080 with no extra lines.
 - **Frame accuracy:** typed timecode, steps and marker thumbnails land on the same frame.
 - **Speed:** 0 dropped and 0 late on `J001C014` and the 59.94 clip, also while thumbnails are made and with two windows playing.
