@@ -230,12 +230,12 @@ Depends on: the sub-device mapping test (item above) for the recommendation; the
 Size guess: a session.
 
 ## HEVC over WHEP
-Status: planned (Stage 0 probe run 2026-12-21; idea 2026-10-07). Plan: docs/HEVC_WHEP_PLAN.md
+Status: built and on in every build (Stage 4, 2026-12-26); live check on Cloudflare with the final offer to do. Plan: docs/HEVC_WHEP_PLAN.md
 Version: ?
 
 What: Negotiate and decode HEVC on WHEP, alongside H.264.
 
-Why: 10-bit HDR over WebRTC. WHEP is H.264-only today, and OBS's H.264 HDR is 8-bit, so it bands
+Why: 10-bit HDR over WebRTC. WHEP was H.264-only, and OBS's H.264 HDR is 8-bit, so it bands
 (COLOR_MANAGEMENT_FINDINGS.md §6.9, *The OBS re-check*).
 
 Stage 0 (2026-12-21): Cloudflare forwards OBS's HEVC Main 10 (SDR and Rec. 2100 PQ, 4:2:0 10-bit, no reordering)
@@ -243,8 +243,8 @@ under an answer that says `profile-id=1` (Main), and gives the same answer to an
 decided per arriving payload type and the stream is judged by its SPS, not the SDP (plan §3).
 
 Open questions (plan §5):
-- Other servers' answers (MediaMTX: Stage 4, Run C).
-- Whether OBS sends HDR10 SEI over WHIP; whether PLI is honored.
+- HEVC with B-frames over WHEP: refused with a message for now (Stage 5 decides).
+- HDR10 metadata: none arrived from OBS through Cloudflare. Whether PLI is honored.
 
 Depends on: HEVC over SRT (shared parser/decoder work, built).
 Size guess: about 6 sessions in five stages, plus attended runs (plan §4).

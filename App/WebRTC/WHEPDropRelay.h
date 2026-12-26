@@ -45,7 +45,8 @@ typedef struct {
 
 typedef struct {
     ManifoldWHEPDropPart parts[MD_DROP_MAX_PARTS];
-    int       partCount, payloadA, payloadB;
+    int       partCount;
+    bool      video[128];               // the payload types that are video
     int       front, up;                // front: loopback, facing libdatachannel. up: connected to the server.
     pthread_t thread;
     atomic_bool stop;
@@ -93,8 +94,7 @@ static uint32_t ManifoldWHEPDropRandom(ManifoldWHEPDropRelay *r) {   // xorshift
 /// Relay thread. True if this datagram from the server is to be lost.
 static bool ManifoldWHEPDropDecide(ManifoldWHEPDropRelay *r, const uint8_t *d, ssize_t size) {
     if (size < 12 || (d[0] >> 6) != 2) return false;                 // STUN, DTLS
-    const int pt = d[1] & 0x7F;
-    if (pt != r->payloadA && pt != r->payloadB) return false;        // audio, RTCP
+    if (!r->video[d[1] & 0x7F]) return false;                        // audio, RTCP
     const uint16_t seq = (uint16_t)(d[2] << 8 | d[3]);
     const uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
 
@@ -168,13 +168,14 @@ static NSString *ManifoldWHEPDropOffer(NSString *sdp) {
 
 /// Starts a relay to the answer's first IPv4 UDP candidate, and rewrites `*answer` to have that candidate only, at the
 /// relay's address. NULL, `*answer` untouched and the reason logged, if it cannot.
-static ManifoldWHEPDropRelay *ManifoldWHEPDropStart(const char *plan, NSString **answer, int payloadA, int payloadB) {
+static ManifoldWHEPDropRelay *ManifoldWHEPDropStart(const char *plan, NSString **answer,
+                                                    const ManifoldWHEPVideoCodec codecOfPayloadType[128]) {
     ManifoldWHEPDropRelay *r = calloc(1, sizeof(*r));
     if (!r) return NULL;
     r->front = r->up = -1;
     r->lock = OS_UNFAIR_LOCK_INIT;
     r->random = 0x9E3779B97F4A7C15ull;
-    r->payloadA = payloadA; r->payloadB = payloadB;
+    for (int pt = 0; pt < 128; pt++) r->video[pt] = codecOfPayloadType[pt] != ManifoldWHEPVideoCodecUndecided;
     r->announced = -1;
     NSString *why = nil;
     if (!ManifoldWHEPDropParsePlan(plan, r)) why = @"the plan does not read";

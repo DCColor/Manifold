@@ -42,7 +42,7 @@ import CoreMedia       // CMTimeGetSeconds
 import Foundation
 import QuartzCore      // CACurrentMediaTime — the monotonic host clock the media watchdog measures on
 import PrivacyRedaction // LogRedaction — the selected ICE pair's addresses are withheld (privacy P1)
-import LiveConnectionWatch // ServerRefusal — a refused offer in Manifold's words first (0.9.6 naming item 28)
+import LiveConnectionWatch // ServerRefusal (0.9.6 naming item 28), WHEPVideoAnswer and WebStreamPictureWatch (HEVC over WHEP, Stage 4)
 
 final class WHEPClient: ObservableObject {
 
@@ -96,17 +96,11 @@ final class WHEPClient: ObservableObject {
     /// threading note. The two exceptions (`snapshot`, `requestStillExport`) are locked.
     private var decoder: LiveVideoDecoder?
 
-    /// The HEVC decoder of a connection that offered H.265, until the first video packet decides the codec:
-    /// then it becomes `decoder`, or is dropped. Always nil without `MANIFOLD_WHEP_HEVC=1`.
+    /// The HEVC decoder, until the first video packet decides the codec: then it becomes `decoder`, or is dropped.
     private var hevcDecoder: LiveVideoDecoder?
 
-    /// ⚠️ HEVC OVER WHEP IS NOT RELEASED: `MANIFOLD_WHEP_HEVC=1` in the launch environment turns the offer on, until
-    /// Stage 4 of docs/HEVC_WHEP_PLAN.md. Without it the offer and the H.264 path are what they always were.
-    #if DEBUG
-    private static let offersHEVC = ProcessInfo.processInfo.environment["MANIFOLD_WHEP_HEVC"] == "1"
-    #else
-    private static let offersHEVC = false
-    #endif
+    /// Our offer, kept until the answer to it is read.
+    private var offerSDP = ""
 
     /// RTP-timestamp unwrapping, which is WHEP's problem and not the decoder's — see
     /// RTPTimestampUnwrapper. Built fresh in `connect()` and released in `disconnect()`, so the
@@ -138,13 +132,14 @@ final class WHEPClient: ObservableObject {
     /// purpose: it must tolerate what a healthy transport legitimately does — an encoder stall, a
     /// long scene change, a brief source gap — none of which are a dead session. The transport
     /// backstop grants no such tolerance because it does not need to: a link sitting .disconnected
-    /// for 10s is simply failed. Measured from the last DECODED frame — see logDecodeStatsTick.
-    private static let mediaStallWindow: TimeInterval = 15
-    /// Watchdog state, main-thread only (it runs on the decode-stats timer): the framesDecoded count
-    /// at, and the monotonic host time of, the last tick that saw the count advance. Armed lazily on
-    /// the first frame (framesDecoded > 0); reset in startDecodeStatsTimer for the next connection.
-    private var mediaWatchdogLastFrames = 0
-    private var mediaWatchdogSinceHost: CFTimeInterval = 0
+    /// for 10s is simply failed. Measured from the last frame to ARRIVE — see logDecodeStatsTick.
+    ///
+    /// The window and the rest of the rule are `WebStreamPictureWatch`'s, which also knows the waits that are NOT a dead
+    /// session. Main-thread only: it runs on the decode-stats timer, from `.connected`. nil until then, and in a session
+    /// whose server is sending no video, which has nothing to watch.
+    private var pictureWatch: WebStreamPictureWatch?
+    /// The banner a wait put up, so that a picture takes down that one and no other.
+    private var waitMessage: String?
 
     private func elapsed() -> String {
         guard let startedAt else { return "?" }
@@ -205,7 +200,7 @@ final class WHEPClient: ObservableObject {
         // candidates plus those are enough on the networks this targets. (The per-config STUN
         // override went away with the dotfile; if ICE ever needs it, it becomes a per-bookmark
         // field, not a home-directory backdoor.)
-        guard let session = ManifoldWHEPSession(stunServer: nil, offersHEVC: Self.offersHEVC, error: &createError) else {
+        guard let session = ManifoldWHEPSession(stunServer: nil, error: &createError) else {
             NSLog("[WHEP] FAILED at PeerConnection create: %@", createError ?? "unknown")
             lastError = "Couldn’t start the connection. Connect again; if it keeps happening, quit and reopen Manifold."
             return
@@ -257,7 +252,7 @@ final class WHEPClient: ObservableObject {
                            // what this path has always sent.
                            dts: .invalid)
         }
-        if Self.offersHEVC { wireHEVC(session: session, unwrapper: unwrapper, deadline: deadline) }
+        wireHEVC(session: session, unwrapper: unwrapper, deadline: deadline)
         // The Chroma line's note, and the banner for a picture carried below its source's chroma (the native-chroma
         // rule). Only one of the two decoders ever has a session.
         WHEPFrameRouter.shared.usingHardwareDecoder = { [weak decoder, weak hevc = hevcDecoder] in
@@ -351,6 +346,9 @@ final class WHEPClient: ObservableObject {
                 self.cancelDisconnectBackstop()
                 self.isConnecting = false
                 self.lastError = nil   // success — clear any error from an earlier attempt
+                self.waitMessage = nil // recovered: a wait that is still on says so again
+                if self.pictureWatch == nil, !self.serverSendsNoVideo { self.pictureWatch = WebStreamPictureWatch() }
+                if self.serverSendsNoVideo { self.lastError = Self.noVideoMessage }
                 NSLog("[WHEP] connected — ICE + DTLS established in %@. Transport is up.", self.elapsed())
                 NSLog("[WHEP] watching for RTP — the [WHEP-RTP] lines below are step 3a's checkpoint")
                 NSLog("[WHEP] (still no decode and no picture: NALs are built and counted, then dropped)")
@@ -395,6 +393,7 @@ final class WHEPClient: ObservableObject {
                 self.disconnect()
                 return
             }
+            self.offerSDP = offerSDP
             let candidates = offerSDP.components(separatedBy: "a=candidate").count - 1
             NSLog("[WHEP] offer ready — %d bytes, %d candidate line(s), gathering took %@",
                   offerSDP.utf8.count, candidates, self.elapsed())
@@ -405,7 +404,7 @@ final class WHEPClient: ObservableObject {
         }
     }
 
-    // MARK: - HEVC (MANIFOLD_WHEP_HEVC=1)
+    // MARK: - HEVC
 
     /// The HEVC half of a connection, beside the H.264 one and wired before the answer for the same reason. Exactly one
     /// of the two receives access units; which one is the first video packet's to say (`onVideoCodec`).
@@ -418,6 +417,15 @@ final class WHEPClient: ObservableObject {
             guard let self else { return }
             if codec == .HEVC { self.decoder = self.hevcDecoder }
             self.hevcDecoder = nil
+        }
+
+        // The codec is decided once a session (v1, docs/HEVC_WHEP_PLAN.md §4 Stage 4): nothing after the change is
+        // decoded, so say so now rather than let the stall watchdog call it a sender that stopped.
+        session.onVideoCodecChange = { [weak self, weak session] codec in
+            guard let self, let session, self.session === session else { return }
+            let (old, new) = codec == .HEVC ? ("H.264", "HEVC") : ("HEVC", "H.264")
+            self.lastError = "The sender changed from \(old) to \(new). Connect again to keep watching."
+            self.disconnect()
         }
 
         // Main, once: the banner, then the teardown, as SRT refuses (`SRTClient.handleFormatRefused`).
@@ -527,10 +535,10 @@ final class WHEPClient: ObservableObject {
         previousDecodeStats = LiveVideoDecoder.Stats()
         decodeStatsTicks = 0
         keyframeRequests = 0
-        // Disarm the media watchdog for the fresh connection — it re-arms on this stream's first
-        // frame, not here (see logDecodeStatsTick).
-        mediaWatchdogLastFrames = 0
-        mediaWatchdogSinceHost = 0
+        // Disarm the picture watch for the fresh connection: `.connected` arms it.
+        pictureWatch = nil
+        waitMessage = nil
+        serverSendsNoVideo = false
         decodeStatsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.logDecodeStatsTick()
         }
@@ -543,29 +551,34 @@ final class WHEPClient: ObservableObject {
         previousDecodeStats = now
         decodeStatsTicks += 1
 
-        // ── MEDIA-STALL WATCHDOG ─────────────────────────────────────────────────────────────
+        // ── WHY THERE IS NO NEW PICTURE, AND THE MEDIA-STALL WATCHDOG ────────────────────────────
         // Runs BEFORE the AU guard below on purpose: a media stall means NO access units are
         // arriving, so that guard's early return would skip this exact case on every tick.
         //
-        // Signal is framesDecoded — the single monotonic counter EVERY decoded frame increments
-        // (LiveVideoDecoder.handleDecoded, 1:1 with the onDecodedFrame that reaches the screen),
-        // read here through the same locked snapshot the stats already take: no per-frame work, no
-        // new cross-thread field. ARMS ONLY once framesDecoded > 0 — the first frame — so a
-        // connection that never delivers one is left to the startup path (PLI retries, preIDR
-        // gating), not killed here. Stamped whenever the count advances; if it sits still for
-        // mediaStallWindow while armed, tear down through the SAME disconnect() every other path
-        // uses — which also invalidates THIS timer (safe from inside its own callback), so the
-        // watchdog cannot fire again or twice, and cancels the .disconnected backstop for free.
-        if now.framesDecoded > 0 {
-            if now.framesDecoded > mediaWatchdogLastFrames {
-                mediaWatchdogLastFrames = now.framesDecoded
-                mediaWatchdogSinceHost = CACurrentMediaTime()
-            } else if CACurrentMediaTime() - mediaWatchdogSinceHost >= Self.mediaStallWindow {
+        // framesDecoded is the single monotonic counter EVERY decoded frame increments
+        // (LiveVideoDecoder.handleDecoded, 1:1 with the onDecodedFrame that reaches the screen), and
+        // accessUnitsReceived every one that arrived, read here through the same locked snapshot the
+        // stats already take: no per-frame work, no new cross-thread field.
+        if let state = pictureWatch?.observe(arrivals: now.accessUnitsReceived, pictures: now.framesDecoded,
+                                             now: CACurrentMediaTime()) {
+            if state == .stopped {
+                // The SAME disconnect() every other path uses, which also invalidates THIS timer (safe
+                // from inside its own callback) and cancels the .disconnected backstop for free.
                 NSLog("[WHEP] no media for %.0fs on a healthy transport — publisher likely stopped; tearing down",
-                      Self.mediaStallWindow)
-                lastError = "The stream stopped sending video (the broadcaster may have ended it). Connect again when the broadcast is back."
+                      WebStreamPictureWatch.stoppedGrace)
+                lastError = state.message
                 disconnect()
                 return
+            }
+            if state.message != waitMessage {
+                // Down only if it is still the one showing: another message is not this wait's to clear.
+                if let waitMessage, lastError == waitMessage { lastError = nil }
+                waitMessage = state.message
+                if let message = state.message {
+                    NSLog("[WHEP] connected, no new picture: %@ — %d access units, %d decoded",
+                          "\(state)", now.accessUnitsReceived, now.framesDecoded)
+                    lastError = message
+                }
             }
         }
 
@@ -704,99 +717,36 @@ final class WHEPClient: ObservableObject {
             return
         }
         NSLog("[WHEP] answer SDP received — %d bytes", answer.utf8.count)
-
-        // ── WHAT THE SERVER ACTUALLY AGREED TO ──────────────────────────────────────────
-        //
-        // Only the codec and feedback lines, deliberately: an SDP answer also carries
-        // `a=ice-ufrag`, `a=ice-pwd` and DTLS fingerprints, and a diagnostics export is a file
-        // users attach to emails. `a=rtpmap:` and `a=rtcp-fb:` carry no secrets and are bounded
-        // at a few hundred bytes.
-        //
-        // This exists because "does the server accept nack?" gates any retransmission work and
-        // was previously unanswerable from an export — we logged the answer's BYTE COUNT and
-        // nothing else. An `a=rtcp-fb:<pt> nack` line here means the server agreed to
-        // retransmit on request; its ABSENCE means a receive-side NACK requester would be
-        // wasted effort no matter how well written.
-        // ⚠️ `components(separatedBy: .newlines)` AND NOT `split(separator: "\n")`.
-        //
-        // SDP is CRLF-delimited (RFC 4566 §5), and "\r\n" is ONE extended grapheme cluster in
-        // Swift — so splitting on the Character "\n" matches nothing and hands back the whole
-        // document as a single element. MEASURED: the first version of this logging did exactly
-        // that and reported "0 line(s)" against an answer that plainly contained rtpmap and
-        // rtcp-fb lines, which was then briefly believed. The Obj-C parser next door
-        // (`ManifoldWHEPH264PayloadTypeFromSDP`, componentsSeparatedByString:@"\n") is immune
-        // because NSString splits on UTF-16 code units rather than graphemes, which is why
-        // payload-type detection kept working while this said the answer was empty.
-        let lines = answer.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        // ── THE VIDEO m-SECTION, VERBATIM ───────────────────────────────────────────────
-        //
-        // Dumped rather than parsed. A parser is a thing that can be wrong about what the
-        // server said, and this one was; the raw section can be read directly. ICE credentials
-        // and DTLS fingerprints are session-level (above the first m=) or explicitly dropped
-        // below, so nothing secret rides along — a diagnostics export is a file users email.
-        var videoSection: [String] = []
-        var inVideo = false
-        for line in lines {
-            if line.hasPrefix("m=") { inVideo = line.hasPrefix("m=video") ; if inVideo { videoSection.append(line) }; continue }
-            guard inVideo else { continue }
-            if line.hasPrefix("a=ice-ufrag") || line.hasPrefix("a=ice-pwd") || line.hasPrefix("a=fingerprint") {
-                videoSection.append(String(line.prefix(while: { $0 != ":" })) + ":<redacted>")
-                continue
-            }
-            videoSection.append(line)
-        }
-        NSLog("[WHEP] answer video m-section, verbatim (%d line(s)):\n  %@",
-              videoSection.count, videoSection.joined(separator: "\n  "))
-
-        // ── WHAT THE SERVER AGREED TO, FOR THE PAYLOAD TYPE WE WILL ACTUALLY DECODE ─────
-        //
-        // Two narrowings, both because a receive-side NACK requester will gate on this line and
-        // a line that is confidently wrong is worse than no line:
-        //
-        //   * SCOPED TO THE VIDEO m-SECTION and to the negotiated H.264 payload type. A bare
-        //     `nack` on the VP8 line says nothing about the H.264 stream we are about to
-        //     receive, and an answer-wide `contains("nack")` is a plausible way to switch
-        //     retransmission on against a server that never agreed to it for our codec.
-        //   * TOKEN-EXACT, not substring. `nack pli` also contains "nack", and they are
-        //     different agreements: `nack` is per-packet retransmission, `nack pli` is "ask me
-        //     for a whole keyframe instead". Only the first makes a requester worth writing.
-        let h264PT: String? = videoSection
-            .first { $0.hasPrefix("a=rtpmap:") && $0.range(of: " H264/", options: .caseInsensitive) != nil }
-            .map { String($0.dropFirst("a=rtpmap:".count).prefix(while: { $0 != " " })) }
-
-        // "a=rtcp-fb:96 nack pli" → (pt: "96", tokens: ["nack", "pli"])
-        let feedback: [(pt: String, tokens: [String])] = videoSection
-            .filter { $0.hasPrefix("a=rtcp-fb:") }
-            .map { line in
-                let fields = line.dropFirst("a=rtcp-fb:".count)
-                    .split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-                return (pt: fields.first ?? "", tokens: Array(fields.dropFirst()))
-            }
-        // `*` is legal in an rtcp-fb line and means "every payload type in this section".
-        let ours = feedback.filter { $0.pt == "*" || $0.pt == h264PT }
-        let acceptsNack = ours.contains { $0.tokens == ["nack"] }
-        let acceptsPli  = ours.contains { $0.tokens == ["nack", "pli"] }
-        NSLog("[WHEP] negotiated feedback for H.264 pt %@: nack(retransmit)=%@  nack pli(keyframe)=%@"
-            + "  (%d fb line(s) in the video section, %d of them ours)",
-              h264PT ?? "<none>", acceptsNack ? "YES" : "no", acceptsPli ? "YES" : "no",
-              feedback.count, ours.count)
-        if feedback.isEmpty {
-            NSLog("[WHEP] WARNING: no a=rtcp-fb lines parsed from the video m-section at all. PLI is "
-                + "known to work against this server, so treat this as a PARSER fault first — read "
-                + "the verbatim m-section above rather than trusting the line before this one.")
-        }
-
         await MainActor.run { self.applyAnswer(answer) }
     }
+
+    /// The answer has no video Manifold can play: declined, or neither H.264 nor H.265.
+    private var serverSendsNoVideo = false
+    private static let noVideoMessage =
+        "Connected, but the server isn’t sending video Manifold can play. Set the sender to H.264 or HEVC, then connect again."
 
     private func applyAnswer(_ answer: String) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let session else { return }
+
+        // ── WHAT THE SERVER ACTUALLY AGREED TO ──────────────────────────────────────────
+        //
+        // The section goes to the log verbatim, because a parser can be wrong about what the server said and the raw
+        // lines can be read. ICE credentials and DTLS fingerprints are above the first m= line or redacted by
+        // WHEPVideoAnswer: a diagnostics export is a file users attach to emails.
+        let video = WHEPVideoAnswer(answer: answer, offer: offerSDP)
+        NSLog("[WHEP] answer video m-section, verbatim (%d line(s)):\n  %@",
+              video.section.count, video.section.joined(separator: "\n  "))
+        NSLog("[WHEP] the server agreed to: %@", video.summary)
+        // Its sound may still play, so the session stays up. Shown once the transport is: `.connected` clears the banner.
+        serverSendsNoVideo = video.agreed.isEmpty
+
+        let formats = video.formats.map {
+            ManifoldWHEPVideoFormat(payloadType: UInt8($0.payloadType), codec: $0.codec == .hevc ? .HEVC : .H264,
+                                    acceptsNack: $0.acceptsNack, maxDONDiff: UInt($0.maxDONDiff))
+        }
         var error: NSString?
-        guard session.setRemoteAnswer(answer, error: &error) else {
+        guard session.setRemoteAnswer(answer, videoFormats: formats, error: &error) else {
             NSLog("[WHEP] FAILED at setRemoteDescription: %@", error ?? "unknown")
             lastError = "Couldn’t agree on the stream with the server. Check the address and that the broadcast is live, then connect again."
             disconnect()
@@ -924,6 +874,11 @@ final class WHEPClient: ObservableObject {
         self.session = nil
         self.resourceURL = nil
         self.startedAt = nil
+        self.offerSDP = ""
+        self.pictureWatch = nil
+        // A wait's banner does not outlive the connection it was about.
+        if let waitMessage, lastError == waitMessage { lastError = nil }
+        waitMessage = nil
     }
 }
 

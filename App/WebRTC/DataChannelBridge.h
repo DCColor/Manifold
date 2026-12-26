@@ -82,10 +82,26 @@ typedef struct {
 
 /// The codec the server is sending, decided from the first video RTP packet's payload type.
 typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
-    ManifoldWHEPVideoCodecUndecided = 0,   ///< H.265 was offered and no video packet has arrived yet.
+    ManifoldWHEPVideoCodecUndecided = 0,   ///< No video packet of either codec has arrived yet.
     ManifoldWHEPVideoCodecH264      = 1,
     ManifoldWHEPVideoCodecHEVC      = 2,
 };
+
+/// One payload type the server may send video on: its codec, and what the server agreed to for it.
+/// `WHEPVideoAnswer` reads these from the raw answer.
+@interface ManifoldWHEPVideoFormat : NSObject
+@property (nonatomic, readonly) uint8_t payloadType;
+@property (nonatomic, readonly) ManifoldWHEPVideoCodec codec;
+/// The server resends lost packets when asked (`a=rtcp-fb:<pt> nack`).
+@property (nonatomic, readonly) BOOL acceptsNack;
+/// HEVC's `sprop-max-don-diff`; 0 for none.
+@property (nonatomic, readonly) NSUInteger maxDONDiff;
+- (instancetype)initWithPayloadType:(uint8_t)payloadType
+                              codec:(ManifoldWHEPVideoCodec)codec
+                        acceptsNack:(BOOL)acceptsNack
+                         maxDONDiff:(NSUInteger)maxDONDiff NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
+@end
 
 /// One complete HEVC access unit, copied out of the depacketizer. The H.264 callback's fields, and the
 /// ones HEVC adds (HEVCAccessUnitBuilder.h describes each).
@@ -129,10 +145,9 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 ///                   returns its own candidates in the answer, and on many networks host
 ///                   candidates plus those are sufficient. Try nil first; add a STUN server
 ///                   if ICE fails to find a working pair.
-/// @param offersHEVC Offer H.265 (Main, `profile-id=1`) and H.264, and take whichever the server sends.
-///                   NO offers what Manifold always has, and nothing about HEVC exists in the session.
+///
+/// The offer is H.265 and H.264 video, and whichever the server sends is taken, and Opus audio.
 + (nullable instancetype)sessionWithStunServer:(nullable NSString *)stunServer
-                                    offersHEVC:(BOOL)offersHEVC
                                          error:(NSString *_Nullable *_Nullable)outError;
 
 /// Fires on the MAIN queue for every PeerConnection state transition.
@@ -155,7 +170,11 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 
 /// Applies the WHEP server's SDP answer, which starts ICE connectivity checks and then DTLS.
 /// Progress arrives via `onIceState` / `onConnectionState`.
-- (BOOL)setRemoteAnswer:(NSString *)answerSDP error:(NSString *_Nullable *_Nullable)outError;
+///
+/// @param videoFormats What the answer says about video, first the answer's own payload types in its order.
+- (BOOL)setRemoteAnswer:(NSString *)answerSDP
+           videoFormats:(NSArray<ManifoldWHEPVideoFormat *> *)videoFormats
+                  error:(NSString *_Nullable *_Nullable)outError;
 
 /// The nominated ICE candidate pair, once connected — the "which path did it pick" line that
 /// webrtc-internals shows. nil before connection.
@@ -201,8 +220,12 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 /// SET THIS BEFORE -setRemoteAnswer:.
 @property (copy, nullable) int64_t (^timeLeftForFrame)(uint32_t rtpTimestamp);
 
-/// Fires once on the MAIN queue when the codec is decided. Only in a session that offers H.265.
+/// Fires once on the MAIN queue, when the first video packet decides the codec.
 @property (nonatomic, copy, nullable) void (^onVideoCodec)(ManifoldWHEPVideoCodec codec);
+
+/// Fires on the MAIN queue when the server starts sending the other codec, `codec`. The session does not follow it:
+/// nothing more is decoded, so the caller should close it.
+@property (nonatomic, copy, nullable) void (^onVideoCodecChange)(ManifoldWHEPVideoCodec codec);
 
 #pragma mark - Inbound audio (RTP → Opus packets)
 

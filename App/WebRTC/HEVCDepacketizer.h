@@ -5,8 +5,8 @@
 //  RFC 7798 H.265 RTP depacketizer: the HEVC payload format for RTPReceiver.h, producing access units
 //  through HEVCAccessUnitBuilder. The sibling of H264Depacketizer.h.
 //
-//  Created by the bridge (DataChannelBridge.m) when a connection offered H.265 and the first video packet
-//  carries it: docs/HEVC_WHEP_PLAN.md §4, Stage 3. Until Stage 4 that needs MANIFOLD_WHEP_HEVC=1.
+//  Created by the bridge (DataChannelBridge.m) for every WHEP connection, and fed when the first video packet's
+//  payload type is H.265's: docs/HEVC_WHEP_PLAN.md §4, Stages 3 and 4.
 //
 //  Everything about RTP itself — payload type, loss, NACK, Receiver Report figures, submitting a packet —
 //  is done on the receiver underneath: see ManifoldHEVCDepacketizerReceiver.

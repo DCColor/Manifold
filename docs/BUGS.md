@@ -1941,19 +1941,16 @@ causes to tell apart: the CPU copy at P010/P216, the HEVC encoder, or the scene 
 
 ---
 
-## ☐ PRE-SHIP: the WHEP offer advertises VP8 and VP9, which Manifold cannot decode — offer only what it plays
+## ✅ FIXED 2026-12-26 (HEVC over WHEP Stage 4, uncommitted at the time of writing) — the WHEP offer advertised VP8 and VP9, which Manifold cannot decode
 
 **Added 2026-12-03, from `docs/CODEC_INVENTORY.md` §5, open question 4.**
 
-- **What is wrong:** `kManifoldWHEPVideoMSection` (`App/WebRTC/DataChannelBridge.m:326-342`) offers H.264 (PT 96), VP8
-  (PT 97) and VP9 (PT 98). Only H.264 is depacketized (`H264Depacketizer.c`) and decoded (`LiveVideoDecoder`). A server
-  that answers with VP8 or VP9 gets a connection with no picture, and the only sign is a log line
-  (`DataChannelBridge.m:1252-1254`, *"Answer may have selected VP8/VP9, in which case nothing here will depacketize"*).
-  It also puts codecs Manifold does not implement in its offer, which counsel may want gone for its own sake.
-- **Done means:** the offer carries only the codecs Manifold can play (today H.264; Opus on the audio line is unchanged). A
-  server that cannot send H.264 then refuses the offer, and that refusal reaches the user as a stated error, not a blank
-  window. Verified, per the server-agnostic rule in `CLAUDE.md`, against at least one non-Cloudflare WHEP server
-  (MediaMTX) as well as Cloudflare.
+- **What was wrong:** the video offer listed H.264, VP8 and VP9, and only H.264 was handled. A server that answered with VP8 or VP9 got a
+  connection with no picture and only a log line.
+- **Now:** the offer is H.265 (Main and Main 10) and H.264, which is what Manifold plays. Opus on the audio line is unchanged. When a server agrees to
+  neither, the banner says so: "Connected, but the server isn’t sending video Manifold can play. …"
+- **Verified** on MediaMTX and on a local test server that declines the video line. **Cloudflare still to be checked** with the new offer
+  (`docs/HEVC_WHEP_PLAN.md`, Stage 4 results, *Still open*).
 
 ---
 
@@ -2527,7 +2524,7 @@ and was not measured.
 
 ---
 
-## ☐ OPEN 2026-12-21 — LATENT, PRE-EXISTING — WHEP reads its own offer as the negotiated answer: the H.264 payload type and the NACK agreement come from our offer, not the server
+## ✅ FIXED 2026-12-26 (HEVC over WHEP Stage 4, uncommitted at the time of writing) — LATENT, PRE-EXISTING — WHEP read its own offer as the negotiated answer: the H.264 payload type and the NACK agreement come from our offer, not the server
 
 **Found** by the HEVC over WHEP Stage 0 probe (`docs/HEVC_WHEP_PLAN.md` F4). Not seen as a symptom: against Cloudflare the
 offer and the answer agree on both values, so the path is right by coincidence.
@@ -2556,6 +2553,24 @@ track's **local** (offer) media description, not the answer's. `-configureDepack
 **Fix:** take the payload type and `rtcp-fb` from the raw answer SDP, which `WHEPClient` already holds and parses for its log
 line (`WHEPClient.swift`, the `h264PT` parse). This changes the shipping path's NACK arming, so verify it on Cloudflare and on
 MediaMTX. Scheduled as the first step of HEVC over WHEP Stage 4 (`docs/HEVC_WHEP_PLAN.md` §4), or sooner on its own.
+
+**Fixed 2026-12-26.** `WHEPVideoAnswer` (`Packages/ManifoldCore/Sources/LiveConnectionWatch/`) reads the payload types, `nack`, `nack pli` and
+`sprop-max-don-diff` from the raw answer, per codec, before the answer is applied. Checked on MediaMTX with the offer rewritten on the way: other payload
+numbers, the two codecs' numbers swapped, and no `nack` (0 repairs asked for, where the old rule would have asked). Cloudflare with the new offer is still to be checked.
+
+---
+
+## ☐ OPEN — NEW 2026-12-26 — LATENT, PRE-EXISTING — WHEP: video on an SSRC the answer doesn't name never reaches Manifold
+
+**Found** during HEVC over WHEP Stage 4, with a local test server. Not seen with Cloudflare or MediaMTX.
+
+libdatachannel v0.24.5 passes on incoming media only for the SSRCs the answer names (`a=ssrc`). Two consequences:
+- **A sender that changes SSRC mid-session to one the answer didn't name:** the picture stops and, 15 s later, the banner says "The stream stopped
+  sending video…". The advice (connect again) is right, but the cause isn't. When the new SSRC was named, or stays the same, the codec-change message shows at once.
+- **An answer with no `a=ssrc` for video** would connect and show nothing: "Connected, but no video is arriving from the sender." Read from the
+  library, not reproduced.
+
+**Fix, if a real server needs it:** route by payload type or `mid` in the vendored library. That is a dependency patch; none is made now.
 
 ---
 

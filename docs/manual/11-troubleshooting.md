@@ -61,6 +61,12 @@ For more, see the Sync and Color Guide's *Quick answers*.
 | "Couldn't reach …" (web stream) | The server didn't answer. Check that the stream server is running and the address is right, then connect again. |
 | "Nothing answered at …" (SRT) | The sender isn't running, or a firewall is blocking it. Check the address and port. |
 | "Connected, but no video is arriving from the sender." | The connection works, but the sender isn't sending yet. |
+| "Connected, but waiting for the sender's first full picture." (SRT or web stream) | The picture starts at the sender's next keyframe. If this takes long every time, set the sender's keyframe interval to 1 second. |
+| "Part of the stream was lost. The picture will continue at the sender's next keyframe." (web stream) | Nothing to do; it continues by itself. If it happens often, check the network, and set the sender's keyframe interval to 1 second for shorter pauses. |
+| "The sender changed from H.264 to HEVC." (or from HEVC to H.264; web stream) | Connect again. |
+| "Connected, but the server isn't sending video Manifold can play." (web stream) | Set the sender to H.264 or HEVC, then connect again. |
+| "That stream uses B-frames — Manifold can't play HEVC with B-frames over WHEP." (web stream) | Turn off B-frames in the encoder, then connect again. |
+| "That stream is …-bit HEVC — Manifold plays up to 10-bit." (web stream) | Set the sender to 10-bit or less, then connect again. |
 | "That stream is … — Manifold's SRT support is H.264 and HEVC only." | Set the sender to H.264 or HEVC. |
 | "The stream server refused the connection (HTTP …)." (web stream) | The server turned Manifold away. Often the broadcast hasn't started. When the server gave a reason, it follows in quotes, shortened. |
 | "Couldn't find a network route to the stream (it may be behind a firewall)." | Check your network and firewall. |

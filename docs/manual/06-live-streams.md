@@ -52,6 +52,29 @@ addresses and passphrases are kept in your Mac's keychain.
 
 **To disconnect,** choose **Disconnect** in the Streaming menu, or press **⌥⌘⌫** (**File ▸ Disconnect Live Source**).
 
+#### Web streams: H.264, HEVC and HDR
+
+A web stream can be H.264 or HEVC (also called H.265). There's nothing to choose in Manifold: it plays whichever the
+sender sends. HEVC carries 10-bit color, which HDR (PQ or HLG) needs to stay free of banding.
+
+Set the sender like this:
+
+| Setting | Use |
+|---|---|
+| Video codec | **HEVC** for 10-bit or HDR, **H.264** for 8-bit |
+| HEVC profile | **Main 10** for 10-bit and HDR |
+| Keyframe interval | **1 second** |
+| B-frames | **Off** |
+| Audio codec | **Opus** |
+
+- **Why 1 second:** the picture can start only at a keyframe. If part of an HEVC stream is lost and can't be resent, the
+  picture also holds until the next one. H.264 may show damage instead of holding.
+- **Why no B-frames:** Manifold can't play HEVC with B-frames on a web stream, and says so.
+- **For HDR in OBS,** also set **Settings ▸ Advanced ▸ Video** to color format **P010** and color space **Rec. 2100 (PQ)** or
+  **Rec. 2100 (HLG)**. Manifold reads the color from the stream; the Transform chain panel shows what it found.
+- **Your streaming server must accept HEVC too.** If it doesn't, use H.264.
+- **If you change the codec on the sender while Manifold is connected,** connect again.
+
 #### When a stream doesn't play
 
 An orange message at the top of the picture says what went wrong and what to try next, for example:
@@ -59,6 +82,17 @@ An orange message at the top of the picture says what went wrong and what to try
 - "Nothing answered at …" (SRT): the sender isn't running, or a firewall is in the way. Check the address and port,
   and that the sender is on.
 - "Connected, but no video is arriving from the sender.": the connection works, but the sender isn't sending yet.
+- "Connected, but waiting for the sender's first full picture." (SRT or web stream): video is arriving, but the picture can't start
+  until the sender's next keyframe. The message goes away by itself. If the wait is long every time, set the sender's
+  keyframe interval to 1 second.
+- "Part of the stream was lost. The picture will continue at the sender's next keyframe." (web stream): the network lost
+  something that couldn't be resent in time. The last good picture stays up until then. You see this only when the
+  picture has been held for about 5 seconds, and at most once a minute.
+- "The sender changed from H.264 to HEVC." (or from HEVC to H.264; web stream): connect again to keep watching.
+- "Connected, but the server isn't sending video Manifold can play." (web stream): set the sender to H.264 or HEVC, then
+  connect again. You may still hear the sound.
+- "That stream uses B-frames — Manifold can't play HEVC with B-frames over WHEP." (web stream): turn off B-frames in the
+  encoder, then connect again.
 - "The stream server refused the connection (HTTP …)." (web stream): the server turned Manifold away. When the server
   gave a reason, it follows in quotes, shortened, for example “Live broadcast not started yet.”
 - "The stream stopped sending video (the broadcaster may have ended it).": the stream ended at the sender.

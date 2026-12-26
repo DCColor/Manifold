@@ -166,9 +166,7 @@ them (§8 has the full map).
 
 ### 5.1a Feature switch
 
-| Variable | Where | Gate | What it does | Harness | Recommendation |
-|---|---|---|---|---|---|
-| `MANIFOLD_WHEP_HEVC` | `App/WebRTC/WHEPClient.swift` (`offersHEVC`) | DEBUG | `=1` offers H.265 beside H.264 over WHEP and plays whichever arrives. Unset, the offer and the H.264 path are unchanged | none in the repo (`docs/HEVC_WHEP_PLAN.md` §4, Stage 3) | **Remove in Stage 4**, when the offer becomes permanent |
+None. `MANIFOLD_WHEP_HEVC` was removed 2026-12-26: every build offers H.265 beside H.264 (`docs/HEVC_WHEP_PLAN.md` §4, Stage 4).
 
 ### 5.2 File writers: unattended exports
 

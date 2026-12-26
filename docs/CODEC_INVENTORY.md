@@ -9,11 +9,11 @@ AudioToolbox, ImageIO, Core Image), which ships with the OS and is not bundled i
 | Codec | Who decodes / encodes it | Does Manifold ship a decoder/encoder for it? |
 |---|---|---|
 | H.264 | Apple (VideoToolbox), in files and in SRT and WHEP streams | **No decoder.** Ships a **parser** (libav `h264` parser + Manifold's own NAL/SPS code) |
-| HEVC / H.265 | Apple (VideoToolbox), in files and in SRT streams | **No decoder.** Ships a **parser** (libav `hevc` parser + Manifold's own NAL/SPS code) |
+| HEVC / H.265 | Apple (VideoToolbox), in files and in SRT and WHEP streams | **No decoder.** Ships a **parser** (libav `hevc` parser + Manifold's own NAL/SPS code) |
 | ProRes | Apple in .mov/.mp4; in MXF, Apple first, **bundled libav `prores` decoder as fallback** | **Yes, a decoder** (libav, LGPL) |
 | DNxHD / DNxHR | **Bundled libav `dnxhd` decoder** (primary). DNxHR 4:4:4 only: Apple's optional Pro Video Formats plug-in when it is installed | **Yes, a decoder** (libav, LGPL) |
 | JPEG 2000, MPEG-2, H.264/HEVC inside MXF, any other video in MXF | Nobody. The file is refused with a message | No |
-| VP8 / VP9 | Nobody. Offered in the WHEP SDP but never depacketized or decoded | No (see open question 4) |
+| VP8 / VP9 | Nobody. Not offered over WHEP since 2026-12-26 | No |
 | AAC | Apple (AudioToolbox / AVFoundation) in .mov/.mp4 and SRT; **bundled libav `aac` decoder** for files read through libav (MXF, the "container route") | **Yes, a decoder** (libav `aac`, `aac_latm`) |
 | Opus | Apple (AudioToolbox), WHEP only | No |
 | PCM (16/24/32-bit int, 32-bit float, LE/BE) | Apple on the AVFoundation path; bundled libav `pcm_*` on the libav path | Yes (libav), trivial |
@@ -37,7 +37,7 @@ Primary decoder first; "→" marks a fallback. libav = the bundled FFmpeg n8.1.1
 | **Audio-only** (.wav, .aif, .mp3, .m4a, …) | AVFoundation (`FrameEngine.swift:2962-2987, 3041, 3215`) | — | Apple, via `AVAssetReader` (`FrameEngine.swift:5607-5611`) | BWF metadata read (`AudioFileInfo/BroadcastWave.swift`). Audio-only MXF: **UNKNOWN** (`FrameEngine.swift:2932`) |
 | **Stills** | Apple ImageIO (`StillImageReader.swift:10-13, 52`) | Apple ImageIO (any type ImageIO reads); DPX refused (`StillImageReader.swift:40-46`) | — | — |
 | **SRT** | Transport: libsrt (`ThirdParty/libsrt/README.md:18-23`). Demux: libav `mpegts` via a custom AVIOContext, no libav network code (`SRTSession.m:790-837`) | H.264, HEVC: Apple VideoToolbox (`SRTFrameRouter.swift:933`, `LiveVideoDecoder.swift:5-7, 722`). Anything else unsupported (`SRTSession.m:418-423`) | AAC (ADTS): Apple AudioToolbox (`SRTAudioDecoder.swift:5-27, 183`). LATM and every other codec refused (`SRTFrameRouter.swift:1733-1745`). libav's AAC decoder is **not** used here (`SRTAudioDecoder.swift:7-27`) | **Yes.** libav `h264`/`hevc` parsers split the PES into access units (`build_ffmpeg.sh:226-233`); Manifold's own Annex-B scanner and H.264/HEVC access-unit builders (`SRTAccessUnitReader.c:52-76`, `App/H264/`); SPS parsed for color/chroma (`LiveVideoDecoder.swift:426-439`, `SPSColor/`); ADTS headers walked (`ADTSWalk.swift:5-14`); libav `aac_latm` parser compiled in (`build_ffmpeg.sh:286`) |
-| **WHEP (WebRTC)** | Transport: libdatachannel + libjuice + libsrtp2 + usrsctp + Mbed TLS (`ThirdParty/libdatachannel/README.md:9-22`). RTP depacketizing: **Manifold's own** RFC 6184 code, libdatachannel does none (`H264Depacketizer.h:5-20`) | H.264: Apple VideoToolbox (`WHEPClient.swift:209`). VP8/VP9 offered (`DataChannelBridge.m:326-342`) but not handled (`DataChannelBridge.m:1252-1254`) | Opus: Apple AudioToolbox (`WHEPAudioDecoder.swift:102-126`); RTP payload stripped by Manifold (`DataChannelBridge.m:1739`) | H.264 NAL/SPS, as SRT (`H264AccessUnitBuilder`) |
+| **WHEP (WebRTC)** | Transport: libdatachannel + libjuice + libsrtp2 + usrsctp + Mbed TLS (`ThirdParty/libdatachannel/README.md:9-22`). RTP depacketizing: **Manifold's own** RFC 6184 and RFC 7798 code, libdatachannel does none (`H264Depacketizer.h`, `HEVCDepacketizer.h`) | H.264, HEVC: Apple VideoToolbox (`WHEPClient.swift`, `LiveVideoDecoder.swift`). The offer (`kManifoldWHEPVideoMSection`, `DataChannelBridge.m`) lists only these two | Opus: Apple AudioToolbox (`WHEPAudioDecoder.swift:102-126`); RTP payload stripped by Manifold (`DataChannelBridge.m:1739`) | H.264 and HEVC NAL/SPS, as SRT (`App/H264/`, `SPSColor/`) |
 | **HLS** | Apple `AVPlayer` (`HLSClient.swift:97-98`) | Apple | Apple; Manifold taps decoded PCM (`HLSAudioTap.swift:5`) | — |
 | **NDI** | NDI runtime `libndi.dylib`, **dlopen'd from the user's install, not bundled** (`NDIBridge.mm:50-74`) | NDI runtime; Manifold asks for uncompressed UYVY (`NDIBridge.mm:317, 522`) | NDI runtime; delivers float PCM (`NDIBridge.mm:718-719`) | — |
 | **DeckLink (output only)** | — | — (Manifold packs frames into v210, a pixel layout, not a codec: `DeckLinkService.swift:383`). No DeckLink input exists (no `IDeckLinkInput` in `DeckLinkBridge.mm`) | PCM out | — |
@@ -118,7 +118,7 @@ codec *name* table is compiled in whole, so it can name codecs it cannot decode 
 2. **DNxHD / DNxHR** decoder (libav `dnxhd`). The primary and usually only decoder for DNx files.
 3. **AAC** decoders (libav `aac`, `aac_latm`). Used for AAC audio in files read through libav (MXF, DNx .mov, container route). Not used for SRT.
 4. **PCM** decoders (libav `pcm_*`).
-5. **Parsers, no decoder:** H.264 and HEVC (libav parsers, and Manifold's own NAL, access-unit and SPS code in `App/H264/`, `App/WebRTC/H264Depacketizer.c`, `Packages/ManifoldCore/Sources/SPSColor/`); AAC-LATM (libav parser) and ADTS framing (Manifold, `ADTSWalk.swift`); ProRes frame header (`ProResFrameHeader.swift`); Dolby Vision configuration record (via libav, `DolbyVision.swift`); CEA-608/708 caption data counted (`CaptionPresence.swift`).
+5. **Parsers, no decoder:** H.264 and HEVC (libav parsers, and Manifold's own NAL, access-unit and SPS code in `App/H264/`, `App/WebRTC/H264Depacketizer.c`, `App/WebRTC/HEVCDepacketizer.c`, `Packages/ManifoldCore/Sources/SPSColor/`); AAC-LATM (libav parser) and ADTS framing (Manifold, `ADTSWalk.swift`); ProRes frame header (`ProResFrameHeader.swift`); Dolby Vision configuration record (via libav, `DolbyVision.swift`); CEA-608/708 caption data counted (`CaptionPresence.swift`).
 6. **Encoders: none.** PNG and JPEG are written by macOS.
 
 **Open questions**
@@ -126,7 +126,7 @@ codec *name* table is compiled in whole, so it can name codecs it cannot decode 
 1. Does shipping H.264/HEVC **parsers** (bitstream splitting and SPS reading, no decode) carry any patent-pool exposure, given every decode is by Apple's licensed decoder?
 2. Do the bundled **AAC** decoders need a license of their own, given they are only reached for libav-routed files? Could they be removed and AAC sent to AudioToolbox, as SRT already does?
 3. **ProRes** and **DNx**: any Apple or Avid licensing position on shipping third-party (FFmpeg) decoders for them?
-4. The WHEP offer **advertises VP8 and VP9** (`DataChannelBridge.m:326-342`) that Manifold cannot depacketize or decode. Is advertising a codec that is not implemented a licensing concern? (It is also a functional defect: a server that picks VP8 gets no picture.)
+4. ~~The WHEP offer advertises VP8 and VP9, which Manifold cannot decode. Is that a licensing concern?~~ Closed 2026-12-26: they are no longer offered. Builds before that date did.
 5. **libdatachannel is patched** (`scripts/patches/libdatachannel-recvonly-rtcp.patch`), but its README says "We modify none" of the MPL files (`ThirdParty/libdatachannel/README.md:20-30` vs `:134`). MPL-2.0 requires modified source files to be made available. Is that obligation met? **UNKNOWN** from the repo.
 6. **plog's license** is stated two ways (MIT vs MPL-2.0, §4). Which is correct is **UNKNOWN** from the repo.
 7. **libdatachannel has no provenance chain**: the shipped archives came from a hand-driven build, so what is in them is not established by the repo (`ThirdParty/libdatachannel/README.md:67-71`).

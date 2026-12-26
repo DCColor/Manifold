@@ -112,8 +112,7 @@ type and its `nack`/`nack pli` agreement from that description, so both come fro
 - A server that answered H.264 on another payload type would have its video discarded.
 
 Against Cloudflare both are right by coincidence: it answers pt 96 with `nack`. Recorded in `BUGS.md` ("WHEP reads
-its own offer as the negotiated answer"). **Fix before Stage 4**, by parsing the raw answer, as `WHEPClient` already
-does for its log line.
+its own offer as the negotiated answer"). **Fixed in Stage 4** (2026-12-26), by parsing the raw answer.
 
 **Cause (read in the v0.24.5 source, 2026-12-23):** libdatachannel never copies an answer into a track the application created. `processRemoteDescription`
 (`src/impl/peerconnection.cpp:1113`) skips every media section whose `mid` already has a track (`:1120`), and
@@ -693,6 +692,53 @@ Evidence: `~/Code/_scratch/manifold-hevc-live4`.
   - NACK arming follows each server's actual answer (logged).
   - No server name appears in any branch.
 
+#### Stage 4 results (2026-12-26, on `520851c`, uncommitted)
+
+**Status: built, every local check met. HEVC over WHEP is on in every build, and `MANIFOLD_WHEP_HEVC` is gone. Open: Cloudflare with the new offer, and an OBS
+to MediaMTX HEVC run.**
+
+**What changed**
+- **F4:** payload types, `nack`, `nack pli` and `sprop-max-don-diff` come from the raw answer (`WHEPVideoAnswer`), per codec. Repairs are asked for only if the server agreed to them for the codec that arrives.
+- **Offer:** one video line, in every build: H265 Main (101), H265 Main 10 (100), H264 (96). **VP8 and VP9 are no longer offered**, against the plan above: Manifold cannot decode them (`BUGS.md`).
+- **Codec:** from the first video packet's payload type, as in Stage 3. 8 packets in a row of the other codec end the session with "The sender changed from …".
+  The same codec under another number is followed.
+- **Waits have words** (`WebStreamPictureWatch`): no video at all, waiting for the first keyframe, and waiting for the next one after a loss. **A long wait for a
+  keyframe no longer ends the session:** the 15 s stop is now counted from the last frame to arrive, not the last one decoded.
+- **"Part of the stream was lost…"** is raised after 5 s without a new picture while video still arrives (checked once a second), goes at the next decoded picture,
+  and is raised at most once a minute.
+- No branch names a server.
+
+**Negotiation, through local MediaMTX with the offer rewritten on the way, and a local test server for what MediaMTX can't do.** Packets were lost on purpose where repairs are listed.
+
+| Case | Result |
+|---|---|
+| Answers H.264 only | Plays. Repairs on for H.264 only |
+| Answers H.265 only | Plays. Repairs on for H.265 only |
+| Other numbers (H.265 on 45, H.264 on 126) | Both play. 28 of 28 lost packets repaired, each codec |
+| Numbers swapped (H.265 on 96, H.264 on 101) | Both play. H.265: 28 of 28 repaired; H.264 ran without loss |
+| No repair support | Both play. 19 packets lost, **0 repairs asked for** |
+| Sender changes codec, either way, same SSRC or a named one | "The sender changed from …", session ends |
+| The same, on an SSRC the answer didn't name | Not seen by Manifold: "The stream stopped sending video…" after 15 s (`BUGS.md`) |
+| Same codec moves to another number | Followed; 435 of 435 frames decoded |
+| First keyframe 9 s late, each codec | Waiting message, gone at the keyframe |
+| Loss, then 20 s without a keyframe | HEVC: "Part of the stream was lost…", held, resumed at the keyframe. H.264: 867 of 867 decoded, no message |
+| Connected, nothing sent, then video | "…no video is arriving…", gone when it came |
+| Video line declined | "…the server isn’t sending video Manifold can play…" |
+
+**Codes, local MediaMTX.** HEVC 4:2:0 and 4:2:2, each SDR, PQ and HLG, and H.264 10-bit 4:2:2 and 8-bit 4:2:0:
+- **Byte-identical to `520851c`, 8 of 8:** PNG, v210, float export, display readback, and the waveform and parade histograms. `520851c` ran with its HEVC variable on.
+- **Against the stored codes:** the seven 10-bit streams read 0 codes off in the v210 export and in an SDI capture, with the scopes within 0.05 points. The 8-bit stream is 2 ten-bit codes off,
+  on both builds: half an 8-bit step, from rounding the test patches to 8 bits.
+
+**Gates:** `swift test`, the C harness, Profile and Release builds with no new source warnings, the spelling and log-gate checks. The file-identity rule does not apply:
+`MetalVideoRenderer`, `PassthroughShader` and `ChromaFormat` are untouched.
+
+**Still open**
+- **Cloudflare with the new offer**, HEVC SDR, HEVC PQ and H.264. The H.265 Main 10 line, and the missing VP8 and VP9 lines, are new to it since the last live runs.
+- **OBS to MediaMTX over WHIP with HEVC** (Run C's preferred form). The runs here published with ffmpeg over SRT.
+
+Evidence: `~/Code/_scratch/manifold-hevc-stage4`.
+
 ### Stage 5 — Loss and latency verification. ~1 session
 
 - **Loss:** the Run C Wi-Fi method (`WHEP_LOADED_NETWORK_FINDINGS.md` §8), HEVC and H.264 at the same 6 Mbps, same
@@ -703,6 +749,7 @@ Evidence: `~/Code/_scratch/manifold-hevc-live4`.
   requests as well as the media. For each: repaired in time, given up on, resend time, frames skipped, freezes, buffer. **Report where repairs
   stop arriving in time.** Cloudflare's round trip was about 5 to 7 ms, so neither live run says anything about a distant server. The retry timing (40 ms, two
   retries) stays as it is until this has run.
+  **Done 2026-12-26, below.**
 - **Latency:** the §7 method against a browser, HEVC vs H.264 at the same cushion. Expected parity: no reordering (F5), the
   same 90 kHz timeline, 10-bit decodes straight to `x420` (no 8-bit promote).
 - ~~Freeze or tear, for HEVC.~~ Decided 2026-12-24 without the comparison: Stage 3b.
@@ -711,6 +758,42 @@ Evidence: `~/Code/_scratch/manifold-hevc-live4`.
 - **Gate:** written findings; the refusal kept or lifted by decision.
 
 **Total: about 6 sessions plus attended runs.**
+
+#### Stage 5 round-trip results (2026-12-26, local MediaMTX, the Stage 4 build)
+
+**In short: with the 0.30 s buffer, every repair arrives in time up to a 200 ms round trip, for both codecs. At 250 ms the buffer runs dry for a moment. At 300 ms about a third
+of repairs (H.264) or more (HEVC) are too late, and at 350 ms all are.** The limit is the size of the buffer, not the codec or the retry timing.
+
+**Method.** The live check's drop plan, 480 s, at 0, 50, 100 and 150 ms of added round trip. One relay delays the media and the requests alike, half each way. 720p30 clips at about 6 Mb/s with
+a keyframe a second, sent by ffmpeg. All runs side by side, and the Mac's load stayed at 3 to 7. Each cell is HEVC, then H.264.
+
+| Added round trip, ms | 0 | 50 | 100 | 150 |
+|---|---|---|---|---|
+| Packets dropped, all of them resent | 580, 561 | 580, 561 | 580, 561 | 576, 561 |
+| Waits repaired in time | 188, 186 | 187, 185 | 187, 184 | 186, 186 |
+| Waits given up on | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Back after the first request, longest, ms | 2, 2 | 69, 69 | 110, 111 | 163, 159 |
+| Frames skipped | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Freezes | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Buffer (`[WHEP-FLOW]`), lowest, s | 0.254, 0.247 | 0.183, 0.196 | 0.150, 0.147 | 0.093, 0.093 |
+
+The median buffer was 0.284 to 0.291 s in every part of every run. H.264 on `520851c` at 0 ms gave the same result (561 dropped, 186 waits repaired, 0 skipped).
+
+**Past the plan, to find the limit:** the rough part only (0.2% losses of 1 to 4 packets), 60 s, about 76 losses each.
+
+| Added round trip, ms | 200 | 250 | 300 | 350 |
+|---|---|---|---|---|
+| Waits repaired in time | 77, 75 (all) | 77, 75 (all) | 46 of 76, 51 of 75 | 0, 0 |
+| Frames skipped | 0, 0 | 0, 0 | 38, 36 | 77, 82 |
+| Freezes from refused frames | 0, 0 | 0, 0 | 25, 0 | 40, 5 |
+| Times the buffer ran dry, longest | 0, 0 | 17, 22 (34 ms) | 63, 78 (1.08 s, 75 ms) | 39, 66 (1.88 s, 0.81 s) |
+
+- **HEVC pays more past the limit:** a skipped frame freezes it until the next keyframe (up to 1.84 s here), where H.264 mostly shows damage.
+- **A distant server needs a larger buffer.** Not changed; the target stays 0.300 s.
+- **The retry timing is still 40 ms, twice.** It isn't what limits repairs. Its cost: from 100 ms every lost packet is asked for three times before the first answer can arrive (at 50 ms, about twice).
+- **Not covered:** jitter or a varying round trip, a real distant server, 1080p, and a link that is also congested.
+
+Evidence: `~/Code/_scratch/manifold-hevc-stage4` (`rtt.txt`, `rtt2.txt`).
 
 ## 5. Not established
 
