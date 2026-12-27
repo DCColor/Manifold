@@ -105,6 +105,18 @@ enum LiveSource: CaseIterable {
     /// invalidates correctly.
     var isLive: Bool { isConnected }
 
+    /// Will a connect on this transport be turned down with the running stream left as it is? Asked by
+    /// `DeckRegistry.connectLive` before it changes anything about the window's stream. It mirrors each
+    /// client's own guard, so a transport whose guard changes must change here too. SRT and HLS replace a
+    /// running stream, so they never decline. `name`: the picked source's name; nil = NDI's quick connect.
+    func declinesConnect(to name: String?) -> Bool {
+        switch self {
+        case .web: return WHEPClient.shared.hasSession
+        case .ndi: return NDIService.shared.declinesConnect(to: name)
+        case .srt, .hls: return false
+        }
+    }
+
     /// The live source, or nil. Same non-view warning as `isLive`.
     static var connected: LiveSource? { allCases.first { $0.isConnected } }
 

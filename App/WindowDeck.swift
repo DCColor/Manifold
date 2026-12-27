@@ -2044,6 +2044,14 @@ final class DeckRegistry {
     /// URL, the DEBUG ⌃⌥D override) = session values only, starting at 0 and Auto.
     func connectLive(_ source: LiveSource, from deck: WindowDeck, label: String? = nil,
                      bookmark: StreamBookmark? = nil, _ standUp: () -> Void) {
+        // A connect the transport will turn down must leave the running stream alone: its name (the claim's
+        // label), its audio offset and its color override are all set below, before the transport is asked.
+        // So ask first. `standUp` still runs, because the refusal's message is the transport's.
+        if currentOwnerID == ObjectIdentifier(deck), source.declinesConnect(to: label) {
+            NSLog("[ARBITER] %@ keeps running — this connect will be declined, and changes nothing", source.displayLabel)
+            standUp()
+            return
+        }
         claim(.live(source), by: deck, label: label) {
             // After the claim is granted and before the transport opens its audio session, so the
             // first anchor places the value with no splice.

@@ -148,6 +148,9 @@ final class WHEPClient: ObservableObject {
 
     // MARK: - Connect
 
+    /// A session is running, so `connect` will refuse (its guard).
+    var hasSession: Bool { session != nil }
+
     /// Connect to a WHEP endpoint. The URL is supplied by the caller (a saved bookmark or the paste
     /// field) — never sourced internally: the old ~/.manifold-whep-config dotfile and the
     /// MANIFOLD_WHEP_URL/STUN environment variables are gone, so a shipping app reads no connection

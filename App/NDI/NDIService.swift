@@ -567,6 +567,13 @@ final class NDIService: ObservableObject {
         }
     }
 
+    /// Will `connect(to:)` (a name) or `connectToFirstSource` (nil) leave the running source as it is? Their guards.
+    func declinesConnect(to name: String?) -> Bool {
+        if isConnecting { return true }
+        guard isConnected else { return false }
+        return (name ?? discoveredSources.first?.name ?? connectedSourceName) == connectedSourceName
+    }
+
     /// Connect to a SPECIFIC discovered source — the picker's action. Picking a different source
     /// while already connected SWITCHES (full-replacement model): the old receiver is torn down and
     /// the new one started in the same main-thread turn as the swap, so `isConnected` never dips to

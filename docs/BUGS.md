@@ -8512,10 +8512,23 @@ It showed the profile 5 warning and "This Mac can't decode this file's video." T
 
 ---
 
-## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — Picking another saved stream while one is connected changes the running stream's settings
+## ✅ FIXED 2026-12-26 (on `f1d6730`, uncommitted) — PRE-EXISTING — Picking another saved stream while one is connected changes the running stream's settings
 
-The pick is refused ("A web stream is already connected — disconnect it before connecting another."), but the running stream has already been given the other stream's saved audio offset and its color override
-set back to Auto (`[AUDIO-OFFSET] connect` and `[WHEP-COLOR] override → Auto (new connection)` are logged before the refusal). Seen in the log; the effect with differing settings was not tried. Not fixed.
+**Seen on `bcccd3e`.** With "A one" playing (+40 ms, Rec. 709 override), picking "B two" was refused, but the running stream became "B two" in the window title, with −20 ms and an HLG override.
+Picking a stream with no settings reset it to 0 ms and Auto. A Save after that would have stored the wrong values.
+
+**Why.** `DeckRegistry.connectLive` sets the name, the offset and the override before it asks the transport, and the transport refuses last.
+
+**Fixed.** `connectLive` asks first (`LiveSource.declinesConnect`). If the pick will be refused, only the message is shown.
+
+| Way to pick | Result |
+|---|---|
+| Streaming Sources menu, two other saved streams | name, offset and override unchanged; message shown |
+| Stream sheet (Manage…), Connect | the same |
+| Debug shortcuts | the same code path as the menu; not pressed, since tests send no keystrokes |
+| File ▸ Open Recent | lists files only; a stream never appears there |
+| NDI: the source already playing | unchanged (its override had been reset too) |
+| SRT to another SRT stream | not refused: it switches, and takes the new stream's settings, as before |
 
 ---
 
