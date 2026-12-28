@@ -133,6 +133,10 @@ the pins, but reproducing them takes real time.
       which ship with the missing pictures left out
 - [ ] Scopes checked by eye on real 10-bit footage (Waveform, Parade, YRGB), paused, playing and scrubbing, at default
       and high intensity.
+- [ ] Live-sync check on the release candidate's Profile build: `scripts/live-sync/run.py` at 23.976, 25 and 59.94, exit 0 each
+      time. Flash to beep for a file, NDI, HLS, SRT and WHEP (H.264 and HEVC), with sound on SDI and on the computer; no
+      sound is a failure (`scripts/live-sync/README.md`). Added 2026-12-27: NDI sound on SDI was silent from 0.9.3 to 1.0
+      and no release step looked
 - [ ] A long soak of the release candidate (Play cycles, overnight or at least 3 hours, counting freezes,
       recoveries and slips) (Robbie, 2026-11-09)
       - **0.9.2 build 25:** met by the 2026-11-08/09 overnight run (`docs/CARD_CLOCK_FINDINGS.md` §10.15: 13.2 h

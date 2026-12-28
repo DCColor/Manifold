@@ -107,6 +107,30 @@ final class DeckLinkService: ObservableObject {
         get { cardFrameLock.lock(); defer { cardFrameLock.unlock() }; return cardFrameSinkLocked }
         set { cardFrameLock.lock(); cardFrameSinkLocked = newValue; cardFrameLock.unlock() }
     }
+    // MARK: A held picture's sound (NDI, HLS)
+
+    /// `toSound`: added to a picture's stamp, the stamp of the sound heard with it. NDI's hold term (`NDIService.applyPictureDelay`), 0
+    /// for everything else. Applied where the card is told which picture it was handed, so when the hold moves, the picture's jump and
+    /// the term's cancel and the sound has nothing to follow. `moves`: a count that moves with the hold; 0 = the picture is not held.
+    /// Read on the SDK's threads, written on main.
+    private var pictureHold: (toSound: Double, moves: Int64) {
+        pictureHoldLock.lock(); defer { pictureHoldLock.unlock() }
+        return (pictureHoldValue?.toSound ?? 0, pictureHoldValue == nil ? 0 : pictureHoldMoves)
+    }
+    private let pictureHoldLock = UnfairLock()
+    private var pictureHoldValue: (hold: Double, toSound: Double)?
+    private var pictureHoldMoves: Int64 = 0
+    /// A smaller move of the hold (NDI's 2 ms steps) is followed as it comes.
+    private static let pictureHoldStep = 0.005
+
+    /// The live source holds its picture `hold` seconds, `toSound` of it because its sound is stamped that much later.
+    func setPictureHold(hold: Double, toSound: Double) {
+        pictureHoldLock.lock(); defer { pictureHoldLock.unlock() }
+        if abs((pictureHoldValue?.hold ?? -1) - hold) > Self.pictureHoldStep { pictureHoldMoves += 1 }
+        pictureHoldValue = (hold, toSound)
+    }
+    func clearPictureHold() { pictureHoldLock.lock(); pictureHoldValue = nil; pictureHoldLock.unlock() }
+
     /// Stage 2 (docs/CARD_CLOCK_FINDINGS.md §10.27): the owning engine's picture line. Read on the SDK audio thread, under the same lock.
     private var pictureLineSinkLocked: ((UInt64, Double, Int64, Int64, Bool) -> Void)?
     var pictureLineSink: ((UInt64, Double, Int64, Int64, Bool) -> Void)? {
@@ -1528,6 +1552,11 @@ final class DeckLinkService: ObservableObject {
             }
         }
         config.cardTimeline = FrameEngine.sdiSoundOnCardTimeline
+        config.pictureHold = { [weak self] toSound in
+            let hold = self?.pictureHold
+            toSound.pointee = hold?.toSound ?? 0
+            return hold?.moves ?? 0
+        }
         return config
     }
 

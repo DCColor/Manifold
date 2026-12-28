@@ -4,6 +4,7 @@ import CoreMedia
 import AudioToolbox
 import LiveAudioResample
 import AudioResample
+import LiveDiagnostics
 
 /// D4b-1: PCM audio TAP + PTS-keyed ring buffer.
 ///
@@ -418,6 +419,27 @@ public final class AudioTapBuffer: @unchecked Sendable {
                roles: roles)
     }
 
+    #if DEBUG || MANIFOLD_TELEMETRY
+    /// `[AV-CONTENT] beep tap` (`MANIFOLD_LIVE_PROBES=1`): the beeps every source hands this buffer, files and HLS
+    /// included, on its own PTS. scripts/live-sync/run.py pairs them with the renderer's `[AV-CONTENT] flash` lines.
+    /// The same rule as `AVContentBeepDetector`'s probe. Pushing thread only.
+    private struct BeepProbe {
+        var sinceLoud = 0.0
+        mutating func scan(_ src: UnsafeBufferPointer<Int32>, frames: Int, channels: Int, rate: Double, pts: Double) {
+            for i in 0..<frames {
+                if src[i * channels].magnitude > 107_374_182 {   // 0.05 of full scale
+                    if sinceLoud >= 0.3 {
+                        FileHandle.standardError.write(Data(String(
+                            format: "[AV-CONTENT] beep tap pts=%.6f\n", pts + Double(i) / rate).utf8))
+                    }
+                    sinceLoud = 0
+                } else { sinceLoud += 1 / rate }
+            }
+        }
+    }
+    private var beepProbe = BeepProbe()
+    #endif
+
     /// Shared ring-append (both `ingest` and `pushInterleavedInt32` funnel here): (re)configure the
     /// ring on a first/changed format, anchor or re-anchor the PTS clock, copy `frames` interleaved
     /// Int32 frames into the window, and fire `onFormatChange` after the lock is dropped. `src` holds
@@ -425,6 +447,9 @@ public final class AudioTapBuffer: @unchecked Sendable {
     private func append(_ src: UnsafeBufferPointer<Int32>, frames: Int, channels ch: Int,
                         sampleRate rate: Double, pts: Double, path: SourcePath, roles: [String],
                         forceAnchor: Bool = false) {
+        #if DEBUG || MANIFOLD_TELEMETRY
+        if LiveDiagnostics.probes { beepProbe.scan(src, frames: frames, channels: ch, rate: rate, pts: pts) }
+        #endif
         lock.lock()
         // (Re)configure on first buffer or a format change (rate/channels): size the ring to the window.
         //

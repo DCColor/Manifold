@@ -1,0 +1,28 @@
+# MediaMTX for scripts/live-sync/run.py: loopback only, on ports no other script here uses.
+logLevel: warn
+logDestinations: [stdout]
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: publish
+      - action: read
+api: false
+metrics: false
+pprof: false
+playback: false
+rtsp: false
+rtmp: false
+moq: false
+hls: false
+srt: true
+srtAddress: 127.0.0.1:18990
+webrtc: true
+webrtcAddress: 127.0.0.1:18989
+webrtcLocalUDPAddress: 127.0.0.1:18289
+webrtcIPsFromInterfaces: false
+webrtcAdditionalHosts: [127.0.0.1]
+paths:
+  all_others:

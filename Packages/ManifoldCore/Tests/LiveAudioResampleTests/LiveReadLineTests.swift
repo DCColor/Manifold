@@ -107,6 +107,17 @@ final class LiveReadLineTests: XCTestCase {
         }
     }
 
+    /// NDI and HLS: the card's one settling step moves its read by up to a frame. It crossfades, and the new place is exact.
+    func testTheSettlingStepCrossfades() {
+        for jump in [1546.0 / 48_000, -1546.0 / 48_000] {   // whole samples, as the card's loop steps
+            var f = LiveReadOffsetFader(); f.setLine(offset: 0, slope: 0, atTime: 0)
+            let a = play(&f, from: 10, seconds: 0.2, tap: tap())
+            let b = play(&f, from: 10.2 + jump, seconds: 0.2, tap: tap())
+            XCTAssertLessThan(worstClick(a + b), 0.02, "a hard jump of 32.2 ms reads about 0.12")
+            XCTAssertEqual(delay(b[4800..<9600], start: 10.2 + jump, about: 0), 0, accuracy: 2e-6)
+        }
+    }
+
     func testStartingOutputAgainStartsOnTheLine() {
         var f = LiveReadOffsetFader(); f.setLine(offset: 0.020, slope: 0, atTime: 0)
         _ = play(&f, from: 10, seconds: 1, tap: tap())

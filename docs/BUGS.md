@@ -6281,7 +6281,9 @@ Gate off, the card dropped 3 frames at one switch, before the flush notice and s
 - **Seeks while playing still lose 15–29 samples at 59.94:** the audio reader starts at the seek target, and the landing frame's sound starts before it. Decode path, not the bridge.
 - **1b: the picture skips a frame at slot 67 after output start** (61 of 100 restarts at 23.976, 20 of 100 at 59.94); the sound follows it. The slot-timeline window's minimum holds a preroll offset. Proposed fix in §10.23, not built.
 
-## ☐ OPEN 2026-11-10 — FIX BUILT 2026-11-10 EVENING, VERIFIED ON THE LOOP, UNCOMMITTED — PRE-EXISTING, IN SHIPPED BUILDS (0.9.0–0.9.2) — SDI audio lags its picture by 2.5 frames
+## ✅ FIXED 2026-11-10 in `a8bb0b8`, shipped in 0.9.3 — PRE-EXISTING, IN SHIPPED BUILDS (0.9.0–0.9.2) — SDI audio lags its picture by 2.5 frames
+
+**⚠️ 2026-12-27: this fix silenced NDI sound on SDI, from 0.9.3 to 1.0.** See *NDI: no sound on SDI at all*. The fix itself was right: a file reads +0.26 ms on SDI today. The text below is as written on the day.
 
 `CARD_CLOCK_FINDINGS.md` §10.16, *Why 2.5 frames*. **Not fixed (Robbie, 2026-11-10: explain first).** Stage 1c's anchor (§10.20) removes it by construction.
 
@@ -8492,23 +8494,132 @@ It showed the profile 5 warning and "This Mac can't decode this file's video." T
 
 ---
 
-## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — NDI: no sound on SDI at all
+## ✅ FIXED 2026-12-26 (on `f1d6730`, uncommitted) — REGRESSION FROM `a8bb0b8` (2026-11-10), IN 0.9.3 TO 1.0 — NDI: no sound on SDI at all
 
-**Found while checking the other transports for the WHEP fault above.** Reported, not fixed.
-- **Measured:** an NDI source with sound, Audio to SDI. The SDI input receives digital silence for the whole session, 3 of 3 runs, and the same on `bcccd3e`. The picture is right.
-- **Why:** NDI sound is stamped "now" as it is pulled. The card asks for the sound of the picture it is about to queue, about 180 ms before it plays, and that sound isn't in the buffer yet: "ring empty at the
-  cursor (underrun)" on every callback. The computer's sound has a 200 ms lead for this; the SDI read has none.
-- **Not known:** whether other NDI senders or frame rates differ. Tested with a local sender at 24p.
+**Why it was silent.** The card asks for sound up to 200 ms before it plays. NDI hands out sound for "now", so that sound was never there yet. The picture was held for this only while the
+computer played the sound.
+
+**When it broke (measured 2026-12-27).** Old commits built from `git archive` and run against the same 1080p NDI sender; flash to beep on the SDI input, ms, positive = sound late:
+
+| Build | 23.976 | Other rates |
+|---|---|---|
+| `c0a9610`, 2026-09-18 | +66.7 | |
+| `8a30a1b`, 2026-10-05 13:02, the tree of that day's NDI session | +82.1 | 59.94: silent |
+| `79b38e2`, 2026-10-05, end of day | +73.1 | |
+| `9d3f468`, 0.9.0 | +91.6 | |
+| `48527a2`, 2026-11-10 11:40 | +87.9 | 25: +84.0; 29.97: +102 falling to +59; 59.94: +139 falling to +128, breaking up |
+| **`a8bb0b8`, 2026-11-10 20:00, the next commit** | **silent** | |
+| `5d36795` 0.9.3, `6b41799` 0.9.5, `4c69775` 1.0 (36), `f1d6730` | silent | |
+
+- **So Robbie did hear it on 2026-10-05,** 70 to 90 ms late. `a8bb0b8` fixed a real fault: SDI sound was 2.5 frames late on every source, because the card's cursor asked for sound 2.5 frames too old (*SDI audio lags its
+  picture by 2.5 frames*, below). For NDI that lateness was the only reason the sound was there yet. Asked for the right moment, about 75 ms past "now" at 24p, the buffer was always empty.
+- **It never worked fully before that either:** late at every rate tried, breaking up or silent at 59.94.
+- **Why nobody noticed:** `a8bb0b8` was checked on files, on the wire. Live streams were known to share the code (`docs/CARD_CLOCK_FINDINGS.md` §10.21) and were reasoned about, not measured. *#NDI-AUDIO* had
+  asked for a re-measurement "before touching the DeckLink side". `scripts/live-sync/run.py` is now the standing check for this (`CLAUDE.md`).
+
+**What else `a8bb0b8` touched:**
+- **Files and audio-only files: nothing now.** Since 0.9.3 they use the card lock, which schedules sound another way (Stage 1c). Only with the lock off do they use this anchor, and there it is right.
+- **HLS, SRT and WHEP: 2.5 frames less late, and 2.5 frames less room to move sound earlier** (42 ms at 59.94, 104 ms at 24p). That room is why SRT at 59.94 breaks up sooner: its own entry, below.
+- **Output starting:** the card's first 0.2 s of sound is now silent on a live source, until a picture has been handed over. Stopping is unchanged.
+- **Release builds** didn't compile until `a6f541c` (2026-11-17), its own entry, fixed.
+
+**Fixed.**
+- The NDI picture is now held the same time whichever output plays the sound: 200 ms plus the sender's own sound-to-picture difference (`PullSourcePictureDelay`). **SDI is about 0.2 s later on NDI than it
+  was.** This reverses the 2026-09-28 choice not to delay SDI, which assumed SDI's sound was working. Changing Audio destination no longer moves the picture; muting or un-muting SDI sound does, by 0.2 s.
+- The card is told how much later a picture's sound is stamped, with the picture (`DeckLinkService.setPictureHold`), so a change of the hold doesn't move the sound.
+- **A settling step:** 3 s after a start, or after the hold moves, SDI sound takes what error is left in one crossfaded step. The loop alone walks it off at 2 ms a second (seen: up to 69 ms, after an SDI
+  restart). NDI and HLS only.
+- **With the sound muted, nothing holds the SDI picture** (2026-12-27). Un-muting brings the hold and the sync back: NDI +3.8 before, +1.4 and +1.3 at 5 and 20 s after; HLS +21.1 throughout; late 0, dropped 0. It is as early as it was on `f1d6730`: see *Picture delay on SDI*, below.
+- **Picture delay on SDI** (2026-12-27, 1080p25 NDI, 1080p24 HLS; median, ms). NDI is from the sender sending the flash to its arrival on the SDI input. HLS is from the time in the flash's own
+  stamp, which on `f1d6730` is up to 15 ms after it was due, so that column reads slightly short:
+
+  | | NDI, `f1d6730` | NDI, now | HLS, `f1d6730` | HLS, now |
+  |---|---|---|---|---|
+  | Sound on SDI | 184.1 | 382.5 | 213.1 | 411.6 |
+  | Audio destination on Computer | 383.7 | 384.8 | 192.8 | 188.5 |
+  | Sound on SDI, muted | 185.7 | 187.6 | 220.0 | 217.9 |
+
+  Only sound on SDI costs the 0.2 s, which Robbie accepted for NDI (2026-12-27). The other rows are the same to within a run's own spread (up to 10 ms). NDI with the sound on the computer was already held.
+- **Sound runs on when the picture stops** (a source that went away). A first build repeated the last half second until Manifold disconnected, 5 s later.
+
+**Measured** on the SDI input, flash to beep, ms, positive = sound late (local NDI sender with its own timecodes, one connection per row). "Computer" is Calibrate Sync's figure on the same connection.
+
+| | SDI | Computer |
+|---|---|---|
+| Before, 24p (3) | silent | |
+| 23.976 | −0.3 | −1.9 |
+| 24p (3) | −2.0, +1.1, −1.3 | −2.0, +1.1, −1.6 |
+| 25 | +3.7 | +5.4 |
+| 29.97 | +4.7 | +3.0 |
+| 59.94 | −1.3 at the end | +2.5 |
+| 8 channels, all eight alike | +7.6, falling to +5.9 | +5.3 |
+| SDI stopped and started, twice | +0.7, +1.4 | −0.4 |
+| Audio destination to Computer and back | −1.4 | −1.9 |
+| Source gone 3 s, then back | +4.9 | +4.7 |
+| Source gone 9 s (Manifold disconnects after 5), picked again | −13.5, reaching +0.4 in 16 s | no figure |
+| Held 31.9 minutes: start, 10, 20, 31 minutes | +0.0, +0.5, +3.8, +4.9 | +4.4 at the end |
+
+- **SDI and the computer agree** within 2 ms on most connections, 3.7 ms at worst. **Both can be up to about 10 ms from the picture,** more in the first half minute: Manifold's running estimate of
+  the sender's timing is that rough on this sender. It was so before, on the computer. Calibrate removes what is steady.
+- **Single beeps** reach a few ms past these medians. A picture slip adds up to a frame (its own entry, below).
+- **`scripts/live-sync/run.py`, 2026-12-27,** ms on SDI and on the computer. The build without the fix fails it: NO SOUND ON SDI for NDI, +207.1 for HLS.
+
+  | | 23.976 | 25 | 59.94 |
+  |---|---|---|---|
+  | File | +0.3 / +0.2 | +0.3 / +0.2 | +0.6 / +0.2 |
+  | NDI | +5.0 / +1.2 | +5.1 / +2.4 | +1.6 / +0.9 (five more: SDI +3.0 to +10.7) |
+  | HLS (the clip's own is +21.3) | +21.1 / +21.2 | +21.1 / +21.3 | +21.4 / +21.3 |
+  | SRT | +0.3 / −2.5 | +0.3 / +0.9 | +0.6 / −1.2 (one earlier: computer −13.1, its known swing) |
+  | WHEP H.264 (the sender's own offset) | +58.1 / +57.0 | +47.4 / +47.2 | +85.0 / +83.5 |
+  | WHEP HEVC | +57.8 / +56.8 | +49.3 / +49.5 | +84.2 / +83.8 |
+
+  One 25p NDI run had a picture slip and was measured again.
+
+- **Late 0, dropped 0** in every NDI run, 46,011 frames in the hold. The test's input capture was open only for short windows of the hold, since it moves the card's clock.
 
 ---
 
-## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — HLS: sound on SDI is about 190 ms late
+## ✅ FIXED 2026-12-26 (on `f1d6730`, uncommitted) — NEVER WORKED, ALL BUILDS — HLS: sound on SDI is about 190 ms late
 
-**Found in the same check.** Reported, not fixed.
-- **Measured:** flash to beep on SDI +214, +212, +217 and +218 ms on four connections, and +214 on `bcccd3e`. The clip's own sound is 22 ms late once decoded, so Manifold adds about 190 to 196 ms. Steady within a connection.
-- HLS has no audio offset and no calibration, so the user can't correct it.
-- **Cause not traced.** The tap's stamps come from the player's item clock (`HLSAudioTap`); the first ones are made before playback starts.
-- The computer's sound on HLS was not measured: Apple's player plays it and Calibrate doesn't run on HLS.
+**Cause, measured before the fix.** `HLSAudioTap` timed the sound by the tap's own time range. Apple's player labels the silence it primes its sound path with as the stream's first samples, so
+everything after is labeled late: 172 ms, or 198 ms with the player's default pitch setting, or 257 ms with a 4096-frame device buffer, and by a further 2.9 s after a stall. It was the same on six
+output devices, at 44.1 and 48 kHz, in stereo and 5.1.
+
+What does hold: samples handed over at one moment belong to the picture one tap buffer plus one device buffer later. **Checked against the real output:** the player, sent to the card's own audio device beside
+a click at a known time, put the beep +21.4 ms from the flash on one clip and −43.9 ms on another. The rule predicts +21.35 and −43.95. (The offsets are the clips' own: ffmpeg's AAC start-up samples.)
+
+**It was never in sync (measured 2026-12-27).** Flash to beep on SDI, ms, one 1080p clip whose own offset is about −20: `8c7b08b` (2026-09-17, the first build with HLS sound on SDI) +268.5; `c0a9610` +243.6;
+`79b38e2` (2026-10-05) +267.6; `48527a2` +268.4; `a8bb0b8` +161.5; `f1d6730` +166.2; this fix −22.9. So it was about 290 ms late from the start, and `a8bb0b8` took 107 ms off. The tap's timing came in with
+`8c7b08b`, for HLS alone, and this fix replaces it.
+
+**Fixed.**
+- The sound is stamped by when it was handed over (`TapCallbackTiming`).
+- The player's pitch setting is `.varispeed`. HLS only plays at normal speed, and the default was 4 ms less exact.
+- The picture is held 200 ms while SDI plays the sound, as NDI's is, and not otherwise. **So changing Audio destination on HLS moves the picture once, by 200 ms.**
+- Each picture is stamped with the time it was due, not the display tick that fetched it. That alone was 15 ms.
+
+**Measured** on the SDI input, flash to beep, ms:
+
+| | SDI | The player's own output |
+|---|---|---|
+| Before | +212 to +218 | about +22 |
+| 48 kHz, 24p | +18.3 to +18.7 | +21.4 |
+| MPEG-TS segments | −46.6 | −43.9 |
+| 44.1 kHz | +20.7 | +23 (expected, not measured) |
+| 5.1 | +18.7 | |
+| 60p | +19.2 | |
+| SDI stopped and started, twice | +18.7, +18.7 | |
+| Audio destination to Computer and back | +18.6 | |
+| After a stall | +18.7 | |
+| Held 16 minutes: 8 and 16 minutes | +18.7, +18.7 | |
+
+- So SDI is **2 to 3 ms early**, steadily. The hold's first window read +42 falling to +22: a picture slip about 4 s after connecting (its own entry, below).
+
+- **Not measured inside Manifold:** the computer's sound on HLS. Apple's player plays it, and Calibrate doesn't run on HLS. The two player figures above stand in for it.
+- **A 5.1 HLS stream reaches SDI as stereo.** The player had already mixed it down for the stereo output device when Manifold got it. Not changed.
+- **Gates, for this and the NDI fix:** `swift test` 1,743 passed, 3 skipped; C tests pass; Profile and Release build. File sound on SDI is unchanged: +0.26 ms in three runs each of `bcccd3e` and the
+  fix. File identity does not apply: `MetalVideoRenderer`, `PassthroughShader` and `ChromaFormat` are untouched. On the final build, one short run each: NDI +0.5 on SDI and +0.2 on the computer, HLS +18.7.
+- **Gates again, 2026-12-27** (muted hold, live-sync script, debug hooks): `swift test` 1,744 passed, 3 skipped; C tests pass; Profile and Release build; spelling and log-gate checks clean; the renderer files are still untouched.
 
 ---
 
@@ -8532,11 +8643,51 @@ Picking a stream with no settings reset it to 0 ms and Auto. A Save after that w
 
 ---
 
+## ☐ OPEN — NEW 2026-12-26 — SRT at 59.94: SDI sound breaks up when it is moved earlier
+
+**Reported, not fixed.** WHEP and SRT sound on SDI, checked at every rate on a local server (ffmpeg sender), flash to beep, ms:
+
+| | WHEP, SDI | WHEP, computer | SRT, SDI | SRT, computer |
+|---|---|---|---|---|
+| 23.976 | +57.7 | +56.4 | +0.2 | no figure in 30 s |
+| 24 | +63.1 | +64.8 | +0.2, then three slips | +9.5 |
+| 25 | +46.7 | +44.4 | +0.3 | −0.2 |
+| 29.97 | +66.8 | +67.1 | +0.3 | +3.7 |
+| 59.94 | +81.7 to +98.7, two slips | +95.4 | +0.7 | +3.7 |
+
+- **With the sound moved 80 ms earlier, SRT at 59.94 broke up:** 10 gaps and 101 short reads in 10 s. At −30 ms it had 2 short reads and no gap. At −150 ms it played, but at about +8 ms: Manifold
+  refuses an offset the stream has no room for and plays at 0, with a notice (as designed; settled 2026-12-27).
+- **Every other case** (WHEP at all five rates, SRT at 23.976 to 29.97; −30, −80 and −150 ms) played with no short reads. So the guides' −30 ms warning stays.
+- **Not caused by `a8bb0b8`, but made worse by it (2026-12-27).** SRT at 59.94, one session each unless noted; "short reads" are callbacks that found less sound than they asked for:
+
+  | Offset | `48527a2` (before) | `a8bb0b8` | `f1d6730` |
+  |---|---|---|---|
+  | −30 ms | 0 | 0 | 2 |
+  | −60 ms | 5 | 30 | refused |
+  | −80 ms | 134 | refused, twice | |
+
+  It broke up on both sides of the commit. The commit took 42 ms (2.5 frames) of margin away, because sound no longer runs that late.
+- **Likely cause (inference):** the room for an earlier offset is judged from the computer's sound queue. The card reads further ahead, so an offset that fits the computer can still be too early for SDI. On some
+  connections Manifold refuses −60 or −80 ms, on others it accepts it: the room varied from 51 to 150 ms.
+
+---
+
+## ☐ OPEN — PRE-EXISTING (a second sighting, 2026-12-26) — One neutral frame can drop on SDI as a stream starts
+
+2 of about 90 sessions (one HLS, one WHEP at 29.97) counted one dropped frame. Both were frame 4 of the output restart that adds the stream's sound, before the stream's first picture, so no picture was
+lost. The WHEP fix's 74 sessions had none. That is the known start-time drop, "frame 4, at output start": *the first scheduled frame of an output start is now and then
+reported Dropped*, and Exception 2 of the 0.9.3 soak (`docs/Manifold-BUILD.md`, 2026-11-14). So the NDI and HLS changes didn't bring it. Not traced.
+
+---
+
 ## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — Live on SDI: when the picture slips a frame, SDI sound is up to a frame out for about 20 s
 
 A live stream hands the card its newest picture. On a connection whose pictures arrive close to the card's own frame edge, a picture can go out a frame early or late, and the sound walks back to it at 2 ms a second.
 Seen on 3 of 5 H.264 and 2 of 5 HEVC WHEP connections before the sync fix, and 4 of 5 and 0 of 5 after: it depends on the connection. The sound no longer clicks while it does this. The same family as
 *SDI audio is not sample-continuous*. The test's own input capture also moves the card's clock, so how often it happens in normal use is not known.
+
+**Seen on every transport in the NDI and HLS sound work, same day.** SRT at 24p (three slips, up to +39.6 ms), WHEP at 23.976 and 59.94, NDI at 24p and HLS. An NDI run of 77 s with the input capture closed had none; the 31.9-minute NDI hold was more than
+5 ms out for 30 of 1,895 seconds.
 
 ---
 
@@ -18210,9 +18361,20 @@ root cause.
 
 ---
 
-## ⚠️ #NDI-AUDIO — FrameSync was asked for the queue depth, so it MANUFACTURED audio: 8.1M samples delivered against 1.44M sent, and the meters read levels off the difference
+## ✅ CLOSED 2026-12-27 — #NDI-AUDIO — FrameSync was asked for the queue depth, so it MANUFACTURED audio: 8.1M samples delivered against 1.44M sent, and the meters read levels off the difference
 
-**Status:** **BOTH FIXES ARE IN THE CODE. ONE OF THEM HAS NEVER BEEN RE-MEASURED.** Cause confirmed
+**Status: CLOSED 2026-12-27.** Both fixes are in the code and both are measured. Three things were still open here:
+
+- **The second fix, re-measured.** It had been: 48,006.6 Hz over 72 s on 2026-09-18 (*Not verified*, below), which the 2026-09-21 status missed. **Again on 2026-12-27,** 42 s of a local 24p sender with sound on SDI:
+  `cum` 48,013.5 Hz, `dev` 0.00 ms, 0 re-anchors, 480 to 578 samples a pull at 10 to 12 ms a pull. The card read 2,199,445 frames with 0 underruns and 0 short reads.
+- **What the samples contain.** Not from counters: the SDI input was recorded, and each beep lands on its flash (*NDI: no sound on SDI at all*, above).
+- **Whether the SDI underrun was fully explained by this. No.** The second finding at the end of this entry, the card's cursor sitting ahead of the newest sound, was a separate fault and it was real. `a8bb0b8` (2026-11-10) moved the cursor
+  further ahead, and NDI went silent on SDI from 0.9.3 to 1.0. **Fixed 2026-12-26** by holding the picture; causes and figures are in *NDI: no sound on SDI at all*. This entry said "re-measure before touching the DeckLink side", and that wasn't done. `scripts/live-sync/run.py` now
+  does it for every source.
+
+Never settled, and no longer needed: whether the made-up samples were stretched or repeated.
+
+**Status as written 2026-09-21, superseded:** **BOTH FIXES ARE IN THE CODE. ONE OF THEM HAS NEVER BEEN RE-MEASURED.** Cause confirmed
 by measurement and by the SDK header. First fix landed 2026-09-18 and **was** measured — it made
 the audio authentic but left an 8.3% rate deficit; the second fix landed the same day (see "The
 second defect" below) and **has not been measured.** **Found:** 2026-09-18, while diagnosing why the

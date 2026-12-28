@@ -81,6 +81,7 @@ import AudioStats      // AudioStatsModel, the window's audio stats (docs/AUDIO_
 import FileScan   // SourceScan, FieldView — the window's field view (interlaced I4)
 import FrameShareFormat   // FrameFileName — Export Frame's and Share Frame's file name (Robbie, 2026-11-15)
 import PictureGeometry   // FixedPictureArea — the "Same as last window" title marker
+import DisplayProviders   // PullSourcePictureDelay: when NDI and HLS hold their picture
 
 // MARK: - Exclusive devices
 
@@ -1697,7 +1698,7 @@ final class DeckRegistry {
         // `setDeckLinkOwnsAudio` → `applyAudioMute`, which is the engine's one mute rule; not a
         // second mechanism.
         deck.engine?.setDeckLinkOwnsAudio(false)
-        NDIService.shared.setDeckLinkOwnsAudio(false)
+        updatePictureHolds(owns: false, muted: false)
 
         NDIService.shared.renderer = nil
         NDIService.shared.audioTap = nil
@@ -1706,6 +1707,12 @@ final class DeckRegistry {
         WHEPFrameRouter.shared.renderer = nil
         SRTFrameRouter.shared.renderer = nil
         HLSClient.shared.renderer = nil
+    }
+
+    /// The live sources that hold their picture for its sound, told whether that is needed now.
+    private func updatePictureHolds(owns: Bool, muted: Bool) {
+        NDIService.shared.setHoldsPicture(PullSourcePictureDelay.holdsNDI(cardOwnsAudio: owns, muted: muted))
+        HLSClient.shared.setHoldsPicture(PullSourcePictureDelay.holdsHLS(cardOwnsAudio: owns, muted: muted))
     }
 
     private func attachDeviceHooks(to deck: WindowDeck?) {
@@ -1727,17 +1734,17 @@ final class DeckRegistry {
         // D4b-3: the SDI and computer paths are mutually exclusive. This is the service's ONLY
         // authority over the system renderer — it passes (outputEnabled && destination == .sdi),
         // and the engine folds that into its existing applyAudioMute rule.
-        DeckLinkService.shared.systemAudioRouting = { [weak engine] owns in
+        DeckLinkService.shared.systemAudioRouting = { [weak self, weak engine] owns in
             engine?.setDeckLinkOwnsAudio(owns)
-            // NDI holds its picture by the desktop audio lead only while the desktop plays the
-            // programme (§2.5), so it needs the same decision, at the same moment.
-            NDIService.shared.setDeckLinkOwnsAudio(owns)
+            // NDI and HLS hold their picture for SDI's sound (`PullSourcePictureDelay`), so they need the same
+            // decision, at the same moment.
+            self?.updatePictureHolds(owns: owns, muted: engine?.isMuted ?? false)
         }
         // …and evaluate it NOW for the incoming engine, from DeckLinkService's own rule rather than
         // a copy of it. Without this the new owner would not learn the card's state until the next
         // start/stop/destination change — which, if output is already running, is never.
         engine.setDeckLinkOwnsAudio(DeckLinkService.shared.ownsSystemAudio)
-        NDIService.shared.setDeckLinkOwnsAudio(DeckLinkService.shared.ownsSystemAudio)
+        updatePictureHolds(owns: DeckLinkService.shared.ownsSystemAudio, muted: engine.isMuted)
         // The card as master clock (docs/CARD_CLOCK_FINDINGS.md §10): the owning engine gets the card's frames, and is told
         // of an output already running, for the same reason as the line above.
         DeckLinkService.shared.cardFrameSink = { [weak engine] slot, host in engine?.noteCardFrame(slot: slot, host: host) }
@@ -1794,8 +1801,10 @@ final class DeckRegistry {
         // Assigning this FIRES IT IMMEDIATELY (`didSet` on the engine side), so the incoming deck's
         // current mute/volume reaches a stream that is already running — no separate seeding call
         // to forget, and the same reason `setDeckLinkOwnsAudio` is evaluated eagerly above.
-        engine.externalAudioOutput = { muted, volume in
+        engine.externalAudioOutput = { [weak self, weak engine] muted, volume in
             HLSClient.shared.applyAudioOutput(muted: muted, volume: volume)
+            // Fires on every mute change too: sound set to SDI but muted needs no held picture.
+            self?.updatePictureHolds(owns: DeckLinkService.shared.ownsSystemAudio, muted: engine?.isMuted ?? false)
         }
         // Tee NDI audio into the SAME PTS-keyed PCM ring the file paths feed, so the clock-anchored
         // SDI output, SDI/Computer routing and mute apply to NDI for free.
@@ -1931,7 +1940,11 @@ final class DeckRegistry {
         if LiveLogGates.probes {
             let avLagFile = ProcessInfo.processInfo.environment["MANIFOLD_AVLAG_FILE"] == "1"
             renderer?.avLagAudioMinusClock = { [weak engine] c in
-                engine?.liveAudioHeardMinusClock(against: c) ?? (avLagFile ? 0 : nil)
+                // WHEP's sound axis against its picture's, for scripts/live-sync: the beeps are on the first, the flashes on the second.
+                if let line = engine?.liveAudioCalibrationRead(against: c)?.lineOffset {
+                    FileHandle.standardError.write(Data(String(format: "[AV-CONTENT] line=%+.3f ms\n", line * 1e3).utf8))
+                }
+                return engine?.liveAudioHeardMinusClock(against: c) ?? (avLagFile ? 0 : nil)
             }
         }
         #endif

@@ -162,6 +162,12 @@ When the deployment target is next raised, add the same rule as Graviton-Release
   and `run.py compare <A> <B>`. It covers limited and full-range H.264 and HEVC, ProRes 422 and 4444 in MOV and MXF,
   and DNxHR HQX, DNxHR 444 and DNxHD 1080i in MXF, at Range Auto, Legal and Full, playback and scrub: raw export, PNG, v210,
   display readback and scope histograms. A change meant to alter file pictures states beforehand which captures should differ, and every other one must still match. Fixtures: `~/Code/Manifold/fixtures/file-identity/`.
+- **Live-sync check, standing.** Any change to live audio, SDI audio or the card clock (`DeckLinkBridge`, `DeckLinkService`, `AudioTapBuffer`,
+  `LiveAudioSink`, the NDI, HLS, SRT and WHEP audio paths, picture holds, Stage 1b/1c/2) must pass `scripts/live-sync/run.py` at
+  25 and 59.94, all six sources, before it is committed: file, NDI, HLS, SRT, WHEP H.264 and WHEP HEVC, each with sound on SDI and
+  on the computer. About 5 minutes a rate, one guarded launch per source; tell Robbie first. No sound on either output is a failure.
+  A fix proved on files is not proved on live sources: `a8bb0b8` fixed file sync on SDI and silenced NDI there from 0.9.3 to 1.0.
+  Limits: `scripts/live-sync/README.md`. Never widen one without the measurement that justifies it.
 - The renderer carries two sets of colour codes. **Source codes** (`source*Code`, what the source is)
   change only through `MetalVideoRenderer.setSourceColorSpace` (and a live teardown only through
   `SavedDisplayProviders.restore`, which clears it). They drive the Source line, an override's decode

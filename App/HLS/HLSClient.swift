@@ -105,6 +105,9 @@ private final class HLSPull: @unchecked Sendable {
             kCVPixelBufferMetalCompatibilityKey as String: true,
         ])
         item.add(output)
+        // No pitch correction: HLS only ever plays at 1×, and the default (time domain) adds 26 ms to the sound
+        // that the player takes back out only to within 4 ms. This one is right to under 0.5 ms (`TapCallbackTiming`).
+        item.audioTimePitchAlgorithm = .varispeed
         player = AVPlayer(playerItem: item)
 
         // ── ⚠️ NOT MUTED, AND THE MUTE IS THE OPPOSITE OF WHAT IT LOOKS LIKE. MEASURED. ──────
@@ -140,7 +143,7 @@ private final class HLSPull: @unchecked Sendable {
         // `audioSink` is nil (no host deck): `HLSAudioTap` is simply never constructed and the
         // stream is video-only exactly as it was before this arc.
         if let audioSink {
-            let tap = HLSAudioTap(output: output, sink: audioSink)
+            let tap = HLSAudioTap(sink: audioSink)
             // SEEDED BEFORE A SINGLE CALLBACK CAN FIRE. Connecting a stream while the app is
             // already muted, or with the fader down, or with SDI owning the audio, must not
             // produce a burst at full volume before the first `externalAudioOutput` push arrives.
@@ -197,16 +200,20 @@ private final class HLSPull: @unchecked Sendable {
     /// measure the source's cadence (`FrameRateEstimator`) — HLS declares no frame rate anywhere in
     /// the manifest or the item, so the only honest answer is a measured one, and this is the only
     /// place the timeline is read.
-    func capture() -> (buffer: CVPixelBuffer, itemTime: CMTime)? {
+    /// `late`: how long ago the picture was due, seconds. A tick finds a picture up to a tick after its time, and its sound
+    /// is timed exactly (`HLSAudioTap`), so the stamp must take that off or SDI's sound is early by it (15 ms, measured).
+    func capture() -> (buffer: CVPixelBuffer, itemTime: CMTime, late: Double)? {
         // FIRST, BEFORE ANY AVFOUNDATION CALL. This is the line that makes a tick which raced the
         // teardown harmless rather than merely unlikely.
         guard !retired else { return nil }
         let itemTime = output.itemTime(forHostTime: CACurrentMediaTime())
         guard itemTime.isValid, output.hasNewPixelBuffer(forItemTime: itemTime) else { return nil }
-        guard let buffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) else {
+        var due = CMTime.invalid
+        guard let buffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: &due) else {
             return nil
         }
-        return (buffer, itemTime)
+        let late = due.isNumeric ? (itemTime - due).seconds : 0
+        return (buffer, itemTime, (0...0.1).contains(late) ? late : 0)
     }
 
     /// What this item can honestly say about its own timeline. THREE states, not two, and keeping
@@ -745,6 +752,34 @@ final class HLSClient: ObservableObject {
         pull?.setMonitor(muted: muted, volume: volume)
     }
 
+    /// The routing hook (`DeckRegistry.updatePictureHolds`): SDI plays the sound, and it isn't muted. The card asks for sound up to 200 ms ahead and AVPlayer hands it
+    /// over about 100 ms ahead, so the picture is held while it does (`PullSourcePictureDelay`). Off, AVPlayer
+    /// plays the sound against an unheld picture, as before. A change mid-stream moves the picture once.
+    func setHoldsPicture(_ holds: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard holdsPicture != holds else { return }
+        holdsPicture = holds
+        applyPictureDelay()
+    }
+    private var holdsPicture = false
+    /// Written on main, read by the renderer's clock on the display-link thread.
+    private let pictureDelayLock = UnfairLock()
+    private var pictureDelaySeconds = 0.0
+    private func pictureDelay() -> Double {
+        pictureDelayLock.lock(); defer { pictureDelayLock.unlock() }
+        return pictureDelaySeconds
+    }
+    private func applyPictureDelay() {
+        let delay = PullSourcePictureDelay.seconds(cardOwnsAudio: holdsPicture)
+        pictureDelayLock.lock(); pictureDelaySeconds = delay; pictureDelayLock.unlock()
+        // Only while a stream holds the display: otherwise the renderer is the file's.
+        guard pull != nil, let renderer else { return }
+        renderer.maxQueuedOverride = PullSourcePictureDelay.queueBound(delay: delay, floor: renderer.defaultMaxQueued)
+        DeckLinkService.shared.setPictureHold(hold: delay, toSound: 0)
+        NSLog("[HLS] picture held %.0f ms (%@)", delay * 1000,
+              holdsPicture ? "SDI plays the sound" : "no sound on SDI: no hold")
+    }
+
     /// Retire whatever else is driving the display, just before we take it. Installed once by
     /// `DeckRegistry.init` alongside NDI's, WHEP's and SRT's — the deck losing the display gets a
     /// full `stop()` (so no departed file's duration, timecode, aspect, colour tags or clean
@@ -974,7 +1009,8 @@ final class HLSClient: ObservableObject {
         // restore host time, the leak this closes.
         savedProviders.save(from: renderer)
         renderer.isFullRangeProvider = { false }
-        renderer.clock = { Self.monotonicNow() }
+        applyPictureDelay()
+        renderer.clock = { [weak self] in Self.monotonicNow() - (self?.pictureDelay() ?? 0) }
         renderer.isPausedProvider = { false }
 
         // ⚠️ THE PULL IS **NOT** ARMED HERE, AND `play()` IS **NOT** CALLED HERE. Both wait for
@@ -1355,7 +1391,7 @@ final class HLSClient: ObservableObject {
         // asked for and MEASURED to honour — so it goes straight to the enqueue the file paths use
         // and lands in the offscreen ring the scopes, the export and DeckLink all read. This is
         // the whole reason the feature is cheap; NDI needs a VTPixelTransferSession to get here.
-        guard let sampleBuffer = Self.makeSampleBuffer(pixelBuffer, pts: Self.monotonicNow()) else {
+        guard let sampleBuffer = Self.makeSampleBuffer(pixelBuffer, pts: Self.monotonicNow() - captured.late) else {
             return
         }
         renderer.enqueue(sampleBuffer, color: colorEdge)
@@ -1666,6 +1702,8 @@ final class HLSClient: ObservableObject {
         guard pull != nil else { savedProviders.restore(); return }
         retirePull()
         savedProviders.restore()
+        renderer?.maxQueuedOverride = nil   // this client's, sized for the hold
+        DeckLinkService.shared.clearPictureHold()
         // Wipe the last streamed frame: with the source gone and (usually) no file behind it, the
         // renderer would otherwise leave its final drawable frozen behind the empty state.
         renderer?.clearToBlack()

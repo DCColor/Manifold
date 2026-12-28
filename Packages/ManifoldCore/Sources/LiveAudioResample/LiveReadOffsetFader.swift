@@ -29,7 +29,11 @@
 //      spread over the read the same way, instead of skipped or repeated;
 //    * after a break in the reads (output started, un-muted, re-anchored) the delay is on the line at once.
 //
-//  With no line (SRT, NDI, files) the read is what it was: whole samples, bit for bit.
+//  HLS uses the same line to follow the sound device's clock (`TapCallbackTiming`). NDI has nothing to follow
+//  and sets a flat one, for the spread steps: its pictures are stamped on the display's ticks, so the card's
+//  loop is always nudging.
+//
+//  With no line (SRT, files) the read is what it was: whole samples, bit for bit.
 //
 
 import Accelerate
@@ -89,6 +93,7 @@ public struct LiveReadOffsetFader: Sendable {
     /// The line the computer's sound is steering to now.
     public mutating func setLine(offset o: Double, slope: Double, atTime t: Double) {
         guard o.isFinite, slope.isFinite, t.isFinite else { return }
+        if line == nil { _ = Self.filter }
         line = (o, slope, t); isAwaitingLine = false
     }
 
@@ -109,10 +114,11 @@ public struct LiveReadOffsetFader: Sendable {
             let target = l.offset + l.slope * (startTime - l.at), dt = Double(frameCount) / sampleRate
             if let s = served, abs(startTime - s.end) <= Self.stepSeconds {
                 from = s.delta
-                if abs(target - from) > Self.stepSeconds { fade = (offset + from, 0); from = target }
-                // The card's anchor loop moves its cursor by up to 2 samples a call, a hard skip or repeat. Spread over the read.
                 let jump = startTime - s.end
-                if abs(jump) <= Self.nudgeSeconds { nudge = jump }
+                // The card's anchor loop moves its cursor by up to 2 samples a call, a hard skip or repeat. Spread over the read.
+                // Its one settling step (NDI, HLS) is larger: crossfaded from where the sound was going.
+                if abs(jump) <= Self.nudgeSeconds { nudge = jump } else { fade = (offset + from + jump, 0) }
+                if abs(target - from) > Self.stepSeconds { fade = (offset + from + jump, 0); from = target }
             } else {
                 from = target; fade = nil
             }

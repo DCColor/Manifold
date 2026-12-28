@@ -262,8 +262,8 @@ final class NDIService: ObservableObject {
     /// docs/BUGS.md, "NDI and HLS leave the renderer's clock installed after disconnect".
     private let savedProviders = SavedDisplayProviders<MetalVideoRenderer>()
 
-    /// How far the picture runs behind the pull clock: the desktop audio lead while the Mac's
-    /// renderer plays the programme, zero while the DeckLink card owns audio
+    /// How far the picture runs behind the pull clock: the desktop audio lead plus the hold term,
+    /// whichever output plays the sound (none while it is set to SDI and muted: `holdsPicture`)
     /// (`PullSourcePictureDelay`, docs/AUDIO_RESAMPLER_DESIGN.md §2.5). Written on main, read by
     /// the renderer's clock on the display-link thread, so under its own lock and nothing else.
     private var pictureDelaySeconds = 0.0
@@ -287,11 +287,6 @@ final class NDIService: ObservableObject {
     private var firstHoldTermAt: Double?
     /// Warm-up plus staleness: a sender whose timecodes keep time has published its skew by then.
     private static let holdBasisSettle = AudioQueueDepthEstimate.warmup + PictureHoldBasisEstimate.staleAfter
-
-    /// DeckLink output is enabled AND owns the programme audio — the same decision the engine's
-    /// mute rule receives (`FrameEngine.setDeckLinkOwnsAudio`), from the same routing hook in
-    /// WindowDeck. Main thread.
-    private var deckLinkOwnsAudio = false
 
     /// Called on the main thread just before a stream becomes the active source, to retire whatever
     /// else was driving the display (a loaded file). Set once by ContentView — NDIService has no
@@ -650,8 +645,7 @@ final class NDIService: ObservableObject {
         savedProviders.save(from: renderer)
         renderer.isFullRangeProvider = { false }
         // The picture runs `pictureDelay()` behind the pull clock, so a frame stamped `t` shows at
-        // `t + delay` — the same moment desktop audio stamped `t` is heard (§2.5). Zero while the
-        // card owns audio, which leaves SDI exactly as it was.
+        // `t + delay` — the same moment desktop audio stamped `t` is heard (§2.5), and SDI's with it.
         applyPictureDelay()
         renderer.clock = { [weak self] in Self.monotonicNow() - (self?.pictureDelay() ?? 0) }
         renderer.isPausedProvider = { false }
@@ -691,6 +685,8 @@ final class NDIService: ObservableObject {
         ptsSamples = 0; ptsResidualSum = 0; ptsResidualAbsSum = 0; ptsQuantisedAbsSum = 0
         ptsGaps = 0; ptsOverlaps = 0; ptsWorstResidual = 0; ptsWorstResidualSamples = 0
         liveAudioSink = beginLiveAudio?(0)
+        // SDI's read has no line to follow on NDI: a flat one spreads the card's small steps (`LiveReadOffsetFader`).
+        audioTap?.setLiveReadLine(offset: 0, slope: 0, atTime: 0)
         if liveAudioSink == nil {
             NSLog("[NDI-AUDIO] no engine seam wired — audio will be metered and SDI-capable but "
                 + "SILENT on the desktop (the pre-existing behavior, not a new failure)")
@@ -808,6 +804,7 @@ final class NDIService: ObservableObject {
         savedProviders.restore()
         // The queue bound is NDI's, sized for the picture delay; the file path runs on the default.
         renderer?.maxQueuedOverride = nil
+        DeckLinkService.shared.clearPictureHold()
         loggedPictureDelay = false
         // The next session measures its own FrameSync; until its first second, the hold is the lead.
         pictureDelayLock.lock(); frameSyncDepthSeconds = 0; pictureDelayLock.unlock()
@@ -953,9 +950,8 @@ final class NDIService: ObservableObject {
     /// now runs the same `lead` behind the pull clock while the desktop plays the programme
     /// (`pictureDelay`, `PullSourcePictureDelay`), so the queue stays `lead` and the offset is zero
     /// — §2.5, which on a pull source can only be met on the picture side: FrameSync hands out the
-    /// audio for NOW, so there is no earlier audio to start the axis with. SDI is unaffected either
-    /// way — that path reads the tap keyed to video PTS and never consults this timebase — and
-    /// while the card owns audio the picture is not held at all.
+    /// audio for NOW, so there is no earlier audio to start the axis with. SDI needs the same hold for
+    /// its own reason: the card asks for sound up to 200 ms ahead (`PullSourcePictureDelay`).
     ///
     /// ── 200 ms: TRIAL L2, 2026-10-28 (docs/COLOR_MANAGEMENT_FINDINGS.md §6.10) ───────────────────
     ///
@@ -1041,19 +1037,6 @@ final class NDIService: ObservableObject {
     /// **Do not move this back inside a `#if`, and do not gate a caller to quieten a build.**
     private let toneLock = UnfairLock()
 
-    /// The routing hook: DeckLink output enabled AND the destination SDI. Called by WindowDeck
-    /// beside `FrameEngine.setDeckLinkOwnsAudio`, with the same value. Main thread.
-    ///
-    /// ⚠️ A CHANGE MID-SESSION MOVES THE PICTURE BY THE LEAD, ONCE: taking the card drops the delay
-    /// to zero (the queued frames become due and the picture skips ahead), giving it back holds the
-    /// last frame for the lead. Accepted 2026-09-28, against making SDI later whenever NDI plays.
-    func setDeckLinkOwnsAudio(_ owns: Bool) {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard deckLinkOwnsAudio != owns else { return }
-        deckLinkOwnsAudio = owns
-        applyPictureDelay()
-    }
-
     /// Audio pump thread, once per pull. When the slow mean of FrameSync's depth moves (the first
     /// second of a session, then ≥ 2 ms), the picture hold follows on main.
     private func noteFrameSyncDepth(samples: Int, sampleRate: Double, now: Double) {
@@ -1128,17 +1111,19 @@ final class NDIService: ObservableObject {
             loggedHoldBasis = basis
         }
         // The skew may be negative (a sender stamping audio ahead of video); the depth may not.
-        let delay = basis == .timecode
-            ? PullSourcePictureDelay.seconds(desktopAudioLead: lead, timecodeSkew: depth,
-                                             cardOwnsAudio: deckLinkOwnsAudio)
-            : PullSourcePictureDelay.seconds(desktopAudioLead: lead, frameSyncAudioDepth: depth,
-                                             cardOwnsAudio: deckLinkOwnsAudio)
+        let held = basis == .timecode
+            ? PullSourcePictureDelay.seconds(desktopAudioLead: lead, timecodeSkew: depth)
+            : PullSourcePictureDelay.seconds(desktopAudioLead: lead, frameSyncAudioDepth: depth)
+        let delay = holdsPicture ? held : 0
         pictureDelayLock.lock()
         let previous = pictureDelaySeconds
         pictureDelaySeconds = delay
         pictureDelayLock.unlock()
         // Only while a receiver holds the display: disconnected, the renderer is the file's.
         guard bridge != nil, let renderer else { return }
+        // The sound heard with a picture is stamped the hold term later than it (the lead only delays both),
+        // on SDI as on the computer.
+        DeckLinkService.shared.setPictureHold(hold: delay, toSound: held - lead)
         renderer.maxQueuedOverride = PullSourcePictureDelay.queueBound(delay: delay,
                                                                       floor: renderer.defaultMaxQueued)
         if previous != delay || !loggedPictureDelay {
@@ -1147,13 +1132,25 @@ final class NDIService: ObservableObject {
                                + "desktop audio lead %.0f ms + %@ %.1f ms · "
                                + "renderer queue bound %d",
                                delay * 1000,
-                               deckLinkOwnsAudio ? "DeckLink owns audio — SDI unchanged, not held"
-                                                 : "desktop plays the program — A/V 0 by construction",
+                               holdsPicture ? "sound on the computer and on SDI in sync by construction"
+                                            : "sound is set to SDI and muted: not held",
                                lead * 1000, basis == .timecode ? "timecode skew" : "FrameSync audio depth",
                                depth * 1000,
                                renderer.maxQueuedOverride ?? renderer.defaultMaxQueued))
         }
     }
+    /// False while the sound is set to SDI and muted (`PullSourcePictureDelay.holdsNDI`). A change moves the picture once,
+    /// by the hold. Main thread.
+    private var holdsPicture = true
+
+    /// The routing hook (`DeckRegistry.updatePictureHolds`).
+    func setHoldsPicture(_ holds: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard holdsPicture != holds else { return }
+        holdsPicture = holds
+        applyPictureDelay()
+    }
+
     /// So the first connect always states its delay, even when it equals the previous session's.
     private var loggedPictureDelay = false
 

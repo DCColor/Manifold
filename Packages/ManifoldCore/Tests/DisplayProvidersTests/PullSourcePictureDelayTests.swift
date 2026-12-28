@@ -12,7 +12,7 @@ final class PullSourcePictureDelayTests: XCTestCase {
 
     /// §2.5 on NDI: while the desktop plays the programme, the queue is not an A/V offset.
     func testDesktopAudioHoldsThePictureByTheLead() {
-        let d = PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, cardOwnsAudio: false)
+        let d = PullSourcePictureDelay.seconds(desktopAudioLead: 0.250)
         XCTAssertEqual(d, 0.250)
         XCTAssertEqual(avOffset(lead: 0.250, delay: d), 0, accuracy: 1e-12)
     }
@@ -22,24 +22,44 @@ final class PullSourcePictureDelayTests: XCTestCase {
         XCTAssertEqual(avOffset(lead: 0.250, delay: 0), 0.250, accuracy: 1e-12)
     }
 
-    /// SDI unchanged: with the card owning audio the picture is not held at all.
-    func testCardOwningAudioHoldsNothing() {
-        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, cardOwnsAudio: true), 0)
-        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0.600, cardOwnsAudio: true), 0)
+    /// The card asks for the sound of the pictures it is about to queue: up to 200 ms ahead of the wire, less
+    /// the few frames its picture is ahead. The hold must cover that at every rate, or SDI is silent.
+    func testTheHoldCoversWhatTheCardAsksFor() {
+        let shipped = PullSourcePictureDelay.seconds(desktopAudioLead: 0.200)
+        for fps in [23.976, 24, 25, 29.97, 50, 59.94, 60] {
+            let queuedPictures = 3.0                        // the fewest the card has queued
+            let asksAhead = 0.200 - queuedPictures / fps    // of the picture it was last handed
+            XCTAssertGreaterThan(shipped, asksAhead + 0.010, "\(fps)")           // 10 ms: one NDI pull
+            XCTAssertGreaterThan(PullSourcePictureDelay.seconds(cardOwnsAudio: true), asksAhead + 0.010, "\(fps)")
+        }
+        XCTAssertEqual(PullSourcePictureDelay.seconds(cardOwnsAudio: false), 0)
+    }
+
+    /// SDI's picture waits only for sound that is played: NDI's for either output, HLS's for SDI alone, neither for a
+    /// muted SDI. The computer's NDI hold ignores mute, as it did before SDI was held at all.
+    func testNoHoldWhenSDISoundIsMuted() {
+        typealias D = PullSourcePictureDelay
+        XCTAssertTrue(D.holdsNDI(cardOwnsAudio: true, muted: false))
+        XCTAssertFalse(D.holdsNDI(cardOwnsAudio: true, muted: true))
+        XCTAssertTrue(D.holdsNDI(cardOwnsAudio: false, muted: false))
+        XCTAssertTrue(D.holdsNDI(cardOwnsAudio: false, muted: true))
+        XCTAssertTrue(D.holdsHLS(cardOwnsAudio: true, muted: false))
+        XCTAssertFalse(D.holdsHLS(cardOwnsAudio: true, muted: true))
+        XCTAssertFalse(D.holdsHLS(cardOwnsAudio: false, muted: false))
     }
 
     /// The Debug lead ladder moves the picture with the audio at every rung.
     func testEveryLadderRungIsInSync() {
         for lead in [0.040, 0.150, 0.250, 0.300, 0.400, 0.600] {
-            let d = PullSourcePictureDelay.seconds(desktopAudioLead: lead, cardOwnsAudio: false)
+            let d = PullSourcePictureDelay.seconds(desktopAudioLead: lead)
             XCTAssertEqual(avOffset(lead: lead, delay: d), 0, accuracy: 1e-12, "lead \(lead)")
         }
     }
 
     func testNonsenseLeadHoldsNothing() {
-        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0, cardOwnsAudio: false), 0)
-        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: -1, cardOwnsAudio: false), 0)
-        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: .nan, cardOwnsAudio: false), 0)
+        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0), 0)
+        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: -1), 0)
+        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: .nan), 0)
     }
 
     /// The queue must hold the whole delay at the fastest rate it is sized for, or drop-oldest
@@ -64,23 +84,15 @@ final class PullSourcePictureDelayTests: XCTestCase {
     /// Pulled audio is the OLDEST in FrameSync's queue, so it is `depth` older than its stamp; the
     /// picture is held that much more and the offset is zero again.
     func testDepthIsAddedToTheHoldAndNullsTheOffset() {
-        let d = PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, frameSyncAudioDepth: 0.0466,
-                                               cardOwnsAudio: false)
+        let d = PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, frameSyncAudioDepth: 0.0466)
         XCTAssertEqual(d, 0.2966, accuracy: 1e-12)
         // audio heard lead + depth after its content; picture shown `d` after its content
         XCTAssertEqual((0.250 + 0.0466) - d, 0, accuracy: 1e-12)
     }
 
-    /// SDI unchanged: the card owning audio still holds nothing, depth or not.
-    func testCardOwningAudioIgnoresDepth() {
-        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, frameSyncAudioDepth: 0.04,
-                                                      cardOwnsAudio: true), 0)
-    }
-
     func testBadDepthCountsAsNone() {
         for bad in [-0.01, Double.nan, Double.infinity] {
-            XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, frameSyncAudioDepth: bad,
-                                                          cardOwnsAudio: false), 0.250)
+            XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, frameSyncAudioDepth: bad), 0.250)
         }
     }
 
@@ -276,14 +288,10 @@ final class PullSourcePictureDelayTests: XCTestCase {
         XCTAssertLessThan(e.skew!, -0.020)
         XCTAssertEqual(e.rawSkew!, e.skew!, accuracy: PictureHoldBasisEstimate.hysteresis)
         XCTAssertFalse(e.notOnOneClock)
-        let hold = PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, timecodeSkew: e.skew!,
-                                                  cardOwnsAudio: false)
+        let hold = PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, timecodeSkew: e.skew!)
         XCTAssertEqual(hold, 0.250 + e.skew!, accuracy: 1e-12)
-        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, timecodeSkew: e.skew!,
-                                                      cardOwnsAudio: true), 0)
         // The depth keeps its range: a negative depth still counts as none.
-        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, frameSyncAudioDepth: -0.028,
-                                                      cardOwnsAudio: false), 0.250)
+        XCTAssertEqual(PullSourcePictureDelay.seconds(desktopAudioLead: 0.250, frameSyncAudioDepth: -0.028), 0.250)
     }
 
     /// Inside −100…+200 ms the skew is used as is, right down to the floor.
@@ -359,5 +367,48 @@ final class PullSourcePictureDelayTests: XCTestCase {
         XCTAssertFalse(m.add(offset: 5e8 + 0.5, interval: 0.01))     // not keeping time: restart
         XCTAssertNil(m.mean)
         XCTAssertEqual(m.restarts, 1)
+    }
+}
+
+/// `TapCallbackTiming`: an HLS callback's samples belong one tap buffer and one device buffer after it ran.
+final class TapCallbackTimingTests: XCTestCase {
+    private let n = 4096, rate = 48_000.0, buffer = 512.0 / 48_000
+
+    /// Where the sound with picture time `t` is read: stamp axis = t − line.
+    func testStampsTileAndSayWhenTheSoundBelongs() {
+        var t = TapCallbackTiming(), last = Double.nan
+        for i in 0..<200 {
+            let host = 1000 + Double(i * n) / rate + (i % 7 == 3 ? 0.004 : 0)    // a late wake-up now and then
+            let s = t.stamp(host: host, frames: n, rate: rate, deviceBuffer: buffer)
+            if last.isFinite { XCTAssertEqual(s - last, Double(n) / rate, accuracy: 1e-9) }
+            last = s
+        }
+        XCTAssertEqual(last + t.line, 1000 + Double(199 * n) / rate + Double(n) / rate + buffer, accuracy: 0.001)
+    }
+
+    /// The sound device runs 25 ppm fast for 30 minutes. Never a break: the line carries it.
+    func testDeviceDriftIsCarriedWithoutABreak() {
+        var t = TapCallbackTiming(), last = Double.nan, breaks = 0, worst = 0.0
+        for i in 0..<21_000 {
+            let host = 1000 + Double(i * n) / rate * (1 - 25e-6)
+            let s = t.stamp(host: host, frames: n, rate: rate, deviceBuffer: buffer)
+            if last.isFinite, abs(s - last - Double(n) / rate) > 1e-6 { breaks += 1 }
+            worst = max(worst, abs(s + t.line - (host + Double(n) / rate + buffer)))
+            last = s
+        }
+        XCTAssertEqual(breaks, 0)
+        XCTAssertLessThan(worst, 0.001)
+    }
+
+    /// One callback 80 ms late does not move anything; a gap that stays re-anchors within three callbacks.
+    func testOneLateCallbackIsNotABreakButAGapIs() {
+        var t = TapCallbackTiming()
+        func host(_ i: Int) -> Double { 1000 + Double(i * n) / rate }
+        var s = 0.0
+        for i in 0..<20 { s = t.stamp(host: host(i) + (i == 10 ? 0.080 : 0), frames: n, rate: rate, deviceBuffer: buffer) }
+        XCTAssertEqual(s, host(19) + Double(n) / rate + buffer, accuracy: 1e-6)
+        for i in 20..<23 { s = t.stamp(host: host(i) + 0.7, frames: n, rate: rate, deviceBuffer: buffer) }
+        XCTAssertEqual(s, host(22) + 0.7 + Double(n) / rate + buffer, accuracy: 1e-6)
+        XCTAssertEqual(t.line, 0)
     }
 }

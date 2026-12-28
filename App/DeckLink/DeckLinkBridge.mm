@@ -225,6 +225,7 @@ void cardClockLogReference(const char *when, IDeckLinkOutput *output) {
 }
 @synthesize handed = _handed;
 @synthesize cardTimeline = _cardTimeline;
+@synthesize pictureHold = _pictureHold;
 - (instancetype)initWithSampleRate:(double)sampleRate
                 sourceChannelCount:(NSInteger)sourceChannelCount
               deckLinkChannelCount:(NSInteger)deckLinkChannelCount
@@ -268,6 +269,7 @@ struct AudioSource {
     std::function<int32_t(double, int32_t, int32_t *)> read;                 // ring read (D4b-1)
     std::function<void(double *, bool *, bool *, uint64_t *, double *, double *)> handed;   // Stage 1c: the handed frame per fill (§10.22, §10.23)
     bool cardTimeline = false;                                               // Stage 1c: the card is the file's clock (1b on)
+    std::function<int64_t(double *)> pictureHold;                            // NDI and HLS: see DeckLinkAudioConfig.pictureHold; 0 = not held
 };
 
 #pragma mark - D3 scheduled player (synthetic, pluggable fill source)
@@ -387,6 +389,11 @@ static const double kAudioCriticalDepthSeconds = 0.050;
 static const double kAudioErrorEmaAlpha = 0.02;      // ~1 s time constant at a 50 Hz callback
 static const int32_t kAudioMaxCorrectionFrames = 2;
 static const double kAudioResyncSeconds = 0.100;
+// NDI and HLS hold the picture, and it moves while a stream starts, so the first anchor can be up to a frame out, which the loop
+// takes up to 20 s to walk off. This long after an anchor, or after the hold moves, the sound takes that error in ONE step if it is
+// past the threshold; the read crossfades it (`LiveReadOffsetFader`). Long enough for the smoothed error (~1 s) to have arrived.
+static const double kAudioSettleSeconds = 3.0;
+static const double kAudioSettleThreshold = 0.004;
 // The anchor's frame (docs/CARD_CLOCK_FINDINGS.md §10.21): a frame handed in several consecutive slots is on the wire from the
 // first, so its source time counts from that slot. That covers a source slower than the output (24p in 59.94: 2–3 slots; 15p:
 // 4). A frame held longer (pause, a held picture) counts from its newest slot, as the depth term did before it.
@@ -890,12 +897,24 @@ public:
             m_cursorSeconds = ideal;    // fresh start / post-seek / unmute: snap, don't crawl
             m_errEma = 0.0;
             m_cursorAnchored = true;
+            m_settleAt = audioStreamTime + kAudioSettleSeconds;
         } else {
             // ANCHOR loop. The raw error is a ±½-source-frame staircase (stagedPts is quantized to the
             // source frame grid, bufferedVideo to whole frames), so steer off the SMOOTHED error only.
             const double err = ideal - m_cursorSeconds;
             m_errEma += kAudioErrorEmaAlpha * (err - m_errEma);
-            if (std::fabs(m_errEma) > kAudioResyncSeconds) {
+            double toSound = 0;
+            const int64_t settle = m_audio.pictureHold ? m_audio.pictureHold(&toSound) : 0;
+            if (settle != m_settleSeen) { m_settleSeen = settle; m_settleAt = audioStreamTime + kAudioSettleSeconds; }
+            const bool settled = settle != 0 && std::isfinite(m_settleAt) && audioStreamTime >= m_settleAt;
+            if (settled) m_settleAt = NAN;
+            if (settled && std::fabs(m_errEma) > kAudioSettleThreshold) {
+                corrKind = 's';
+                fprintf(stdout, "DeckLinkAudio: stream settled — sound moved %+.1f ms onto the picture\n", m_errEma * 1000.0);
+                fflush(stdout);
+                m_cursorSeconds += std::round(m_errEma * rate) / rate;   // whole samples, so the crossfade joins exactly
+                m_errEma = 0.0;
+            } else if (std::fabs(m_errEma) > kAudioResyncSeconds) {
                 m_resyncs++;
                 corrKind = 'r';
                 fprintf(stdout, "DeckLinkAudio: !! RESYNC — smoothed error %+.1f ms exceeds %.0f ms; "
@@ -1344,9 +1363,12 @@ private:
             os_unfair_lock_unlock(&m_handedLock);
         }
         const double pts = m_audio.sourceTime();
+        double toSound = 0;
+        const bool held = m_audio.pictureHold && m_audio.pictureHold(&toSound) != 0;
         os_unfair_lock_lock(&m_handedLock);
+        m_handedHeld = held;
         if (!std::isfinite(pts)) { m_handedPts = NAN; m_handedFirstIdx = m_handedLastIdx = -1; }
-        else if (pts != m_handedPts || m_handedFirstIdx < 0) { m_handedPts = pts; m_handedFirstIdx = m_handedLastIdx = idx; }
+        else if (pts != m_handedPts || m_handedFirstIdx < 0) { m_handedPts = pts; m_handedToSound = held ? toSound : 0; m_handedFirstIdx = m_handedLastIdx = idx; }
         else m_handedLastIdx = idx;
         os_unfair_lock_unlock(&m_handedLock);
     }
@@ -1965,8 +1987,10 @@ private:
     // Audio callback: the handed frame's pts and the slot its source time counts from. false: none yet, or the renderer has none.
     bool handedFrame(double &pts, int64_t &idx) {
         os_unfair_lock_lock(&m_handedLock);
-        pts = m_handedPts;
-        idx = (m_handedLastIdx - m_handedFirstIdx) <= kAudioMaxRepeatSlots ? m_handedFirstIdx : m_handedLastIdx;
+        pts = m_handedPts + m_handedToSound;
+        // NDI and HLS time their sound by the host clock, so it runs on past a picture that stopped (a source that went away, a
+        // still sent once a second). Counted from the newest slot instead, it would repeat the last half second.
+        idx = m_handedHeld || (m_handedLastIdx - m_handedFirstIdx) <= kAudioMaxRepeatSlots ? m_handedFirstIdx : m_handedLastIdx;
         os_unfair_lock_unlock(&m_handedLock);
         return std::isfinite(pts) && idx >= 0;
     }
@@ -2169,10 +2193,14 @@ private:
     // The anchor's frame (noteHandedFrame / handedFrame): written by fills, read by the audio callback, under m_handedLock.
     os_unfair_lock m_handedLock = OS_UNFAIR_LOCK_INIT;
     double m_handedPts = NAN;
+    double m_handedToSound = 0;             // `AudioSource::pictureHold` when that picture was handed
+    bool m_handedHeld = false;
     int64_t m_handedFirstIdx = -1, m_handedLastIdx = -1;
     double m_cursorSeconds = 0.0;           // SOURCE time of the next sample frame to schedule
     bool m_cursorAnchored = false;          // false → snap to the video's source time next callback
     double m_errEma = 0.0;                  // smoothed (ideal − cursor), seconds
+    double m_settleAt = NAN;                // stream time of the one settling step; NAN = none due
+    int64_t m_settleSeen = 0;               // `AudioSource::pictureHold` as last read
     uint64_t m_underruns = 0;               // ring had NOTHING at the cursor → silence + re-anchor (CALLBACKS)
     uint64_t m_underrunEvents = 0;          // runs of consecutive empty-ring callbacks (see noteUnderrunCallback)
     bool m_inUnderrunEvent = false;
@@ -2920,6 +2948,7 @@ private:
             };
         }
         src.cardTimeline = audioConfig.cardTimeline;
+        if (int64_t (^holdBlock)(double *) = [audioConfig.pictureHold copy]) src.pictureHold = [holdBlock](double *t) -> int64_t { return holdBlock(t); };
         step = player->enableAudio(src);
         if (!step.ok()) {
             [log addObject:[NSString stringWithFormat:

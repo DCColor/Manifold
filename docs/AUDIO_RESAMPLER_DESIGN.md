@@ -5581,7 +5581,7 @@ the listener's.**
 - **c12 on the NDI capture:** sd 8.64 against the control's 4.78. NDI's ±3–5 ms per-pair scatter
   (§19.10) shows at the device too.
 
-##### 2. DeckLink SDI during the item 1 NDI session (O = +25 at the start)
+##### 2. DeckLink SDI during the item 1 NDI session (O = +25 at the start). 2026-12-27: NDI sound was on SDI then, about 80 ms late; silent from `a8bb0b8` (2026-11-10) until fixed 2026-12-26 (`docs/BUGS.md`)
 
 **⏸ ALL OF ITEM 2 IS DEFERRED, NOT FAILED (Robbie, 2026-10-05, mid-session).**
 - **The reason:** this machine's SDI monitoring speakers cannot resolve these differences. Robbie: "I'm having a little trouble distinguishing."
@@ -6845,7 +6845,7 @@ was submitted (≈ +3.9 / +2.5 ms submission latency).
 | **the basis** | `PictureHoldBasisEstimate` (same file) | **TIMECODE** while both streams have fed a warmed mean within the last 2 s; **DEPTH** otherwise, per stream and automatically. The skew republishes on a ≥ 2 ms move (the depth's hysteresis) and is clamped to 0…200 ms (the depth's range). A re-warm (a timecode restart on a loop) keeps the last skew |
 | **the frames** | `NDIBridge` | `timecode` on `NDIVideoFrame` and `NDIAudioFrame` (the first returned sample's, as FrameSync hands it on) |
 | **the feed** | `NDIService` | the display tick feeds each new frame's stamp and timecode; the audio pump feeds each block's first-sample stamp and timecode. Under `pictureDelayLock`, reset per session in `start(with:)` |
-| **the hold** | `NDIService.applyPictureDelay` | lead + (the skew on TIMECODE, the depth on DEPTH). `PullSourcePictureDelay.seconds` is unchanged, so it is still **0 while DeckLink owns audio** |
+| **the hold** | `NDIService.applyPictureDelay` | lead + (the skew on TIMECODE, the depth on DEPTH). `PullSourcePictureDelay.seconds` is unchanged, so it is still **0 while DeckLink owns audio** (superseded 2026-12-26: held for SDI too, `docs/BUGS.md`, *NDI: no sound on SDI at all*) |
 | **the log** | `[NDI] picture hold basis this session: TIMECODE / DEPTH …` | Once a session, when the basis settles: the skew has published, or 3 s (warm-up + staleness) after the first hold term without it. Then `… switched to …` on every change. The `picture held` line names the term in use |
 
 - **Why "keeps time" and not "is defined":**

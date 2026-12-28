@@ -319,7 +319,7 @@ private final class ScopeModelStore: ObservableObject {
 
 /// `MANIFOLD_DEBUG_DIAL_URL=<url>` (launch environment; added 2026-10-23 for the SDI scaling follow-ups' in-app HLS
 /// ladder check; pre-ship removal, docs/BUGS.md): the first window to appear dials this URL once, 2 s after it appears,
-/// through `connectToStreamURL`, the dispatch the Stream URL sheet uses (WHEP, SRT or HLS by the URL). An unattended
+/// through `connectToStreamURL`, the dispatch the Stream URL sheet uses (WHEP, SRT or HLS by the URL; `ndi://<name>` since 2026-12-27). An unattended
 /// run can then connect a stream with no keystroke, and without reading or writing `streamBookmarks`. Unset, nothing
 /// happens. Compiled out of Release.
 @MainActor enum DebugDial {
@@ -331,6 +331,16 @@ private final class ScopeModelStore: ObservableObject {
         // The host only: a stream URL's path or query can carry a key (the `windowTitle` rule).
         print("[DEBUG-DIAL] MANIFOLD_DEBUG_DIAL_URL set — dialing \(url.scheme ?? "?")://\(url.host ?? "?")/… in 2 s")
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { dial(url) }
+    }
+
+    /// `ndi://<part of a source's name>`: connects the first NDI source so named, once discovery has found it (30 s at most).
+    static func connectNDI(named name: String, deck: WindowDeck, tries: Int = 60) {
+        if tries == 60 { NDIService.shared.startDiscovery() }
+        if let source = NDIService.shared.discoveredSources.first(where: { $0.name.contains(name) }) {
+            DeckRegistry.shared.connectLive(.ndi, from: deck, label: source.name) { LiveSource.connectNDI(to: source) }
+        } else if tries > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { connectNDI(named: name, deck: deck, tries: tries - 1) }
+        } else { print("[DEBUG-DIAL] no NDI source with that name") }
     }
 }
 #endif
@@ -742,7 +752,9 @@ struct ContentView: View {
         .onAppear {
             armIdleIfNeeded()
             #if DEBUG
-            DebugDial.fireOnce { url in connectToStreamURL(url) }
+            DebugDial.fireOnce { url in
+                if url.scheme == "ndi" { DebugDial.connectNDI(named: url.host ?? "", deck: deck) } else { connectToStreamURL(url) }
+            }
             #endif
             // The scope headers' source colour, from this window's renderer — BEFORE the sampling
             // below, which reseeds through it. Here and not as its own modifier (§6.7).

@@ -66,8 +66,18 @@ In **Settings ▸ DeckLink Output**:
 
 ### Sound and live streams
 
-With **SDI, with the picture**, the SDI sound follows the audio track you've chosen, and a live stream's audio offset
-moves it too. See [*Live streams*](#live-streams).
+With **SDI, with the picture**, the SDI sound follows the audio track you've chosen. SDI carries the sound of every kind
+of live stream: web (WHEP), SRT, NDI and HLS.
+
+- **One calibration is right for both.** SDI and the computer play a live stream's sound with the same sync, so the audio
+  offset you set or measure on one is right on the other. You don't need a separate offset for SDI.
+- **Sound on SDI holds an NDI or HLS picture back** by about a fifth of a second, so the sound can be there in time. If you
+  need the earliest picture on SDI, mute the sound. On HLS, setting **Audio destination** to **Computer** does the same.
+- **Changing Audio destination, or muting, keeps the sync.** The picture can jump by a fifth of a second, once.
+- **Give a new stream about 20 seconds.** Right after it connects, or output starts, SDI sound can be a frame or two out.
+- **Keep sound-earlier offsets small.** Beyond about −30 ms, SDI sound can break up on some streams.
+
+See [*Live streams*](#live-streams) for setting and calibrating the offset.
 
 ### If output stops or won't start
 

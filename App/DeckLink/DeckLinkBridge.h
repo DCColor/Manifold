@@ -180,6 +180,11 @@ typedef int32_t (^DeckLinkAudioReadBlock)(double startTime, int32_t frameCount, 
 /// Stage 1c: YES when the card is the file's clock (Stage 1b on): a file's sound is mapped to the card's timeline once per run and
 /// never steered. NO: the same runs and edges, with the anchor loop steering inside a run, because the picture can slip.
 @property (nonatomic) BOOL cardTimeline;
+/// NDI and HLS, which hold their picture for its sound. Returns a count that moves when the hold does; 0 for every other source.
+/// After a move, and after each fresh anchor, the sound takes one step onto the picture instead of walking to it
+/// (`kAudioSettleSeconds`), and it runs on when the picture stops coming. `toSound` is added to the picture's pts to give the
+/// source time of the sound heard with it. nil = never held.
+@property (nonatomic, copy, nullable) int64_t (^pictureHold)(double *toSound);
 
 - (instancetype)initWithSampleRate:(double)sampleRate
                 sourceChannelCount:(NSInteger)sourceChannelCount

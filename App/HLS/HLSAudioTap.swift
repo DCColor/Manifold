@@ -54,24 +54,20 @@
 //  either — the frame count comes from the callback argument and the lead falls out of the mapping.
 //  A number baked in from one machine's audio interface is a bug waiting for a different one.
 //
-//  So the ENTIRE clock handling in this file is one line in `drain()`:
+//  ⚠️ CORRECTED 2026-12-26: THE TAP'S TIME RANGE IS NOT THE TIME OF THE SAMPLES IN IT. The range runs on
+//  the item's timeline, as measured above, but the player labels the silence it primes its sound path with
+//  as the item's first samples. Everything after is labeled 172 to 257 ms late (the "constant render-ahead"
+//  above is mostly that), and by a whole stall after a stall. SDI sound was ~190 ms late for this reason
+//  (docs/BUGS.md). So the range is not used. What `drain()` stamps with is when the callback ran:
 //
-//      let offset = hostAtCallback - output.itemTime(forHostTime: hostAtCallback).seconds
+//      the samples belong to the picture shown one tap buffer and one device buffer later
 //
-//  …which expresses the tap's item time on the SAME host axis `HLSClient.pullFrame` stamps video
-//  with, using the SAME `itemTime(forHostTime:)` mapping `HLSPull.capture()` already queries every
-//  display tick. One reading, no state, no filter, no loop. That is not reconciliation — it is
-//  using the free clock, and it is what lets DeckLink's `tap.read(framesStartingAt:)` find the
-//  right samples, because that read is keyed to the VIDEO frame's PTS (see `makeAudioConfig` in
-//  DeckLinkService, and `currentDeckLinkSourcePts()` in MetalVideoRenderer).
+//  which held to 0.5 ms on six output devices, four device buffer sizes, 44.1 and 48 kHz, stereo and 5.1,
+//  and through a stall. `TapCallbackTiming` (DisplayProviders) has the rule and its tests. It is
+//  still not a control loop: nothing steers the player.
 //
-//  >>> IF YOU ARE HERE TO ADD A `LiveClock`, A SENTINEL, A CUSHION, AN EPOCH LATCH, A DRIFT PID OR
-//  >>> A RATE SLEW: STOP. WHEP needed those because its audio and video arrive on separate SSRCs
-//  >>> with independent random RTP bases and no common clock — that is why `WHEPAudioReceiver`
-//  >>> carries a stage-1 "SSRCs ASSUMED aligned" assumption and why the `-.infinity` LiveClock
-//  >>> sentinel fix existed. SRT needed three stages for its own reasons. NEITHER APPLIES HERE.
-//  >>> The measurement above is the reason, and it is reproducible with the probe in the commit
-//  >>> message. Re-measure before you add anything; do not add it because the other two have it.
+//  A LiveClock, a sentinel, an epoch latch or a drift PID still does NOT belong here: WHEP and SRT need
+//  those because their sound and picture arrive on separate clocks; AVPlayer has already lined these up.
 //
 //  ── ⚠️ WHAT *DOES* MOVE, MEASURED, AND WHY IT IS NOT A CLOCK PROBLEM ────────────────────────
 //
@@ -84,6 +80,9 @@
 //      Harmless — the ring re-anchors during start-up, before anything is being metered.
 //    · callback 147 — **+0.817 s, mid-stream**. A rebuffer or a rendition change; the item
 //      timeline genuinely jumped and the PTS followed it, which is correct.
+//
+//  (All as measured before that correction, on the label. A break still re-anchors the ring, once three
+//  callbacks agree on it.)
 //
 //  Each of those makes `AudioTapBuffer.append` take its re-anchor branch (`writeHead = 0;
 //  framesWritten = 0; basePTS = pts`), which DROPS THE RETAINED WINDOW. The meters do not care —
@@ -171,7 +170,9 @@
 //
 
 import AVFoundation
+import CoreAudio
 import CoreMedia
+import DisplayProviders
 import MediaToolbox
 import QuartzCore
 import ManifoldCore
@@ -203,11 +204,6 @@ final class HLSAudioTap: @unchecked Sendable {
     private static let slotStride = slotFrames * maxChannels
 
     // MARK: - Collaborators
-
-    /// The SAME video output `HLSPull.capture()` pulls through. Held strongly: `HLSPull` owns both
-    /// and they die together, so there is no cycle and no lifetime gap. This is the ONE thing this
-    /// file uses for timing — see the clock note in the header.
-    private let output: AVPlayerItemVideoOutput
 
     /// The engine's shared ring. Weak, like `SRTFrameRouter.audioTap` and `NDIService.audioTap`:
     /// the engine owns it, and a deck swap may take it away underneath a running stream.
@@ -254,7 +250,6 @@ final class HLSAudioTap: @unchecked Sendable {
     private let slotFrames: UnsafeMutablePointer<Int32>
     private let slotChannels: UnsafeMutablePointer<Int32>
     private let slotRate: UnsafeMutablePointer<Double>
-    private let slotItemTime: UnsafeMutablePointer<Double>
     private let slotHostTime: UnsafeMutablePointer<Double>
 
     private let indexLock = UnfairLock()
@@ -279,6 +274,31 @@ final class HLSAudioTap: @unchecked Sendable {
     private var drainThread: Thread?
     private var drainFinished: DispatchSemaphore?
 
+    // MARK: - Timing (drain thread only)
+
+    private var timing = TapCallbackTiming()
+    private var deviceBufferSeconds = 512.0 / 48_000
+    private var deviceBufferRead = -Double.infinity
+
+    /// The output device's buffer, seconds: the player uses the system's default output (nothing here sets
+    /// another). Re-read once a second, since the device can change under a running stream.
+    private func deviceBuffer(now: Double) -> Double {
+        guard now - deviceBufferRead >= 1 else { return deviceBufferSeconds }
+        deviceBufferRead = now
+        func get<T: BitwiseCopyable>(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T) -> Bool {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            var size = UInt32(MemoryLayout<T>.size)
+            return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr
+        }
+        var device = AudioObjectID(kAudioObjectUnknown), frames = UInt32(0), rate = 0.0
+        guard get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &device),
+              get(device, kAudioDevicePropertyBufferFrameSize, &frames),
+              get(device, kAudioDevicePropertyNominalSampleRate, &rate), rate > 0 else { return deviceBufferSeconds }
+        deviceBufferSeconds = Double(frames) / rate
+        return deviceBufferSeconds
+    }
+
     // MARK: - Reporting (drain thread only, except where noted)
 
     private var buffersRelayed = 0
@@ -292,8 +312,7 @@ final class HLSAudioTap: @unchecked Sendable {
 
     // MARK: - Lifecycle
 
-    init(output: AVPlayerItemVideoOutput, sink: AudioTapBuffer?) {
-        self.output = output
+    init(sink: AudioTapBuffer?) {
         self.sink = sink
 
         let total = Self.slotCount * Self.slotStride
@@ -305,8 +324,6 @@ final class HLSAudioTap: @unchecked Sendable {
         slotChannels.initialize(repeating: 0, count: Self.slotCount)
         slotRate = .allocate(capacity: Self.slotCount)
         slotRate.initialize(repeating: 0, count: Self.slotCount)
-        slotItemTime = .allocate(capacity: Self.slotCount)
-        slotItemTime.initialize(repeating: 0, count: Self.slotCount)
         slotHostTime = .allocate(capacity: Self.slotCount)
         slotHostTime.initialize(repeating: 0, count: Self.slotCount)
 
@@ -336,7 +353,6 @@ final class HLSAudioTap: @unchecked Sendable {
         slotFrames.deallocate()
         slotChannels.deallocate()
         slotRate.deallocate()
-        slotItemTime.deallocate()
         slotHostTime.deallocate()
     }
 
@@ -360,6 +376,7 @@ final class HLSAudioTap: @unchecked Sendable {
     func retire() {
         retiredLock.lock(); _retired = true; retiredLock.unlock()
         stopDrain()
+        sink?.clearLiveReadOffset()   // the card's read is shared with files
     }
 
     /// The engine's audio decision, applied to this transport's output. MAIN ACTOR, from
@@ -529,14 +546,9 @@ final class HLSAudioTap: @unchecked Sendable {
         // harmless rather than merely unlikely.
         guard !retired else { numberFramesOut.pointee = 0; return }
 
-        // ⚠️ `timeRangeOut` IS THE WHOLE CLOCK STORY AND IT IS ASKED FOR HERE, ON THE ONE CALL THAT
-        // CAN ANSWER IT. MTAudioProcessingTap.h: *"The asset time range corresponding to the
-        // provided source audio frames."* It is populated only by the call that consumes the audio,
-        // so it cannot be fetched later — passing nil here and trying to recover the time
-        // afterwards is what makes a tap fall back to wall-clock timestamps and lose lip-sync.
-        var sourceRange = CMTimeRange.invalid
+        // The time range is not asked for: it does not describe these samples (file header).
         let status = MTAudioProcessingTapGetSourceAudio(tap, numberFrames, bufferList,
-                                                        flagsOut, &sourceRange, numberFramesOut)
+                                                        flagsOut, nil, numberFramesOut)
 
         // ── ⚠️ PASSTHROUGH: `numberFramesOut` IS DELIBERATELY NOT TOUCHED FROM HERE ON ───────
         //
@@ -556,10 +568,7 @@ final class HLSAudioTap: @unchecked Sendable {
         // so 0 frames (i.e. silence) is the only honest answer. Same for the retired guard above.
         guard status == noErr else { numberFramesOut.pointee = 0; return }
 
-        // The host clock at the moment we were handed these samples. Paired with the item time
-        // above, these two are everything the drain thread needs; the MAPPING between them is done
-        // THERE, because `itemTime(forHostTime:)` is an AVFoundation call and does not belong on a
-        // real-time thread.
+        // The host clock at the moment we were handed these samples: what `TapCallbackTiming` times them by.
         let hostAtCallback = CACurrentMediaTime()
 
         let frames = Int(numberFramesOut.pointee)
@@ -668,7 +677,6 @@ final class HLSAudioTap: @unchecked Sendable {
         slotFrames[slot] = Int32(frames)
         slotChannels[slot] = Int32(channels)
         slotRate[slot] = rate
-        slotItemTime[slot] = sourceRange.start.isNumeric ? sourceRange.start.seconds : .nan
         slotHostTime[slot] = hostAtCallback
 
         // Publish AFTER the slot is fully written — the reader only ever looks below `writeIndex`.
@@ -746,28 +754,13 @@ final class HLSAudioTap: @unchecked Sendable {
             let frames = Int(slotFrames[slot])
             let channels = Int(slotChannels[slot])
             let rate = slotRate[slot]
-            let itemTime = slotItemTime[slot]
             let hostAtCallback = slotHostTime[slot]
 
             if frames > 0, channels > 0, rate > 0, let sink {
-                // ── THE ENTIRE CLOCK HANDLING, AND IT IS ONE SUBTRACTION ────────────────────
-                //
-                // Express the samples on the SAME host axis `HLSClient.pullFrame` stamps video
-                // with, through the SAME mapping `HLSPull.capture()` already queries every display
-                // tick. Measured flat — see the file header. No state is kept between iterations
-                // BY DESIGN: re-reading is what stops the −7.8 ppm residual ever accumulating, and
-                // it is why there is no filter here to tune.
-                //
-                // A non-numeric item time (the player has not established a timebase yet) falls
-                // back to the callback's own host time, which is NDI's rule: label "now" samples
-                // "now". Correct to within one callback, and only reachable at start-up.
-                let pts: Double
-                let mapped = output.itemTime(forHostTime: hostAtCallback)
-                if itemTime.isFinite, mapped.isNumeric {
-                    pts = itemTime + (hostAtCallback - mapped.seconds)
-                } else {
-                    pts = hostAtCallback
-                }
+                // Not the tap's own time range, which is wrong by the player's priming (file header).
+                let pts = timing.stamp(host: hostAtCallback, frames: frames, rate: rate,
+                                       deviceBuffer: deviceBuffer(now: hostAtCallback))
+                sink.setLiveReadLine(offset: timing.line, slope: 0, atTime: 0)
 
                 // THE SEAM. The same call NDI makes, with the same arguments in the same order —
                 // see `NDIService.runAudioPump`. `roles` is left at its default empty, and that is
@@ -833,8 +826,8 @@ final class HLSAudioTap: @unchecked Sendable {
         let depth = writeIndex &- readIndex
         indexLock.unlock()
         NSLog("[HLS-AUDIO] relayed %d buffer(s) · %.1f s of audio · %d ch · queue depth %u · "
-            + "dropped %d · refused %d",
+            + "dropped %d · refused %d · device buffer %.1f ms · line %+.2f ms",
               buffersRelayed, lastRate > 0 ? Double(framesRelayed) / lastRate : 0,
-              lastChannels, UInt32(depth), dropped, refused)
+              lastChannels, UInt32(depth), dropped, refused, deviceBufferSeconds * 1000, timing.line * 1000)
     }
 }

@@ -159,7 +159,7 @@ them (§8 has the full map).
 |---|---|---|---|---|---|
 | `MANIFOLD_DEBUG_TRANSPORT` | `App/DebugStepHook.swift:36-70` | DEBUG | Runs a play, seek, step, shuttle, loop, destination and output script once a file loads | rc-soak, cardlock, w1c, cardlock-hunt | **Keep hidden** (conflicts with BUGS.md pre-ship removal) |
 | `MANIFOLD_DEBUG_STEPS` | `DebugStepHook.swift:6-34` | DEBUG | Frame steps, then a support frame export after each | AX playback driving (memory note) | Keep hidden |
-| `MANIFOLD_DEBUG_DIAL_URL` | `App/ContentView.swift:316-326`, call at `:735` | DEBUG | The first window dials this URL 2 s after it appears | cardlock.sh, linkpace.sh | **Keep hidden.** Make it the one dial hook. |
+| `MANIFOLD_DEBUG_DIAL_URL` | `App/ContentView.swift:316-326`, call at `:735` | DEBUG | The first window dials this URL 2 s after it appears. 2026-12-27: `ndi://<name>` connects the NDI source whose name contains it | cardlock.sh, linkpace.sh | **Keep hidden.** Make it the one dial hook. |
 | `MANIFOLD_SRT_DEBUG_URL` | `ContentView.swift:1965` | DEBUG | ⌃⌥D's target | soak/repro/run.sh | **Remove** after run.sh moves to `MANIFOLD_DEBUG_DIAL_URL` (`docs/BUGS.md:1467`) |
 | `MANIFOLD_STREAM_DEBUG_URL`, `MANIFOLD_STREAM_DEBUG_BOOKMARK` | `ContentView.swift:1942-1951`, cursor `:305-309` | DEBUG | ⌃⌥H's target | none found | **Remove** (`docs/BUGS.md:1467`) |
 | `MANIFOLD_DEBUG_STREAMS_SANDBOX`, `_SELFTEST`, `_REPORT`, `_SEED`, `_INTERRUPT_AFTER_WRITES` | `App/Preferences.swift:1308-1570`, run from `ManifoldApp.swift:42-46` | DEBUG | Headless privacy-P2 migration self-test on a scratch defaults suite and Keychain service, then `exit` | none found | **Remove** (P2 done; `docs/BUGS.md:5001`). Safe meanwhile: refuses without the sandbox, `exit(2)` on a malformed name (`:1331-1337`). |
@@ -462,6 +462,7 @@ called once at launch, and a static BOOL its two 1 Hz lines check.
 | `scripts/soak/repro/run.sh` | `[AV-LAG]` | itself, at its launch line |
 | `scripts/decklink-loopback/linkpace-summary.py` | `[AV-LAG]` | `linkpace.sh` launch lines (`:96` and siblings) |
 | `scripts/verify-4e1.sh` | `[WHEP-DECODE]` | **Corrected while building:** this row said its hook went in batch A. It did not: `MANIFOLD_DEBUG_PLI_EVERY_S` is still read (`DataChannelBridge.m`, `+sessionWithStunServer:error:`), so the script still runs. Kept; its `new` launch sets `MANIFOLD_LIVE_VERBOSE=1`. It goes with the hook (`docs/BUGS.md`, "PRE-SHIP: remove the step 4e-1 PLI debug trigger"). |
+| `scripts/live-sync/run.py` (added 2026-12-27) | `[AV-CONTENT]` | itself, in the environment it launches with |
 | `scripts/release-mac.sh:10-16` | names the FLOW lines in a comment | Updated to say what B1 decides |
 
 `scripts/check-log-gates.py` (new) holds one table of gated tags → variable, and one table of reader → launcher. It scans

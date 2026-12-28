@@ -47,6 +47,7 @@ LAUNCHERS = {
     "soak/repro/run.sh": re.compile(r'caffeinate -dims "\$APP"'),
     "decklink-loopback/linkpace.sh": re.compile(r'"\$APPB/Contents/MacOS/Manifold"'),
     "verify-4e1.sh": re.compile(r'"\$NEW"'),
+    "live-sync/run.py": re.compile(r"env\.update\(MANIFOLD_DEBUG_STREAMS_SANDBOX="),   # the environment its one Popen uses
 }
 READERS = {
     "soak/soak.mjs": "soak/go.sh",
@@ -59,6 +60,7 @@ READERS = {
     "decklink-loopback/linkpace-summary.py": "decklink-loopback/linkpace.sh",
     "decklink-loopback/linkpace.sh": "decklink-loopback/linkpace.sh",
     "verify-4e1.sh": "verify-4e1.sh",
+    "live-sync/run.py": "live-sync/run.py",
 }
 # Not readers: they name a tag without reading a log.
 NOT_READERS = {
@@ -97,7 +99,7 @@ def launch_findings(scripts, launcher, need):
     out = []
     for line in lines:
         for var in sorted(need):
-            if not re.search(rf"\b{var}=1\b", line):
+            if not re.search(rf"\b{var}=(['\"]?)1\b\1", line):
                 out.append(f"{launcher}: launch line does not set {var}=1: {line.strip()[:140]!r}")
     return out
 

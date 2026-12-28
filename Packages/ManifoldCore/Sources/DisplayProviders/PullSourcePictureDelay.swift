@@ -41,41 +41,55 @@
 //  sawtooths within a session as packets land, so stamping by it would break the sample-counted
 //  axis. Only a slow mean (`AudioQueueDepthEstimate`) moves the picture, by sub-frame amounts.
 //
-//  ── WHY NOT WHILE THE CARD OWNS AUDIO ──────────────────────────────────────────────────
+//  ── AND WHILE THE CARD OWNS AUDIO TOO (2026-12-26) ─────────────────────────────────────────
 //
-//  The DeckLink output encodes the frame the display tick picks, and its audio is read from the tap
-//  at that frame's PTS, so SDI is in sync at any picture delay — only its latency changes. While
-//  the card owns the programme audio the desktop renderer is muted, there is no desktop lip-sync to
-//  protect, and holding the picture would only make SDI later. So the delay is zero then, and SDI is
-//  exactly what it was before this fix. The cost, accepted 2026-09-28: switching DeckLink audio
-//  ownership during a session moves the picture by the whole hold (lead + depth), once.
+//  Until then the hold was zero while SDI played the sound, on the reasoning that SDI reads the tap at
+//  its own frame's PTS and so is in sync at any delay. It is, but only if the sound is there to read,
+//  and it never was: the card queues sound up to 200 ms ahead of the wire and pictures only a few frames
+//  ahead, so it asks for sound past "now", which a pull source does not have yet. NDI was silent on SDI
+//  for that reason alone (docs/BUGS.md). So the picture is held while SDI plays the sound as well: by the
+//  same lead plus term on NDI, which also means that switching the sound between SDI and the computer no
+//  longer moves the picture; by `cardSoundLead` on HLS, whose own sound AVPlayer keeps in sync with an
+//  unheld picture. The cost is that much more delay on SDI.
 //
 
 import Foundation   // exp
 
 public enum PullSourcePictureDelay {
 
-    /// Seconds the picture is held behind the pull clock: the desktop audio lead plus the hold term
-    /// while the desktop renderer is the programme output, zero while the card owns audio. The term
-    /// (`frameSyncAudioDepth`) is the sender's timecode skew or, without usable timecodes,
-    /// FrameSync's mean audio queue depth (`PictureHoldBasisEstimate`). A non-finite or negative term
-    /// counts as none.
-    public static func seconds(desktopAudioLead: Double, frameSyncAudioDepth: Double = 0,
-                               cardOwnsAudio: Bool) -> Double {
-        guard !cardOwnsAudio, desktopAudioLead.isFinite, desktopAudioLead > 0 else { return 0 }
+    /// How far ahead of the wire the card asks for sound: the bridge's audio target depth
+    /// (`kAudioTargetDepthSeconds`). A picture held this long always has its sound in the tap by then: the
+    /// card counts from a picture that is itself a few frames from the wire, so the margin is those frames.
+    public static let cardSoundLead = 0.200
+
+    /// Seconds the NDI picture is held behind the pull clock: the desktop audio lead plus the hold term,
+    /// whichever output plays the sound. The term is the sender's timecode skew or, without usable
+    /// timecodes, FrameSync's mean audio queue depth (`PictureHoldBasisEstimate`). A non-finite or negative
+    /// depth counts as none.
+    public static func seconds(desktopAudioLead: Double, frameSyncAudioDepth: Double = 0) -> Double {
+        guard desktopAudioLead.isFinite, desktopAudioLead > 0 else { return 0 }
         let depth = frameSyncAudioDepth.isFinite ? max(0, frameSyncAudioDepth) : 0
         return desktopAudioLead + depth
     }
 
     /// The hold on the TIMECODE basis: lead + the sender's skew, which may be negative (its floor is
-    /// `PictureHoldBasisEstimate.skewFloor`); never below zero. Zero while the card owns audio, as
-    /// for the depth. A non-finite skew counts as none.
-    public static func seconds(desktopAudioLead: Double, timecodeSkew: Double,
-                               cardOwnsAudio: Bool) -> Double {
-        guard !cardOwnsAudio, desktopAudioLead.isFinite, desktopAudioLead > 0 else { return 0 }
+    /// `PictureHoldBasisEstimate.skewFloor`); never below zero. A non-finite skew counts as none.
+    public static func seconds(desktopAudioLead: Double, timecodeSkew: Double) -> Double {
+        guard desktopAudioLead.isFinite, desktopAudioLead > 0 else { return 0 }
         let skew = timecodeSkew.isFinite ? timecodeSkew : 0
         return max(0, desktopAudioLead + skew)
     }
+
+    /// The HLS picture's hold: only while the card plays the sound (AVPlayer plays the computer's).
+    public static func seconds(cardOwnsAudio: Bool) -> Double { cardOwnsAudio ? cardSoundLead : 0 }
+
+    /// Does the NDI picture need its hold? For whichever output is playing the sound, so not when that is SDI and it
+    /// is muted: no sound plays anywhere, and SDI's picture need not wait for it. (The computer's keeps it when muted,
+    /// as it always has.)
+    public static func holdsNDI(cardOwnsAudio: Bool, muted: Bool) -> Bool { !(cardOwnsAudio && muted) }
+
+    /// Does the HLS picture need its hold? Only while sound is really going to SDI.
+    public static func holdsHLS(cardOwnsAudio: Bool, muted: Bool) -> Bool { cardOwnsAudio && !muted }
 
     /// The highest source rate the queue bound is sized for. A bound is a ceiling, not an
     /// allocation: memory is spent only on frames that actually arrive, so sizing for a fast sender
@@ -313,4 +327,50 @@ public struct PictureHoldBasisEstimate {
         basis = .timecode; skew = raw
         return true
     }
+}
+
+// MARK: - HLS: the time of the sound a tap callback hands over
+
+/// Where a player item's tapped sound sits on the host clock the pictures are stamped with.
+///
+/// ⚠️ THE TAP'S OWN TIME RANGE IS NOT USED, BECAUSE IT IS WRONG (docs/BUGS.md, "HLS: sound on SDI is about
+/// 190 ms late"). The player primes its sound path with silence and labels that silence as the item's first
+/// samples, so everything after it is labeled late: by 2 buffers (172 ms) with the usual device buffer, 3 with
+/// a large one, 26 ms more under the time-domain pitch stage, and by the length of the stall (2.9 s in the
+/// test) after one. What held in every case, to 0.5 ms, is the plain fact of playback: samples handed over at
+/// host time h are heard one tap buffer and one device buffer later, with the picture shown then.
+///
+/// The stamps count samples, so they tile and the ring never re-anchors on a callback's jitter; how far the
+/// callbacks have moved from that count (the sound device's clock against the host's) is `line`, for the SDI
+/// read to follow (`AudioTapBuffer.setLiveReadLine`).
+public struct TapCallbackTiming {
+    /// A callback this far off the count is a break, not jitter (`AudioTapBuffer`'s own tolerance)…
+    public static let tolerance = 0.050
+    /// …once this many in a row agree. One late callback is followed by one that is back on time.
+    public static let breakCount = 3
+    /// The line's time constant.
+    public static let tau = 5.0
+
+    private var base = Double.nan
+    private var frames = 0
+    private var rate = 0.0
+    private var off = 0
+    /// How much later the sound belongs than its stamp says, seconds.
+    public private(set) var line = 0.0
+
+    public init() {}
+
+    /// `host`: when the callback ran. → the stamp for its first sample.
+    public mutating func stamp(host: Double, frames n: Int, rate r: Double, deviceBuffer: Double) -> Double {
+        let belongs = host + Double(n) / r + deviceBuffer
+        if base.isNaN || r != rate { begin(belongs, r) }
+        let deviation = belongs - (base + Double(frames) / rate)
+        off = abs(deviation) > Self.tolerance ? off + 1 : 0
+        if off >= Self.breakCount { begin(belongs, r) }
+        else if off == 0 { line += (1 - exp(-Double(n) / r / Self.tau)) * (deviation - line) }
+        defer { frames += n }
+        return base + Double(frames) / rate
+    }
+
+    private mutating func begin(_ at: Double, _ r: Double) { base = at; frames = 0; rate = r; off = 0; line = 0 }
 }
