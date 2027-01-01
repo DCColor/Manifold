@@ -169,8 +169,8 @@ public struct AudioQueueDepthEstimate {
 
 /// One stream's timecode offset: the slow mean of `stamp − timecode`, the pull clock minus the
 /// sender's own content clock, in seconds. Fed per pulled audio block (its first sample) or per new
-/// video frame. The SAME warm-up and smoothing as `AudioQueueDepthEstimate`: a time-weighted mean
-/// over the first second, then an EMA with τ 10 s; a reading after a gap longer than 1 s is skipped.
+/// video frame. Nearly the warm-up and smoothing of `AudioQueueDepthEstimate`: a time-weighted mean
+/// over the first second, carried on to 10 s, then an EMA with τ 10 s; a reading after a gap longer than 1 s is skipped.
 ///
 /// ⚠️ PLUS ONE RULE THE DEPTH DID NOT NEED: THE TIMECODE MUST KEEP TIME. A sender may send a constant
 /// timecode (0 is legal and arrives as 0 on video, and as the block's offset inside its chunk on
@@ -221,7 +221,10 @@ public struct TimecodeOffsetMean {
             relMean = warmSum / warmTime
             return true
         }
-        relMean = current + (1 - exp(-interval / Self.tau)) * (x - current)
+        // A plain mean of everything until τ has passed, then the EMA. The first second after a connect is not steady state (the first
+        // pictures and sound arrive uneven), and an EMA started from it carried that error for 30 s: sound 5–8 ms late on SDI.
+        warmTime += interval
+        relMean = current + max(1 - exp(-interval / Self.tau), interval / warmTime) * (x - current)
         return true
     }
 

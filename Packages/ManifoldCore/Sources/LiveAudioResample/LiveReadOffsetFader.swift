@@ -33,7 +33,9 @@
 //  and sets a flat one, for the spread steps: its pictures are stamped on the display's ticks, so the card's
 //  loop is always nudging.
 //
-//  With no line (SRT, files) the read is what it was: whole samples, bit for bit.
+//  SRT has nothing to follow either and sets the same flat line, so the card's step with a slipped picture is crossfaded.
+//
+//  With no line (files) the read is what it was: whole samples, bit for bit.
 //
 
 import Accelerate
@@ -48,6 +50,10 @@ public struct LiveReadOffsetFader: Sendable {
     /// The glide's time constant and its limit: the computer's loop's closed-loop figures (§2.2).
     static let glideTau = 1 / LiveAudioResampleController.Gains.adopted.kp
     static let glideBound = LiveAudioResampleController.Gains.adopted.bound
+
+    /// The card's own step (one settling step, or a slip of the picture on SDI) is crossfaded up to here: the card loop's resync
+    /// limit. Past it the read starts afresh, as after a break.
+    static let cardStepSeconds = 0.100
 
     /// The largest cursor correction spread over a read: past the loop's 2 samples, well under any real jump.
     static let nudgeSeconds = 3.0 / 48_000
@@ -112,11 +118,11 @@ public struct LiveReadOffsetFader: Sendable {
         var from = 0.0, to = 0.0, nudge = 0.0
         if let l = line {
             let target = l.offset + l.slope * (startTime - l.at), dt = Double(frameCount) / sampleRate
-            if let s = served, abs(startTime - s.end) <= Self.stepSeconds {
+            if let s = served, abs(startTime - s.end) <= Self.cardStepSeconds + Self.nudgeSeconds {
                 from = s.delta
                 let jump = startTime - s.end
                 // The card's anchor loop moves its cursor by up to 2 samples a call, a hard skip or repeat. Spread over the read.
-                // Its one settling step (NDI, HLS) is larger: crossfaded from where the sound was going.
+                // Its settling step (NDI, HLS) and its step with a slipped picture are larger: crossfaded from where the sound was going.
                 if abs(jump) <= Self.nudgeSeconds { nudge = jump } else { fade = (offset + from + jump, 0) }
                 if abs(target - from) > Self.stepSeconds { fade = (offset + from + jump, 0); from = target }
             } else {

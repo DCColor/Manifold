@@ -1,3 +1,4 @@
+#import "PictureSlipFollower.h"
 #import "DeckLinkBridge.h"
 
 // The DeckLink SDK header (C++/COM). Resolved via HEADER_SEARCH_PATHS pointing at
@@ -388,6 +389,10 @@ static const double kAudioCriticalDepthSeconds = 0.050;
 // pipeline-depth change) and we snap rather than crawl — logged distinctly.
 static const double kAudioErrorEmaAlpha = 0.02;      // ~1 s time constant at a 50 Hz callback
 static const int32_t kAudioMaxCorrectionFrames = 2;
+// How much of the smoothed error the anchor loop takes back per callback. Against a ~1 s smoother, 10% rings: it amplified NDI's
+// one-tick stamp wobble. A live source uses 2% (time constant 1 s; residuals under 0.5 ms round to zero). A file keeps 10%.
+static const double kAudioFileGain = 0.10;
+static const double kAudioLiveGain = 0.02;
 static const double kAudioResyncSeconds = 0.100;
 // NDI and HLS hold the picture, and it moves while a stream starts, so the first anchor can be up to a frame out, which the loop
 // takes up to 20 s to walk off. This long after an anchor, or after the hold moves, the sound takes that error in ONE step if it is
@@ -423,6 +428,8 @@ static const int kStartMaxRestarts = 3;
 //                                             "not consuming" branch on a healthy card. Not on a recovery's own start (§10.25),
 //                                             so every injected silent start can be seen recovered.
 //   MANIFOLD_SDI_AUDIO_START_FAULT=gap:<n>    the first measurement reads n samples off: the "offset" branch on a healthy card.
+//   MANIFOLD_SDI_AUDIO_START_FAULT=skew:<n>   every restart's sound really plays n samples early, so the check gives up: the fault
+//                                             seen once in 654 launches (+786 samples).
 //   MANIFOLD_SDI_AUDIO_PREROLL=video|200      the audio preroll's depth: the video preroll's frames, or 200 ms (§10.25 item 2).
 static bool envIs(const char *name, const char *value) { const char *v = getenv(name); return v && strcmp(v, value) == 0; }
 #endif
@@ -581,6 +588,7 @@ public:
             m_audioStreamFrames = m_audioOrigin = 10 * (int64_t)m_audio.sampleRate;
         }
         if (const char *f = getenv("MANIFOLD_SDI_AUDIO_START_FAULT"); f && strncmp(f, "gap:", 4) == 0 && !m_outputRestart) m_faultGap = atoll(f + 4);
+        if (const char *f = getenv("MANIFOLD_SDI_AUDIO_START_FAULT"); f && strncmp(f, "skew:", 5) == 0) m_faultGap = m_faultSkew = atoll(f + 5);
         // §10.26: a start that consumed normally is handed to the silent-start recovery anyway, so the whole-output restart is exercised
         // without `stall`'s preroll 10 s ahead (whose ~470,000 queued samples the stop has to discard).
         if (envIs("MANIFOLD_SDI_AUDIO_START_FAULT", "recover") && !m_outputRestart) m_faultRecover = true;
@@ -888,7 +896,9 @@ public:
         m_output->GetBufferedVideoFrameCount(&bufferedVideo);
         const double audioStreamTime = (double)m_audioStreamFrames / rate;
         const double handedStreamTime = (double)handedIdx * (double)m_frameDuration / (double)m_timeScale;
-        const double ideal = handedPts + (audioStreamTime - handedStreamTime) + m_audio.trimSeconds;
+        // m_startSkew: the card is playing its sound that far ahead of its stream time (`restartStartAudio` gave up). 0 on a good start.
+        const double skew = m_byTime.load() ? 0 : (double)m_startSkew / rate;
+        const double ideal = handedPts + (audioStreamTime - handedStreamTime) - skew + m_audio.trimSeconds;
 
         int32_t correction = 0;
         char corrKind = 'c';   // [AUDIO-CORR] only
@@ -896,19 +906,33 @@ public:
             corrKind = 'a';
             m_cursorSeconds = ideal;    // fresh start / post-seek / unmute: snap, don't crawl
             m_errEma = 0.0;
+            m_slip.reset();
             m_cursorAnchored = true;
             m_settleAt = audioStreamTime + kAudioSettleSeconds;
         } else {
             // ANCHOR loop. The raw error is a ±½-source-frame staircase (stagedPts is quantized to the
             // source frame grid, bufferedVideo to whole frames), so steer off the SMOOTHED error only.
             const double err = ideal - m_cursorSeconds;
+            // A live picture that slipped: the sound goes with it in one step (PictureSlipFollower.h). Never a file.
+            double before = 0;
+            const int slip = m_byTime.load() ? 0 : m_slip.note(err, m_errEma, (double)m_frameDuration / (double)m_timeScale, before);
             m_errEma += kAudioErrorEmaAlpha * (err - m_errEma);
             double toSound = 0;
             const int64_t settle = m_audio.pictureHold ? m_audio.pictureHold(&toSound) : 0;
             if (settle != m_settleSeen) { m_settleSeen = settle; m_settleAt = audioStreamTime + kAudioSettleSeconds; }
             const bool settled = settle != 0 && std::isfinite(m_settleAt) && audioStreamTime >= m_settleAt;
             if (settled) m_settleAt = NAN;
-            if (settled && std::fabs(m_errEma) > kAudioSettleThreshold) {
+            if (slip != 0) {
+                const double move = std::round(slip * (double)m_frameDuration / (double)m_timeScale * rate) / rate;   // whole samples
+                corrKind = 'p';
+                m_slipSteps++;
+                fprintf(stdout, "DeckLinkAudio: picture slipped %+d frame%s — sound moved %+.1f ms with it (#%llu)\n", slip,
+                        std::abs(slip) == 1 ? "" : "s", move * 1000.0, (unsigned long long)m_slipSteps);
+                fflush(stdout);
+                m_cursorSeconds += move;
+                m_errEma = before;
+            } else if (settled && std::fabs(m_errEma) > kAudioSettleThreshold) {
+                m_slip.reset();
                 corrKind = 's';
                 fprintf(stdout, "DeckLinkAudio: stream settled — sound moved %+.1f ms onto the picture\n", m_errEma * 1000.0);
                 fflush(stdout);
@@ -923,12 +947,13 @@ public:
                 fflush(stdout);
                 m_cursorSeconds = ideal;
                 m_errEma = 0.0;
+                m_slip.reset();
             } else {
-                // Skip (+) or repeat (−) at most kAudioMaxCorrectionFrames source frames, chasing 10% of
-                // the smoothed residual per callback. A 2-frame step at 48 kHz is ~42 µs — below any
+                // Skip (+) or repeat (−) at most kAudioMaxCorrectionFrames source frames, chasing a
+                // share of the smoothed residual per callback (kAudioLiveGain, kAudioFileGain). A 2-frame step at 48 kHz is ~42 µs — below any
                 // audible threshold — and the authority (≈2 ms/s) outruns real clock drift by ~40×.
-                // Sub-5-sample residuals round to zero, so a settled loop applies no correction at all.
-                const double demand = m_errEma * rate * 0.10;
+                // Small residuals round to zero (under 5 samples for a file, 25 live), so a settled loop applies no correction at all.
+                const double demand = m_errEma * rate * (m_byTime.load() ? kAudioFileGain : kAudioLiveGain);
                 correction = (int32_t)std::lround(std::max((double)-kAudioMaxCorrectionFrames,
                                                   std::min((double)kAudioMaxCorrectionFrames, demand)));
                 m_cursorSeconds += (double)correction / rate;
@@ -1114,7 +1139,7 @@ private:
         if (frameCount <= 0) return 0;
         uint32_t written = 0;
         const HRESULT hr = m_output->ScheduleAudioSamples(buffer, (uint32_t)frameCount,
-                                                          m_audioStreamFrames,
+                                                          m_audioStreamFrames - (m_sc.restarts ? m_faultSkew : 0),
                                                           (BMDTimeScale)m_audio.sampleRate,
                                                           &written);   // non-NULL → never blocks
         if (hr != S_OK) return 0;
@@ -1201,9 +1226,11 @@ private:
         const BMDTimeScale rate = (BMDTimeScale)m_audio.sampleRate;
         if (!m_recoverStart || m_sc.restarts >= kStartMaxRestarts) {
             m_sc.active = false;
+            // The offset is steady for the rest of the output, so a live source's sound is placed by it instead (`skew`).
+            if (m_recoverStart) { m_startSkew = gap; m_cursorAnchored = false; }
             fprintf(stdout, "[SDI-AUDIO] !! output start: the card's sound %s (consumption point %+lld samples, now %lld, queued %u to %lld); %s\n",
                     what, (long long)gap, (long long)now, queued, (long long)m_audioStreamFrames,
-                    m_recoverStart ? "giving up after the restarts" : "NOT restarted (measure only)");
+                    m_recoverStart ? "giving up after the restarts; a live source's sound allows for it" : "NOT restarted (measure only)");
             fflush(stdout);
             return;
         }
@@ -2161,6 +2188,7 @@ private:
     bool m_prerollFull = false;                   // DEBUG (MANIFOLD_SDI_AUDIO_PREROLL=200): 200 ms for a file on the card's timeline too
     int32_t m_prerollTargetFrames = 9600;         // set by beginAudioPreroll
     int64_t m_faultGap = 0;                       // DEBUG test switch
+    int64_t m_faultSkew = 0;                      // DEBUG test switch
     bool m_faultRecover = false;                  // DEBUG test switch (MANIFOLD_SDI_AUDIO_START_FAULT=recover, §10.26)
     std::atomic<bool> m_stoppedSignal{false};     // ScheduledPlaybackHasStopped seen
     uint64_t m_appendedEdges = 0, m_cadRederives = 0;   // §10.24 items 5 and 2
@@ -2209,6 +2237,9 @@ private:
     uint64_t m_eventSilenceFrames = 0;
     uint64_t m_shortReads = 0;              // ring had SOME but not all → short schedule (no hole)
     uint64_t m_shortSchedules = 0;          // card accepted fewer frames than offered
+    int64_t m_startSkew = 0;                // samples the card's sound runs ahead of its picture for this whole output (§10.24); live only
+    PictureSlipFollower m_slip;             // live only: finds a picture slip for the anchor loop
+    uint64_t m_slipSteps = 0;               // steps it has caused
     uint64_t m_resyncs = 0;                 // smoothed drift exceeded the band → cursor snapped
     // The scheduled-frame total splits in two. NOT DEBUG-gated: the stopped summary that prints the
     // split is itself unconditional, and a Release build reporting only a total would re-create the

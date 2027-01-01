@@ -411,4 +411,15 @@ final class TapCallbackTimingTests: XCTestCase {
         XCTAssertEqual(s, host(22) + 0.7 + Double(n) / rate + buffer, accuracy: 1e-6)
         XCTAssertEqual(t.line, 0)
     }
+
+    /// The first second after a connect reads 20 ms off. By 10 s the mean has all but forgotten it; the EMA alone still held 8 ms then.
+    func testAnUnevenFirstSecondIsForgottenIn10Seconds() {
+        var m = TimecodeOffsetMean()
+        for k in 0..<600 { m.add(offset: 5 + (k < 60 ? 0.020 : 0), interval: 1.0 / 60) }
+        XCTAssertEqual(m.mean ?? .nan, 5, accuracy: 0.0025)
+        for k in 600..<1800 { _ = k; m.add(offset: 5, interval: 1.0 / 60) }
+        XCTAssertEqual(m.mean ?? .nan, 5, accuracy: 0.0005)
+        for _ in 0..<3600 { m.add(offset: 5.004, interval: 1.0 / 60) }   // and it still follows a real change
+        XCTAssertEqual(m.mean ?? .nan, 5.004, accuracy: 0.0002)
+    }
 }

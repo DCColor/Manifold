@@ -118,6 +118,28 @@ final class LiveReadLineTests: XCTestCase {
         }
     }
 
+    /// The picture slips on SDI and the sound goes with it, one or two frames at any rate, both ways (PictureSlipFollower.h).
+    func testAStepWithASlippedPictureCrossfades() {
+        for frames in [2002, -2002, 2000, 1920, 1602, -1602, 801, -801, 4004, -4004] {
+            let jump = Double(frames) / rate
+            var f = LiveReadOffsetFader(); f.setLine(offset: 0, slope: 0, atTime: 0)
+            let a = play(&f, from: 10, seconds: 0.2, tap: tap()), b = play(&f, from: 10.2 + jump, seconds: 0.2, tap: tap())
+            XCTAssertLessThan(worstClick(a + b), 0.02, "\(frames) samples")
+            XCTAssertEqual(delay(b[480..<5280], start: 10.2 + jump, about: 0), 0, accuracy: 2e-6, "whole after 10 ms")
+        }
+    }
+
+    /// SRT's flat line: until the card steps, the read is the tap's own samples, bit for bit.
+    func testAFlatLineIsThePlainRead() {
+        var f = LiveReadOffsetFader(); f.setLine(offset: 0, slope: 0, atTime: 0)
+        var got = [Int32](repeating: 0, count: 960 * ch), want = got, t = 10.0
+        for _ in 0..<50 {
+            _ = got.withUnsafeMutableBufferPointer { f.read(startTime: t, frameCount: 960, channels: ch, sampleRate: rate, into: $0.baseAddress!, base: tap()) }
+            _ = want.withUnsafeMutableBufferPointer { tap()(t, 960, $0.baseAddress!) }
+            XCTAssertEqual(got, want); t += 960 / rate
+        }
+    }
+
     func testStartingOutputAgainStartsOnTheLine() {
         var f = LiveReadOffsetFader(); f.setLine(offset: 0.020, slope: 0, atTime: 0)
         _ = play(&f, from: 10, seconds: 1, tap: tap())

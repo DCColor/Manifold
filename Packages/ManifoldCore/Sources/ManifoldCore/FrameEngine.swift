@@ -4542,7 +4542,8 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         // the first anchor with no splice. The SDI read takes the same O, for this session only.
         audioTap.clearLiveReadOffset()
         // SDI follows the sender's line too, and waits for it as the anchor below does (`setLiveReadLine`).
-        if srFit != nil { audioTap.awaitLiveReadLine() }
+        // SRT's sound and picture are on one timeline: a flat line, so the card's steps are crossfaded, as on NDI.
+        if srFit != nil { audioTap.awaitLiveReadLine() } else { audioTap.setLiveReadLine(offset: 0, slope: 0, atTime: 0) }
         // The session value (the bookmark's, or what the user has nudged it to): every session this
         // connect opens starts on it, so a transport's own reconnect keeps the user's offset.
         let startOffset = liveAudioSessionOffset

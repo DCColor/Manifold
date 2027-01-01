@@ -804,6 +804,7 @@ final class NDIService: ObservableObject {
         savedProviders.restore()
         // The queue bound is NDI's, sized for the picture delay; the file path runs on the default.
         renderer?.maxQueuedOverride = nil
+        renderer?.setDeckLinkLiveReadyTicks(1)
         DeckLinkService.shared.clearPictureHold()
         loggedPictureDelay = false
         // The next session measures its own FrameSync; until its first second, the hold is the lead.
@@ -1124,6 +1125,7 @@ final class NDIService: ObservableObject {
         // The sound heard with a picture is stamped the hold term later than it (the lead only delays both),
         // on SDI as on the computer.
         DeckLinkService.shared.setPictureHold(hold: delay, toSound: held - lead)
+        renderer.setDeckLinkLiveReadyTicks(2)
         renderer.maxQueuedOverride = PullSourcePictureDelay.queueBound(delay: delay,
                                                                       floor: renderer.defaultMaxQueued)
         if previous != delay || !loggedPictureDelay {

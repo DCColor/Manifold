@@ -498,6 +498,10 @@ final class MetalVideoRenderer {
     /// Stage 1c (docs/CARD_CLOCK_FINDINGS.md §10.22): whether the pull that handed it was timed, and a count of frames handed.
     private var deckLinkHandedTimed = false
     private var deckLinkHandSeq: UInt64 = 0
+    /// Convert number of the live picture last handed, and the allowance (`liveSlotLocked`). `deckLinkLock`.
+    private var deckLinkLiveSeq: UInt64 = 0
+    private var deckLinkLiveReadyTicks = 1
+    private var tickEdge = TickEdgeNudge()   // tick thread only
     private var deckLinkPullTimedNow = false
     /// Export Diagnostics' card-hold rule (`CardHoldFilter`, ManifoldCore): which timed repeats are counted. `deckLinkLock`.
     private var deckLinkHoldFilter = CardHoldFilter()
@@ -4001,6 +4005,10 @@ final class MetalVideoRenderer {
         // A live clock measuring its start-up window holds the picture (`LiveClock.presentationHoldFloor`).
         // Read before the queue lock, like the clock: it takes the clock's lock.
         let holdFloor = presentationHoldFloor?()
+        deckLinkLock.lock()
+        let sdiLive = deckLinkActive && !deckLinkPullByTime
+        deckLinkLock.unlock()
+        if !sdiLive { tickEdge.reset() }
 
         queueLock.lock()
         #if DEBUG
@@ -4022,8 +4030,9 @@ final class MetalVideoRenderer {
             while stale < frameQueue.count, frameQueue[stale].pts <= holdFloor { stale += 1 }
             if stale > 0 { frameQueue.removeFirst(stale) }
         } else {
+            let limit = sdiLive ? tickEdge.limit(selectLimit) : selectLimit
             // A due stream frame whose color is not ready yet stops the search (`FrameColorGate`); a file's frames never do.
-            if let i = colorGate.selection(count: frameQueue.count, limit: selectLimit,
+            if let i = colorGate.selection(count: frameQueue.count, limit: limit,
                                            pts: { frameQueue[$0].pts }, edge: { frameQueue[$0].color?.id ?? 0 }) {
                 chosen = frameQueue[i].pixelBuffer
                 chosenPts = frameQueue[i].pts
@@ -4032,6 +4041,7 @@ final class MetalVideoRenderer {
                 dropCount = i
             }
         }
+        if sdiLive { tickEdge.note(now: selectNow, drew: chosen == nil ? nil : chosenPts) }
         // Remove everything up to and including the chosen frame (consumed + stale).
         if chosen != nil, dropCount < frameQueue.count {
             frameQueue.removeFirst(dropCount + 1)
@@ -5890,11 +5900,18 @@ final class MetalVideoRenderer {
         deckLinkLock.lock(); deckLinkPullByTime = byTime; deckLinkLock.unlock()
     }
 
+    /// A live source's allowance on SDI, in pacer ticks (`liveSlotLocked`). NDI sets 2: its pictures are taken from the network on one
+    /// tick and drawn on another, so the time one becomes ready can move by two. Everything else, 1.
+    func setDeckLinkLiveReadyTicks(_ ticks: Int) {
+        deckLinkLock.lock(); deckLinkLiveReadyTicks = ticks; deckLinkLock.unlock()
+    }
+
     /// Empty ring, no pull history. Called with `deckLinkLock` held.
     private func resetDeckLinkRingLocked() {
         deckLinkSlotPts = Array(repeating: .nan, count: Self.deckLinkRingCount)
         deckLinkSlotSignal = Array(repeating: .sdr709, count: Self.deckLinkRingCount)
         deckLinkSlotSeq = Array(repeating: 0, count: Self.deckLinkRingCount)
+        deckLinkLiveSeq = 0
         deckLinkSlotOffsets.removeAll(keepingCapacity: true)
         deckLinkLastPull = nil
         deckLinkLastPullTimed = false
@@ -6106,16 +6123,12 @@ final class MetalVideoRenderer {
             // SOURCE pts is published in the SAME critical section as the pixels it belongs to, so the
             // audio callback can never pair a source time with the wrong frame (D4b-2).
             self.deckLinkFrontIndex = backIndex
-            #if DEBUG
             let swapHost = CACurrentMediaTime()
+            self.deckLinkSlotPublishHost[backIndex] = swapHost   // every configuration: `liveSlotLocked` reads it
+            #if DEBUG
             self.deckLinkFrontSwapHost = swapHost
-            if CardPullPhaseLog.enabled || Self.pacerLeadEnabled { self.deckLinkSlotPublishHost[backIndex] = swapHost }
             #endif
             if Self.pacerLeadEnabled {   // C+, every configuration: the slot's publish host and its tick's x
-                #if !DEBUG
-                let swapHost = CACurrentMediaTime()
-                self.deckLinkSlotPublishHost[backIndex] = swapHost
-                #endif
                 self.notePacerLeadPublishLocked(slot: backIndex, pts: sourcePts, host: swapHost)
             }
             self.deckLinkFrontPts = sourcePts
@@ -6247,16 +6260,12 @@ final class MetalVideoRenderer {
             // The same publication as the native path: pixels, source pts and signal in one critical section.
             self.deckLinkLock.lock()
             self.deckLinkFrontIndex = backIndex
-            #if DEBUG
             let swapHost = CACurrentMediaTime()
+            self.deckLinkSlotPublishHost[backIndex] = swapHost   // every configuration: `liveSlotLocked` reads it
+            #if DEBUG
             self.deckLinkFrontSwapHost = swapHost
-            if CardPullPhaseLog.enabled || Self.pacerLeadEnabled { self.deckLinkSlotPublishHost[backIndex] = swapHost }
             #endif
             if Self.pacerLeadEnabled {   // C+, every configuration: the slot's publish host and its tick's x
-                #if !DEBUG
-                let swapHost = CACurrentMediaTime()
-                self.deckLinkSlotPublishHost[backIndex] = swapHost
-                #endif
                 self.notePacerLeadPublishLocked(slot: backIndex, pts: sourcePts, host: swapHost)
             }
             self.deckLinkFrontPts = sourcePts
@@ -6470,6 +6479,34 @@ final class MetalVideoRenderer {
         #endif
     }
 
+    /// A live source: each converted picture gets its own slot, in convert order, as a file's do. Nothing new is waiting: the
+    /// picture last handed goes again, and from then on one is always waiting. One is dropped only when the oldest waiting picture has
+    /// waited more than a card frame and a band. The band is one pacer tick (pictures become ready in tick steps, so their ready
+    /// time can move by one; NDI, two: `setDeckLinkLiveReadyTicks`) and 2 ms for the callback's own unevenness. A source at another
+    /// rate than the card's (30 on 59.94, 25 on 24) keeps the newest. Within 1% counts as the card's rate: a session keeps its first
+    /// measured rate, which can be a little off (HLS 59.94 read 59.908), and 60 on 59.94 only drops one in a thousand.
+    private func liveSlotLocked(newest: Int, host: Double) -> Int {
+        let f = deckLinkCardFrame
+        if f <= 0 || (deckLinkSourceFrame > 0 && abs(deckLinkSourceFrame - f) >= f * 1e-2) || deckLinkLiveSeq == 0 {
+            deckLinkLiveSeq = deckLinkSlotSeq[newest]; return newest
+        }
+        var waiting = deckLinkSlotPts.indices.filter { !deckLinkSlotPts[$0].isNaN && deckLinkSlotSeq[$0] > deckLinkLiveSeq }
+            .sorted { deckLinkSlotSeq[$0] < deckLinkSlotSeq[$1] }
+        // The same picture converted again (a redraw) is not a new one.
+        while waiting.count > 1, deckLinkSlotPts[waiting[0]] == deckLinkHandedPts { waiting.removeFirst() }
+        guard !waiting.isEmpty else {
+            if let held = deckLinkSlotPts.indices.first(where: { deckLinkSlotSeq[$0] == deckLinkLiveSeq && !deckLinkSlotPts[$0].isNaN }) { return held }
+            return newest
+        }
+        let ticks = deckLinkTickIntervals.sorted()
+        let tick = ticks.isEmpty ? f / 2 : min(ticks[ticks.count / 2], f / 2)
+        // At 50 and 59.94 a tick is half a frame, and one is enough there (NDI 59.94, measured).
+        let band = tick * (tick < f * 0.4 ? Double(deckLinkLiveReadyTicks) : 1) + 0.002
+        while waiting.count > 1, host - deckLinkSlotPublishHost[waiting[0]] > f + band { waiting.removeFirst() }
+        deckLinkLiveSeq = deckLinkSlotSeq[waiting[0]]
+        return waiting[0]
+    }
+
     /// The ring slot to hand over for scheduled frame `index`. Called with `deckLinkLock` held.
     private func deckLinkPullSlotLocked(index: Int64, host: Double, clock: Double?) -> Int {
         deckLinkPullTimedNow = false   // Stage 1c: true only on the timed branch below
@@ -6477,7 +6514,7 @@ final class MetalVideoRenderer {
         let newest = deckLinkFrontIndex
         guard deckLinkPullByTime, deckLinkCardFrame > 0, let clock, clock.isFinite else {
             deckLinkLastPull = nil
-            return newest
+            return deckLinkPullByTime ? newest : liveSlotLocked(newest: newest, host: host)
         }
         // The slot timeline: the earliest recent pull, carried forward a card frame per slot. Kept while paused, so it
         // is settled by the time Play is pressed.
