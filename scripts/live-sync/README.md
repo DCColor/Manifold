@@ -1,6 +1,6 @@
 # Live-sync check
 
-Is every source's sound there, and in sync with its picture, on SDI and on the computer? Run it for any change to live
+Is every source's sound there, and in sync with its picture, on SDI and on the computer? And are SRT and WHEP as quick as they were in 1.0? Run it for any change to live
 audio, SDI audio or the card clock, and before every release (`CLAUDE.md`, `docs/Manifold-BUILD.md`).
 
 It exists because SDI sound for NDI went silent in a fix for something else (`a8bb0b8`, 2026-11-10) and shipped that way
@@ -58,12 +58,33 @@ frame; the window drawing its picture early, or more than a frame and 17 ms late
 - **SRT's ±20 on the computer** covers a fault already in `docs/BUGS.md`: the computer's sound swings 10 to 20 ms around the
   picture over tens of seconds, while SDI holds +0.3. Bring it back to ±10, and add the 5 ms agreement, when that is fixed.
 
+## Delay: SRT and WHEP are never slower than 1.0
+
+The time a picture takes from leaving the sender to the window, and to SDI (`delay.py`). ffmpeg sends the same packets to the server and to a listener in the check, which notes when each of the clip's flashes left. The window's
+time is Manifold's own (`[AV-CONTENT]`, `[AV-LAG]`); SDI's is read off the wire. About 120 ms of every figure is the check's own link to the server.
+
+1.0 (`4c69775`), measured 2026-12-28 with this check's senders, ms:
+
+| | SRT, window | SRT, SDI | WHEP, window | WHEP, SDI |
+|---|---|---|---|---|
+| 23.976 | 655 | 819 | 498 | 651 |
+| 24 | 654 | 815 | 501 | 656 |
+| 25 | 657 | 807 | 495 | 654 |
+| 29.97 | 631 | 772 | 487 | 612 |
+| 59.94 | 574 | 639 | 473 | 528 |
+
+- **Window:** 1.0's median connection. A stream fails more than 10 ms past it: connections of one build differ by up to that.
+- **SDI:** 1.0's fastest connection. A stream fails more than a frame and 10 ms past it, because which card frame a connection lands on is chance.
+- **WHEP HEVC** is held to H.264's figures; 1.0 did not play it.
+- **A delay that can't be read is a failure.** The figures are for this Mac: LG at 120 Hz, DeckLink 8K Pro.
+- **It can't see a few ms.** For that, compare two builds, alternating, over at least 12 connections each. Done on 2026-12-28, that found WHEP 2 to 5 ms slower than 1.0 to the window, which this check passes (`docs/BUGS.md`).
+
 ## Known faults it allows
 
 Both are in `docs/BUGS.md`.
 
 - One neutral frame can drop as output starts, before any picture. Noted on the row, not failed.
-- A live picture can slip a frame, and the sound then takes about 20 s to walk back. A row spoiled by that is measured
+- Live pictures repeat and skip on SDI in bouts (measured 2026-12-28, 1.0 included). When one slips a frame, the sound takes about 20 s to walk back. A row spoiled by that is measured
   once more. Silence is never retried.
 
 It does not move the audio offset, so *SRT at 59.94: SDI sound breaks up when it is moved earlier* is not covered.

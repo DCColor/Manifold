@@ -3275,7 +3275,7 @@ a hold. Measured from the handed frame's own swap, **76 of 525 steady-play segme
 **Still open:**
 - Whether any late swap other than a crossing occurs: none seen in about 10 video-block hours, but the logs cannot see whether
   the late frame was already decoded at the earlier tick. The measurement build answers it (`CARD_PULL_MARGIN.md`, *Measurement build*).
-- The rate-mismatched case proper (C6, e.g. a 25p file on 1080p59.94): no soak block has run it. The named cases (25p at 75 Hz,
+- ~~The rate-mismatched case proper (C6, e.g. a 25p file on 1080p59.94)~~: run 2026-12-28 on `f2f9134`, 60 minutes, PASS (`LIVE_SDI_OPEN_CHECKS.md`). The named cases (25p at 75 Hz,
   23.976 at 71.93 Hz, 59.94 at 119.88 Hz) are pacer rates at a matched card and source rate.
 - Whatever changes must keep the window and the card on the same frame within the card lock's bounds, and must not trade
   repeats for skips (`CARD_PULL_MARGIN.md` §6).
@@ -7964,9 +7964,18 @@ Streams are I6, after 1.0. The decisions:
 
 ---
 
-## ☐ CHECK 2026-10-09 — UNTESTED — SRT frame rate on a pulldown-signaled stream (23.976 coded, 29.97 declared)
+## ☐ OPEN 2026-10-09, RUN 2026-12-28 — SRT frame rate on a pulldown-signaled stream (23.976 coded, 29.97 declared): SDI keeps the declared rate
 
-**Status:** UNTESTED, no fixture. **Why it matters:** the SRT frame-rate rule (`SRTFrameRouter.settlePublishedRate`,
+**Run 2026-12-28 on `f2f9134`, not fixed.** With 29.97 declared and 23.976 pictures, SDI stays at 1080p29.97 for the whole session. Manifold measures the disagreement and the banner says "output follows the measured rate",
+which is not what SDI does. With 23.976 declared, SDI is right.
+- **Cause:** a live source's SDI mode is chosen once and held (`SDILiveModeHold`, F4). The declared rate arrives first, and the measured one is then absorbed.
+- **Decision for Robbie:** 1080p23.98 (the 2026-10-09 rule, and what the banner says) or 29.97 (what the sender declared).
+- **Proposed fix (small):** for 23.98, choose the mode once more when the measured rate replaces the declared one. For 29.97, correct the banner.
+
+**As first recorded:**
+
+
+**Why it matters:** the SRT frame-rate rule (`SRTFrameRouter.settlePublishedRate`,
 §6.10 Stage 4) publishes the stream's declared rate, but **the rate measured from presentation timestamps wins a
 clear disagreement** (decided, Robbie, 2026-10-09).
 - **The case:** a stream coded as 23.976 progressive pictures with pulldown signaled for 29.97 display. H.264
@@ -8079,6 +8088,8 @@ H.264 (no B-frames) do not show it, which is why no earlier SRT measurement did.
     x264 adaptive fixtures. No-B streams: none.
   - **A 5 s cap** releases the picture without a realign if the teeth never come. `b16at15` (teeth up
     to 1.13 s) may approach it; not run.
+- **`b16at15` run 2026-12-28:** it starts in under 5 s, but SDI sound then stays **100 ms early**. The stream reorders 1.2 s of pictures and the cushion stops at 1.0 s. The log warns; the user isn't told. MediaMTX refuses
+  the stream, so ffmpeg sent it straight to Manifold. No real encoder is known to send this. **Proposed fix (small):** say so in the banner, or raise the ceiling for such a stream only.
 - **Open:** bframes 8's residual (~±9 ms start, 1 sd). A longer window would narrow it (~±7 ms at 1 s,
   ~±4 at 2 s, from the probe), at more start-up time. That is a decision.
 - **Done means:**
@@ -8659,6 +8670,36 @@ Picking a stream with no settings reset it to 0 ms and Auto. A Save after that w
 
 ---
 
+## ☐ OPEN — NEW 2026-12-28 — WHEP is slightly slower than in 1.0
+
+**Breaks a rule** (Robbie, 2026-12-28; `CLAUDE.md`): SRT and WHEP must never be slower than 1.0. WHEP is, by a few ms. SRT isn't shown to be: +2.1 ms to the window at 25p over 18 connections a build (p = 0.11), and no pattern at the other rates. Not fixed. `f2f9134` against 1.0 (`4c69775`), the same local stream, builds alternating:
+
+- **To the window:** 2 to 5 ms later at 23.976, 25 and 29.97; the same at 24 and 59.94. At 25p, 12 new connections a build gave +2.9 ms (p = 0.009). That is less than one refresh of the display (8.3 ms).
+- **To SDI:** +6.5 ms on average over 8 new connections a build at each of 23.976 and 29.97 (p = 0.03). It comes from 23.976: 1.0 caught an earlier card frame, 32 ms sooner, on 2 of 8 connections and `f2f9134` on none.
+  29.97 is about the same on both.
+- **Cause: not traced.** Both builds ask for the same 300 ms buffer. WHEP's receiver was rewritten after 1.0 (`af76021`, `13143c6`) and its sound re-timed (`f1d6730`).
+- **Next step (small):** build each of those three commits and measure each at 25p with 12 connections. The size of the fix is unknown until then.
+- `scripts/live-sync/run.py` now checks the delay, but one connection can't show a difference this small (its README).
+
+---
+
+## ☐ OPEN — NEW 2026-12-28 — PRE-EXISTING — After a sender stalls for 1–2 s, SDI sound breaks up for 15 to 35 s
+
+Found by the open checks (`LIVE_SDI_OPEN_CHECKS.md`). The ffmpeg sender was stopped, then resumed; it catches up at 5% over real time. Not fixed.
+
+| Stall | WHEP: SDI sound whole again after | SRT |
+|---|---|---|
+| Sender stopped 1 s | 14.8 s | 16.9 s |
+| Sender stopped 2 s | 32.0 s | 35.0 s |
+| MediaMTX stopped 1 s, then sends everything at once | 0.9 s | 0.9 s |
+| MediaMTX stopped 2 s | 0.5 s | 0.4 s |
+
+- NDI recovers in 0.7 s after a 1 s stop.
+- **Cause:** the card keeps its place in time, so it plays only what has caught up. The computer's sound has a starvation hold for this; SDI has none.
+- **Proposed fix (medium):** give SDI sound the same hold: play late but whole, then return to sync. It must not delay the picture. How a real encoder catches up is not known, so its seconds may differ.
+
+---
+
 ## ☐ OPEN — NEW 2026-12-26 — SRT at 59.94: SDI sound breaks up when it is moved earlier
 
 **Reported, not fixed.** WHEP and SRT sound on SDI, checked at every rate on a local server (ffmpeg sender), flash to beep, ms:
@@ -8705,6 +8746,37 @@ Seen on 3 of 5 H.264 and 2 of 5 HEVC WHEP connections before the sync fix, and 4
 **Seen on every transport in the NDI and HLS sound work, same day.** SRT at 24p (three slips, up to +39.6 ms), WHEP at 23.976 and 59.94, NDI at 24p and HLS. An NDI run of 77 s with the input capture closed had none; the 31.9-minute NDI hold was more than
 5 ms out for 30 of 1,895 seconds.
 
+**Measured on the wire 2026-12-28, and worse than recorded.** Numbered pictures at 1080p59.94, 10.5 minutes each on `f2f9134`, about 37,770 pictures read:
+
+| | Repeated | Skipped |
+|---|---|---|
+| File (control) | 1 | 0 |
+| WHEP | 1,205 | 1,204 |
+| SRT | 1,421 | 1,418 |
+| NDI | 3,666 | 3,661 |
+
+- Nearly always one picture shown twice and the next but one skipped, in bouts that last from seconds to minutes, with clean minutes between. At worst about 20 of each a second. No picture ever goes backward.
+- **Manifold's own counters stay at zero** (late, dropped, underrun), so neither the log nor Export Diagnostics shows it.
+- **1.0 does it too.** Three connections of 60 s each, repeats: SRT 164, 55, 0 on 1.0 and 571, 0, 0 on `f2f9134`; WHEP 430, 0, 0 and 3, 6, 93. NDI on `f2f9134`: 74, 73, 20 (no picture could be read from 1.0's NDI, so
+  there is no comparison). It depends on the connection.
+- **Likely cause (inference, from the cadence log):** the card asks for a picture at almost the moment a new one arrives, and the two clocks drift slowly past each other. While they are close, a little jitter decides whether the card
+  gets the old picture or the new one.
+- **Proposed fix (medium):** give each live picture its own slot on the card, and move to another slot only when the arrival has clearly drifted. The file path's pull by time does this, but its margin could add up to a frame of delay,
+  and WHEP and SRT may never be slower than 1.0 (`CLAUDE.md`). Check it with `scripts/live-sync/run.py` and the numbered pictures. Until then a counter for repeats and skips would at least make it visible (small).
+
+---
+
+## ☐ OPEN — NEW 2026-12-28 — The live-sync check fails now and then on SRT at 25p and NDI at 23.976, with no code change
+
+`f2f9134`, nothing else running on the Mac for the repeats:
+
+- **SRT at 25p:** 3 of 12 runs had a fault: SDI sound −24.6 ms, SDI sound +31.9 ms (the check saw the picture slip and its second try passed), and one dropped card frame 3 s into play (a disk scan was running then). The other 9 read +0.3 to +3.0 ms.
+  The sound faults look like the picture slip above; the −24.6 run's log was overwritten, so its cause isn't confirmed. **1.0 gave +0.3 to +0.6 ms on SDI in 8 of 8.** That is too few runs to say 1.0 is better: it slips too, at 59.94 (above).
+- **NDI at 23.976:** 4 of 12 runs failed the 5 ms limit between SDI and the computer, by 5.7, 8.6, 9.5 and 26.3 ms (the last after a picture slip on both tries). The two outputs are read one after the other, and Manifold's running estimate of the
+  sender's timing moves in between; that part is the check's limit, not a proven fault in the sound.
+- **Until this is fixed, one failure on these rows needs three repeats before it counts against a change.** Don't widen the limits.
+- **Proposed fix:** the picture slip's own fix (medium) for SRT. For NDI, read both outputs over the same seconds, or repeat the pair and compare medians (small, test only).
+
 ---
 
 ## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — SRT: the computer's sound swings about ±10 ms around the picture, so one calibration can be 10 ms off
@@ -8725,7 +8797,9 @@ Seen on 3 of 5 H.264 and 2 of 5 HEVC WHEP connections before the sync fix, and 4
 ## ☐ OPEN — NEW 2026-12-26 — Calibrate Sync can miss the flash on a PQ stream when OBS's SDR white is below about 103 nits
 
 The flash is found when the average picture level passes half of full scale (`FlashDetector.threshold`). White at 203 nits in PQ is 0.56 and at 300 nits 0.60, and both are found.
-100 nits is 0.498 and 80 nits 0.479, so neither would be. Worked out, not run. HLG has more room (0.70 at 203 nits). Not fixed.
+100 nits is 0.498 and 80 nits 0.479, so neither would be. HLG has more room (0.70 at 203 nits). Not fixed.
+
+**Confirmed 2026-12-28** (local SRT): PQ white at 100 and at 80 nits gave no flash at all. PQ and HLG at 203 nits each gave a figure. **Proposed fix (small):** judge the flash against the picture's own recent range, not a fixed half of full scale.
 
 ---
 
@@ -9243,7 +9317,25 @@ findings re-examined").**
 
 ---
 
-## ☐ OPEN 2026-10-05 — CHECK BEFORE RELEASE — DeckLink SDI: every timeline-slider click stages a scrub frame stamped pts 0 on SDI
+## ☐ OPEN 2026-10-05, ANSWERED 2026-12-28 — CHECK BEFORE RELEASE — A click on the timeline can put one wrong picture on SDI (H.264)
+
+**Answer: the picture is wrong, not only its timestamp.** Not fixed. Numbered pictures read off the wire, 8 clicks a run, ten runs of each case on `f2f9134`:
+
+| H.264 MOV | Clicks | Wrong picture | Old picture back after the new one |
+|---|---|---|---|
+| 23.976, playing | 80 | 24 (30%) | 0 |
+| 23.976, paused | 80 | 14 (18%) | 0 |
+| 59.94, playing | 80 | 7 (9%) | 4 (5%) |
+| 59.94, paused | 80 | 0 | 0 |
+
+- Each lasts one picture. It is always a keyframe (0, 48, 192, 336, 480, 768), usually the one nearest the click; picture 0 appears only at the first click while playing.
+- **ProRes MOV and DNxHR MXF:** none, playing or paused. Every ProRes and DNxHR picture is a keyframe.
+- **Cause:** `AVPlayerScrubProducer.decode` seeks with unlimited tolerance, so it returns the nearest keyframe. That is right for a drag. A click goes through the same path, and the keyframe reaches the
+  card before the exact picture does.
+- **Proposed fix (small):** seek exactly for a click, or keep the scrub picture off SDI until a drag has moved. Dragging stays as it is. Needs the file-identity check.
+
+**As first recorded:**
+
 
 **Found verifying the SDI underrun fix (`AUDIO_RESAMPLER_DESIGN.md` §19.12, "Implemented"). Kept
 separate from the seek gap above (Robbie, 2026-10-05).** Pre-existing: the scrub path is untouched by

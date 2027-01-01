@@ -175,6 +175,9 @@ When the deployment target is next raised, add the same rule as Graviton-Release
   on the computer. About 5 minutes a rate, one guarded launch per source; tell Robbie first. No sound on either output is a failure.
   A fix proved on files is not proved on live sources: `a8bb0b8` fixed file sync on SDI and silenced NDI there from 0.9.3 to 1.0.
   Limits: `scripts/live-sync/README.md`. Never widen one without the measurement that justifies it.
+- **SRT and WHEP are never slower than 1.0** (Robbie, 2026-12-28): the time from the sender to the window, and from the sender to SDI, on the
+  local server. `scripts/live-sync/run.py` measures both and fails a stream over 1.0's figures. It catches about 10 ms in the window and a frame
+  on SDI. A change that could add less than that is compared with 1.0 over at least 12 connections a build. 1.0's figures change only if 1.0 is measured again.
 - The renderer carries two sets of colour codes. **Source codes** (`source*Code`, what the source is)
   change only through `MetalVideoRenderer.setSourceColorSpace` (and a live teardown only through
   `SavedDisplayProviders.restore`, which clears it). They drive the Source line, an override's decode

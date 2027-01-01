@@ -61,6 +61,7 @@ READERS = {
     "decklink-loopback/linkpace.sh": "decklink-loopback/linkpace.sh",
     "verify-4e1.sh": "verify-4e1.sh",
     "live-sync/run.py": "live-sync/run.py",
+    "live-sync/delay.py": "live-sync/run.py",
 }
 # Not readers: they name a tag without reading a log.
 NOT_READERS = {

@@ -9,12 +9,14 @@ STANDING CHECK (CLAUDE.md): run it for any change to live audio, SDI audio or th
   scripts/live-sync/run.py --build .build-cc     a Profile build folder under the repo root (the default)
 
 Exit 0 only if every row passes. NO SOUND IS A FAILURE, on either output, and so is a check that could not be made.
+SRT and WHEP also fail if a picture takes longer than it did in 1.0 to reach the window or SDI (delay.py).
 Needs: a DeckLink whose output 0 is cabled to its own input 0, ffmpeg, the NDI SDK and runtime, and MediaMTX in
 $MEDIAMTX_DIR. Limits, what each figure is and what it is not: README.md beside this file.
 
 One guarded launch per source, by absolute path; quit by PID through manifold-proc.sh; no keystrokes; streams are local.
 """
 import argparse, json, os, re, statistics, subprocess, sys, time
+import delay
 
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(os.path.dirname(HERE))
 CODE = os.environ.get('CODE_ROOT', os.path.expanduser('~/Code'))
@@ -40,6 +42,17 @@ LIMITS = {
     'whep':      dict(clip=None, sdi=None, computer=None, agree=5.0),
     'whep-hevc': dict(clip=None, sdi=None, computer=None, agree=5.0),
 }
+# Sender to window and sender to SDI, ms, on 1.0 (4c69775), measured on this Mac with this script's own senders, 2026-12-28.
+# Robbie's rule: SRT and WHEP are never slower than 1.0. These change only when 1.0 is measured again.
+BASE_1_0 = {     # rate: {source: (window, the median connection; SDI, the fastest connection)}
+    '23.976': {'srt': (655, 819), 'whep': (498, 651)},
+    '24':     {'srt': (654, 815), 'whep': (501, 656)},
+    '25':     {'srt': (657, 807), 'whep': (495, 654)},
+    '29.97':  {'srt': (631, 772), 'whep': (487, 612)},
+    '59.94':  {'srt': (574, 639), 'whep': (473, 528)},
+}
+BASE_1_0_AS = {'whep-hevc': 'whep'}     # 1.0 did not play HEVC over WHEP: it is held to H.264's figure
+SLOWER = 10.0       # the spread between connections of one build. SDI is also allowed one frame: which card frame a connection lands on is chance
 SANE = 150.0        # WHEP: past this on either output is wrong whoever sent it
 MIN_PAIRS = 5       # flash and beep pairs a figure needs
 QUIET = 0.0005      # 1 kHz level under which the wire is silent
@@ -105,11 +118,12 @@ class Senders:
         if push:
             if not os.path.exists(f'{MTX}/mediamtx'): sys.exit(f'no mediamtx in {MTX}: set MEDIAMTX_DIR')
             self.start('mediamtx', f'{MTX}/mediamtx', f'{HERE}/mediamtx.yml'); time.sleep(1)
-        for s in push:
-            sound = ['aac'] if s == 'srt' else ['libopus']
-            self.start(s, 'ffmpeg', '-v', 'error', '-nostdin', '-re', '-stream_loop', '-1', '-i', f'{f}-{"hevc" if s == "whep-hevc" else "h264"}.mkv',
-                       '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-c:a', *sound, '-ac', '2', '-b:a', '192k', '-f', 'mpegts',
-                       f'srt://127.0.0.1:{SRT_PORT}?streamid=publish:{s}&pkt_size=1316')
+        self.taps = {}
+        for k, s in enumerate(push):
+            sound = ['aac'] if s == 'srt' else ['libopus']; clip = f'{f}-{"hevc" if s == "whep-hevc" else "h264"}.mkv'
+            self.taps[s] = delay.Tap(clip, delay.TAP_PORT + k)
+            self.start(s, 'ffmpeg', '-v', 'error', '-nostdin', '-re', '-stream_loop', '-1', '-i', clip, '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-c:a', *sound, '-ac', '2', '-b:a', '192k',
+                       *delay.tee(f'srt://127.0.0.1:{SRT_PORT}?streamid=publish:{s}&pkt_size=1316', delay.TAP_PORT + k))
         if 'hls' in sources: self.start('http', sys.executable, '-m', 'http.server', str(HLS_PORT), '--bind', '127.0.0.1', '-d', FIX)
         if 'ndi' in sources: self.start('ndi', f'{TOOLS}/ndisend', f'{f}.uyvy', f'{f}.f32', str(n), str(d), NDI_NAME)
         self.dial = {'ndi': f'ndi://{NDI_NAME}', 'hls': f'http://127.0.0.1:{HLS_PORT}/{rate}-hls/a.m3u8',
@@ -127,6 +141,7 @@ class Senders:
         for _, p in self.p:
             try: p.wait(10)
             except subprocess.TimeoutExpired: p.kill()
+        for t in getattr(self, 'taps', {}).values(): t.stop()
 
 
 def session(build, source, rate, dial, label):
@@ -158,8 +173,10 @@ def session(build, source, rate, dial, label):
 
     def wire(name, seconds):
         w = f'{OUT}/{label}-{name}'
-        sh(CAPTURE, '--device', '0', '--seconds', str(seconds), '--marks', w + '.marks', '--audio', w + '.raw', '--luma', '--label', name, t=seconds + 30)
+        _, said = sh(CAPTURE, '--device', '0', '--seconds', str(seconds), '--marks', w + '.marks', '--audio', w + '.raw', '--luma', '--label', name, t=seconds + 30)
+        with open(w + '.cap', 'w') as f: f.write(said)
         r = json.loads(sh(f'{TOOLS}/onset', w)[1] or '{"error": "no capture"}')
+        r['seen'] = delay.on_wire(w) if os.path.exists(w + '.marks') else []
         for e in ('.raw', '.marks'):
             if os.path.exists(w + e): os.remove(w + e)
         if 'error' in r or not r['pictures']: raise RuntimeError(f'nothing captured from the SDI input ({name})')
@@ -192,7 +209,7 @@ def session(build, source, rate, dial, label):
             now = len(re.findall(r'\[NDI\] picture held', read()))
             if now != held: held, since = now, time.time()
             time.sleep(.5)
-        sdi = wire('sdi', 9)
+        steady = len(read()); sdi = wire('sdi', 9)
         ax('pick', '0', 'DeckLink Output Options', 'Computer')
         wait(r'audio destination → computer', 5, 'the sound did not move to the computer')
         time.sleep(3); mark = len(read()); other = wire('computer', 9); text = read()
@@ -201,7 +218,7 @@ def session(build, source, rate, dial, label):
         sh(PROC, 'quit', pid)
         try: p.wait(20)
         except subprocess.TimeoutExpired: p.terminate(); print(f'  {label}: PID {pid} did not quit in time and was terminated')
-    return dict(sdi=sdi, other=other, computer=heard(text, mark), text=read())
+    return dict(sdi=sdi, other=other, computer=heard(text, mark), window=delay.in_window(text, steady), text=read())
 
 
 def heard(text, start):
@@ -217,6 +234,19 @@ def heard(text, start):
         b = min(beeps, key=lambda x: abs(x - due))
         if abs(b - due) < 0.45: out.append((b - due) * 1e3 - 2.5)    # the probe fires at the half-amplitude point, as onset.cpp
     return out, drawn
+
+
+def delays(source, r, rate, tap):
+    """→ sender to window, sender to SDI (medians, ms), what fails. A delay that could not be read is a failure, not a pass."""
+    base = BASE_1_0[rate].get(BASE_1_0_AS.get(source, source))
+    out, bad = [], []
+    frame = 1000 / float(rate)
+    for name, seen, limit in (('window', r['window'], base[0]), ('SDI', r['sdi']['seen'] + r['other']['seen'], base[1] + frame)):
+        d = tap.delays(seen); x = statistics.median(d) if len(d) >= MIN_PAIRS else None; out.append(x)
+        if x is None: bad.append(f'no delay to {name} could be read ({len(d)} flashes)')
+        elif x > limit + SLOWER: bad.append(f'SLOWER THAN 1.0: {x:.0f} ms to {name}, the limit is {limit + SLOWER:.0f}')
+    if tap.lost: bad.append(f'the delay check lost {tap.lost} of the sender\'s packets')
+    return out[0], out[1], bad
 
 
 def judge(source, r, rate):
@@ -255,19 +285,23 @@ def main():
     if not os.path.exists(f'{REPO}/{o.build}/Build/Products/Profile/Manifold.app'): sys.exit(f'no Profile build in {o.build}')
     prepare(o.rate, sources)
     senders, rows, failed = Senders(o.rate, sources), [], 0
-    print(f'{o.build} at {o.rate}p · beep minus flash, ms, + = sound late\n{"":10} {"SDI":>8} {"computer":>9}', flush=True)
+    print(f'{o.build} at {o.rate}p · beep minus flash, ms, + = sound late\n{"":10} {"SDI":>8} {"computer":>9}   sender to window, to SDI', flush=True)
     try:
         for source in sources:
             for attempt in (1, 2):
                 label = f'{o.rate}-{source}' + ('' if attempt == 1 else '-again')
-                try: s, c, bad, note, slipped = judge(source, session(o.build, source, o.rate, senders.dial.get(source), label), o.rate)
+                w = d = None
+                try:
+                    r = session(o.build, source, o.rate, senders.dial.get(source), label); s, c, bad, note, slipped = judge(source, r, o.rate)
+                    if source in senders.taps: w, d, slow = delays(source, r, o.rate, senders.taps[source]); bad += slow
                 except RuntimeError as e: s = c = None; bad, note, slipped = [str(e)], [], False
                 # A picture slip during the measurement is a known fault of its own (docs/BUGS.md): one more try, never for silence.
                 if attempt == 1 and slipped and bad and not any('NO SOUND' in b for b in bad): print(f'{source:10} a picture slip spoiled the run ({"; ".join(bad)}); once more', flush=True); continue
                 break
             failed += bool(bad); f = lambda x: f'{x:+8.1f}' if x is not None else '       -'
-            print(f'{source:10} {f(s)}  {f(c)}  {"FAIL: " + "; ".join(bad) if bad else "pass"}{"  (" + "; ".join(note) + ")" if note else ""}', flush=True)
-            rows.append(dict(source=source, sdi=s, computer=c, fail=bad, note=note))
+            g = f'{w:7.0f} {d:7.0f}  ' if None not in (w, d) else ' ' * 17
+            print(f'{source:10} {f(s)}  {f(c)}  {g}{"FAIL: " + "; ".join(bad) if bad else "pass"}{"  (" + "; ".join(note) + ")" if note else ""}', flush=True)
+            rows.append(dict(source=source, sdi=s, computer=c, to_window=w, to_sdi=d, fail=bad, note=note))
             time.sleep(2)
     finally: senders.stop()
     json.dump(dict(build=o.build, rate=o.rate, when=time.strftime('%Y-%m-%d %H:%M'), rows=rows), open(f'{OUT}/{o.rate}.json', 'w'), indent=1)
