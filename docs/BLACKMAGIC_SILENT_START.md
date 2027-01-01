@@ -1,8 +1,9 @@
-# Scheduled playback: embedded audio sometimes never starts while the same sub-device's input is open (DeckLink 8K Pro, 1080p59.94)
+# Scheduled playback: embedded audio sometimes never starts, and a short timestamped write is appended (DeckLink 8K Pro)
 
 For Blackmagic Design developer support. Written 2026-11-11 by Graviton (Manifold, a macOS playback app). Measurements are ours, taken
-on an SDI loop with a capture tool built on the same SDK. Internal reference: `CARD_CLOCK_FINDINGS.md` §10.23–§10.26. Revised 2026-11-12:
-the failure has so far appeared only while the same sub-device's SDI input was open.
+on an SDI loop with a capture tool built on the same SDK. Internal reference: `CARD_CLOCK_FINDINGS.md` §10.23–§10.26. Revised 2026-12-31:
+the failure also happens with the sub-device's input closed (we wrote the opposite on 2026-11-12), a start can recover with a steady
+offset, and a second behavior was found: timestamped audio written near the queue's end is appended (*A second finding*, below; §10.32).
 
 ## System
 
@@ -44,7 +45,8 @@ about 3 s later, with video playing throughout on the host.
 ## The symptom
 
 At 1080p59.94, while a capture client holds **the same sub-device's SDI input** open, about 1 output start in 40 (2.8 %) accepts the
-audio and never plays any of it. With the input closed we have not seen it in 408 starts.
+audio and never plays any of it. With the input closed it is rarer, but it happens: 2 cases so far (*Input closed*, below), after none
+in the 408 starts measured here.
 
 - `StartScheduledPlayback` returns `S_OK`, and the picture plays normally: every frame completes, with no late and no dropped frames.
 - `RenderAudioSamples` keeps being called at its normal rate (about 600 calls in the 12 s session).
@@ -80,16 +82,25 @@ all 59.94 runs, open 10 in 355 against closed 0 in 408 (p = 0.0004). At a true c
 **Opening the input during a session did not trigger it.** In the last row, the input was opened 4 s after each output start and
 closed 6 s later, 2 s before the next stop, so every start ran with the input closed. In all 100 sessions where it was opened during
 playback, the embedded audio already playing carried on: sound from the first received sample, no gap of 1 ms or more, and the audio queue was
-never seen to stop draining. Every start after such a session was normal (0 in 102). So far the failure needs the input open **at the
-moment the output starts**. 102 starts cannot rule out a smaller effect of an earlier open: at 2.3 % per start, 0 in 102 happens 9 %
+never seen to stop draining. Every start after such a session was normal (0 in 102). 102 starts cannot rule out a smaller effect of an earlier open: at 2.3 % per start, 0 in 102 happens 9 %
 of the time.
+
+**Input closed (added 2026-12-31).** The failure does not need the input open. In December's runs, with Desktop Video 16.6.0, two output
+starts consumed nothing although no input was open anywhere when the output started (our capture tool opened it seconds later): one at
+1080p59.94 and one at 1080p29.97, in about 1,400 logged starts of several kinds. A small program of ours, without Manifold, then made
+about 1,900 readable starts with the input closed (1080p59.94 and 1080p29.97) and saw none. So an open input makes the failure more
+likely; it is not its condition.
+
+**After those two, the next start had a steady offset.** We restarted the whole output, as always. The audio then played, but at a
+consumption point +395 samples (59.94) and +786 samples (29.97) off the video stream time, for the whole session. Three
+`FlushBufferedAudioSamples` and reschedules did not clear it in either case. Measured on the wire at 59.94: 7.6 ms early.
 
 On this card an open input also moves the output's clock, by up to about ±125 ppm, while it is open. We do not know whether that or
 the open input itself is what matters.
 
 The silent starts are not tied to where in the card's frame Start was called. A related, rarer variant has been seen twice in first
-sessions, both with the input open: the audio started, but at a consumption point 386 and 989 samples off the video stream time, and
-stayed there for the session. Neither has recurred since the sequence changes below.
+sessions, both with the input open, and twice after a silent start with it closed (above): the audio started, but at a consumption point 386 and 989 samples off the video stream time, and
+stayed there for the session. The first two have not recurred since the sequence changes below.
 
 ## What we tried
 
@@ -100,8 +111,8 @@ stayed there for the session. Neither has recurred since the sequence changes be
   `GetScheduledStreamTime`. The flush left 5,999 samples queued, and the count then stayed at 5,999 through three such attempts.
   No audio played.
 - **A full stop and start of the output.** This has revived the audio every time. It is our recovery now, at the cost of a
-  visible restart of the picture. In all 8 silent starts we have logged, the next full start played audio
-  normally. That includes the one natural silent start since we made the restart automatic.
+  visible restart of the picture. In the 8 silent starts logged by 2026-11-11, the next full start played audio
+  normally. In the 2 of December with the input closed, it played with a steady offset (above).
 - **When that stop and start are back to back** (the start begun within a few milliseconds of `DisableVideoOutput` and the
   release), we found a second failure, at 1080p23.976 while video plays: the new session's queued audio is gone within ~20 ms
   of `StartScheduledPlayback` (`GetBufferedAudioSampleFrameCount` reads 0, or ~3,800 short, while the stream time has advanced
@@ -116,12 +127,29 @@ stayed there for the session. Neither has recurred since the sequence changes be
   Since 2026-11-12 our file playback, in the configuration under test, prerolls 80 ms of audio, or the 4 video frames' duration if
   that is longer (167 ms at 1080p23.976).
 
+## A second finding: a timestamped write near the queue's end is appended, whatever its timestamp (2026-12-31)
+
+Same card, Desktop Video 16.6.0, `bmdAudioOutputStreamTimestamped`, 48 kHz, playback running. We correct audio already queued by
+scheduling a second write over it: the card adds the two, which is what we need.
+
+**If that write starts within about 480 samples (10 ms) of the end of the queued audio, the card does not add it at its timestamp. It
+puts it after the end of the queue.** `ScheduleAudioSamples` returns `S_OK` with every sample written, `GetBufferedAudioSampleFrameCount`
+grows by the write's length, and every later write, timestamped to follow the old end, then plays late by that length until the output
+is stopped or the queue flushed.
+
+- It depends on where the write starts, not on how long it is: 1,300 samples starting 100 or 300 before the end were appended; a write of
+  any length starting 484 or more before the end never was.
+- Measured with a small program without Manifold, at 1080p23.976, 24, 25, 29.97, 30, 50, 59.94 and 60, with 2, 8 and 16 channels:
+  200–460 samples before the end, essentially always appended; 470–480, sometimes; 484, 488, 492, 500, 520, 560, 640 and 960, never
+  (12 attempts each; 4 or 5 at 59.94).
+- We now start every such write at least 960 samples before the end.
+
 ## Questions
 
-1. **Does having a sub-device's input open (video and audio input enabled, streams started) affect the start of scheduled audio
-   playback on the same sub-device**, in a full-duplex profile? Is this a known issue with `bmdAudioOutputStreamTimestamped` output on
+1. **Why does scheduled audio sometimes not start at all, with the input open or closed, and why does an open input on the same
+   sub-device (video and audio input enabled, streams started) make it more likely**, in a full-duplex profile? Is this a known issue with `bmdAudioOutputStreamTimestamped` output on
    the DeckLink 8K Pro (or with Desktop Video 16.x), where the audio queue is accepted at Start but never consumed?
-2. If an open input is a known factor, is there a supported order: for example, starting the output's streams before the input's, or
+2. Is there a supported order: for example, starting the output's streams before the input's, or
    a call that makes the output's audio engage independently of the input?
 3. Is our sequence correct as written, in particular the audio preroll depth (80 ms against 4 video frames), and calling
    `EndAudioPreroll` from inside `RenderAudioSamples`?
@@ -130,3 +158,6 @@ stayed there for the session. Neither has recurred since the sequence changes be
 5. Is there a state we can read after Start that tells us the audio has engaged, short of watching the buffered count?
 6. Is there a required settle time after `DisableAudioOutput` / `DisableVideoOutput` before the same output is enabled and started
    again (see "back to back" above)?
+7. Is it by design that a timestamped write starting within 10 ms of the queue's end continues the queue instead of being placed at its
+   timestamp? Is that distance fixed, and is there a flag or a call that always honors the timestamp?
+8. After a silent start and a full stop and start, why can the audio play at a steady offset from the video stream time, and what clears it?

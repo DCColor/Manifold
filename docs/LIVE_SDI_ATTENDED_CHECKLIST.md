@@ -55,7 +55,7 @@ Check a box, write the figure beside it, and move the row in `LIVE_SDI_OPEN_CHEC
 ## 6. Card, cables and settings on this Mac (60 min)
 
 - [ ] **Switch output device while playing.** DeckLink Output Options ▸ the other device. Needs a second active output in Desktop Video Setup. *Pass: the old output goes black.*
-- [ ] **100 restarts with an input open on another sub-device.** The mapping is in `ROADMAP_IDEAS.md`. *Pass: sound every time.* Once it is cabled I can run this unattended.
+- [ ] **100 restarts with an input open on another sub-device.** The mapping is in `ROADMAP_IDEAS.md`. *Pass: sound every time, if need be after one restart (the silent start also happens with the input closed).* Once it is cabled I can run this unattended.
 - [ ] **Input open, loop cable out.** Pull the cable from the card's output to its input. I can then measure the clock unattended.
 - [ ] **Main display at 60 Hz.** System Settings ▸ Displays, LG to 60 Hz. I can then measure the SDI delay unattended. *Expected: +8.3 ms.*
 - [ ] **Display sleep.** Lock Screen ▸ turn display off after 1 minute, then play a file to SDI for 5 minutes. *Pass: SDI never stops.* Put the setting back.

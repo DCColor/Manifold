@@ -1516,7 +1516,7 @@ All three fixes have a DEBUG switch back to the old sequence, `MANIFOLD_SDI_AUDI
 - **2, C6 from the first showings** (`latchCad`, `observeCad`). Each first showing at slot i bounds the picture's line: `phi ≥ pts − i × card frame`, and `< that + a card frame` when the slot before showed an earlier frame. The run keeps the intersection. A frame shown before its sound (phi under the lower bound by more than 2 samples) moves the line up at once. Frames shown a slot later than the line says (at or past the upper bound) move it down on the second in a row. **Rebuilt after the main chain** with two changes (below): a frame more than a card frame off the line is ignored, and the queue is rewritten only when D moves by more than 4 samples (0.083 ms).
 - **3, slot 67** (`MetalVideoRenderer.swift`, `deckLinkPullSlotLocked`): a slot offset enters the 64-slot timeline only from a paced pull (`host − last pull > card frame / 2`). §10.23's proposed fix as written.
 - **4, seek audio** (`FrameEngine.swift`, `beginReading`, AVFoundation path): the audio read starts at the landing frame's time (`min(start, that frame's pts)`); the clock stays at the target. The libav path already armed at the frame's time.
-- **5, an edge appended by the card** (`rewriteFrom`): the queued count after a rewrite is compared with before; grown by more than half the rewrite logs `!! edge (…) APPENDED by the card` and counts it. No correction. The rewrite's lower limit is now also the stream's first scheduled sample (needed after a start restart: an edge below it gave a false APPENDED in the smoke).
+- **5, an edge appended by the card** (`rewriteFrom`; cause found and fixed 2026-12-31, §10.32): the queued count after a rewrite is compared with before; grown by more than half the rewrite logs `!! edge (…) APPENDED by the card` and counts it. No correction. The rewrite's lower limit is now also the stream's first scheduled sample (needed after a start restart: an edge below it gave a false APPENDED in the smoke).
 - **6, the flaky test** (`SenderReportSlopeCrossCheckTests`): `emitWindow` (`LiveAudioResampleSteering.swift:1703-1712`) hands each window to the concurrent global utility queue, so windows can arrive out of order. The test now waits for every companion line (5 s deadline) and checks the earliest by elapsed time. Before: 5 of 40 failed under 32 busy loops. After: 40 of 40 under load, the class 21 of 21, the full suite 975 of 975 twice.
 
 #### Results
@@ -1740,9 +1740,13 @@ It guards, records the card (`probe`) and the Mac (`sw_vers`, model), then runs 
 - Every start after such a session was normal: 0 in 102. At open's 2.3 %, 0 in 102 happens 9 % of the time, so a smaller after-effect of an earlier open is not ruled out.
 - `mid21` had 7 `DeckLink D3: !! Dropped at frame 4` lines against 3–4 in each closed run (`nc17`: 9). All 7 are in a start sequence, after that session's capture had closed, which is the known start-time drop of frame 4, scheduled before the picture moves (§6 here; `DISPLAY_LINK_PER_WINDOW_PLAN.md` §7.9), not the opens.
 
+**Corrected 2026-12-31 (§10.32): the silent start does not need the input open.** Two happened with it closed at Start. An open input makes it more likely. The reading below is what these runs alone showed.
+
 **Reading.** On this card, profile `1dfd` (full duplex), driver 16.4, the silent start has so far needed **the same sub-device's input open at the moment the output starts**. Whether it is the open input itself or the clock movement an open input causes (§5) is UNKNOWN; the two cannot be separated with this rig. Manifold never opens a DeckLink input (no `IDeckLinkInput` use in `App/` or `Packages/`), but a user's other application (Resolve, Media Express, a capture tool) could. `BLACKMAGIC_SILENT_START.md` is rewritten around this question. The recovery stays: it costs nothing when no start is silent. Desktop Video 16.5 and the other system's run (capture closed by design) are still to come; a 16.5 before/after now needs capture open to have anything to compare. (Follow-up 6: the 16.5 before/after is dropped.)
 
 #### Follow-up 6: decision on the silent start, 2026-11-12
+
+**Superseded in part, 2026-12-31 (§10.32): the first two points below are wrong.** The silent start also happens with the input closed, so it is not a test-rig condition and a user can meet it. And the recovery's own start can play the sound at a steady offset, which Manifold now allows for.
 
 **Decided (Robbie, 2026-11-12):**
 - **The silent start needs the card's input open at output start:** 0 in 408 starts with the input closed (`nc17-5994`, `nc21a/b/c-5994`) against 7 in 303 with it open (`rs-5994`, `rs14-5994`, `rs15-5994-pv`), 3 in 52 on the same build (`rs20-5994`).
@@ -2039,8 +2043,8 @@ Build `fu9`, Robbie at Audio Hijack. Recording `~/Code/_scratch/manifold-1c-wire
 - **By ear (W6's audibility):** at each of the four output restarts Robbie heard the noise, a pause, then the noise again, with no other glitch.
   Stage 2's lines put the pause at 83.5–94.7 ms after each move, each start with the SDI picture.
 - **Silent starts:** with Audio Hijack holding the DeckLink input open, every output start after the first was a silent start (§10.26).
-  The recovery restarted 3 times, then gave up for that session (the SDI sound off its picture or silent). This is follow-up 6's rig
-  condition (input open at output start). It does not touch the Mac's sound at Computer, but it means method A's run must stay
+  The recovery restarted 3 times, then gave up for that session (the SDI sound off its picture or silent). This is follow-up 6's
+  condition (input open at output start; not the only one, §10.32). It does not touch the Mac's sound at Computer, but it means method A's run must stay
   within the first output session.
 
 #### Method A, second attended run (`ah3-5994`), 2026-11-14 00:17–00:24: the DeckLink CoreAudio input is silent
@@ -2283,7 +2287,7 @@ Not covered unattended: the card's look on a monitor (by eye on the FSI), the ou
 
 #### Decisions and attended checks (Robbie, 2026-11-14, release prep)
 
-- **Appended edges: logged only for 0.9.3; on the post-release list** (`docs/BUGS.md`, *Appended run-end edges*). The card occasionally
+- **Appended edges: logged only for 0.9.3; on the post-release list** (`docs/BUGS.md`, *Appended run-end edges*). (Cause found and fixed 2026-12-31, §10.32.) The card occasionally
   plays up to ~58 ms of queued sound past a Pause (`!! edge (…) APPENDED by the card`; chain 27 `dflt-sdi-5994`, chain 28 `ao51-5994`
   and `ao48-2398`, three in chain 30, f20 before). No correction rule in 0.9.3. **§10.24 decision 5 is closed this way.**
 - **The audio-only card, by eye (Robbie), over HDMI to his ATEM:** at 2160p23.98 (the ATEM down-converting) and at 1080p: correct.
@@ -2294,3 +2298,112 @@ Not covered unattended: the card's look on a monitor (by eye on the FSI), the ou
 - **Fixtures:** the audio-only fixtures (`~/Code/_scratch/manifold-1c-wire/fixtures/ao*`) are kept until 0.9.3 ships, then deleted.
 - **Roadmap, after 0.9.3** (`docs/ROADMAP_IDEAS.md`, *Audio-only files: output-mode menu wording and memory*): word the disabled item
   "Follow source — no video in this file", and remember the last output mode chosen for audio-only files if it does not already.
+
+### 10.32 File sound up to 10 ms off at Play: the card appends a rewrite near its queue's end, 2026-12-31
+
+Asked by Robbie: file sound on SDI must be in sync on every start. On `a1b75d7`, 29.97 files read 4 to 10 ms off on some starts and a
+59.94 file read 7.6 ms early once. Two separate faults. Both are older than 1.0, and both are fixed here. Desktop Video 16.6.0.
+
+#### Fault 1: a rewrite that starts within 10 ms of the queue's end is appended
+
+`rewriteFrom` replaces sound already queued by scheduling (desired − history) over it, which the card adds (§10.1). **If that write starts
+within about 480 samples of the end of the queue, the card does not add it: it puts it after the end, whatever its timestamp and length.**
+Every write after that plays late by its length, until the output stops or the next Play's rewrites move the queue again. This is also
+§10.24 item 5, "appended edges". Until now the log counted it and nothing corrected it.
+
+**The limit**, by a small program without Manifold (append count against how far from the queue's end the write starts):
+
+| Start, samples before the end | Result |
+|---|---|
+| 200–460 | essentially always appended, at all eight rates |
+| 470–480 | sometimes |
+| 484, 488, 492, 500, 520, 560, 640, 960 | never: 0 of 12 each (0 of 4 or 5 at 59.94) |
+
+Same with 8 and 16 channels. Length does not matter: 1,300 samples starting 100 or 300 before the end were appended.
+
+**Why only 29.97 and 30 at Play.** The first picture that moves sets where the sound starts, and the queue is about 60 ms deep then:
+
+| Rate | Play's rewrite starts, samples before the end (40 Plays each) | Under 480 |
+|---|---|---|
+| 23.976, 24, 25 | not queued yet, so no rewrite | 0 |
+| 29.97 | 3 to 640, or not queued yet (9 of 40) | 19 |
+| 30 | 36 to 580, or not queued yet (15 of 40) | 17 |
+| 50 | 978 to 1,408 | 0 |
+| 59.94 | 1,289 to 2,195 | 0 |
+| 60 | 1,332 to 2,242 | 0 |
+
+**Every place that rewrites queued sound goes through `rewriteFrom`, so all could be hit:** the latch at Play, after a seek and after a
+loop's wrap; the run's end at Pause, seek, step, shuttle, wrap and end of file; mute and destination changes; filling in sound that came
+late; a held first picture; and the line's corrections at a rate mismatch. `a1b75d7`'s live slip recovery cannot: it moves where new
+sound is read from and never rewrites what is queued.
+
+**1.0 against `a1b75d7`.** The first runs had `a1b75d7` late more often (18 of 38 against 7 of 38). It was chance: with the builds taking turns
+over 140 Plays each at 29.97, 1.0 was over 2 ms off on 40 and `a1b75d7` on 43. Whether a Play is late depends on where it lands against
+the card's frames. The live SDI fix does not change it.
+
+**The start itself was damaged too.** With every sample of the sound numbered, 10 Plays of 1.0 at 29.97 carried 5,312 wrong samples in 614 pieces,
+also on Plays that ended in sync.
+
+#### The fix for fault 1
+
+- **A rewrite starts at least 960 samples (20 ms) before the queue's end**, twice the limit, with zeros up to the edge: added, they change
+  nothing. It is one write, never in pieces. A queue too short for that is first topped up with a plain write. No delay is added.
+- **If the card appends one anyway**, the queue's end shows it at once. `undoAppend` takes the queue as it really is and lays the difference
+  over all of it, from 1 ms past the card. No flush, no gap, the picture untouched.
+- **On live sources**, `checkQueueEnd` compares the card's queue end with Manifold's at each callback, and takes the card's if they differ
+  three times running.
+
+#### Fault 2: the silent start, and the offset after it
+
+**The silent start does not need the card's input open.** §10.26's follow-ups 5 and 6 concluded that it does; they were wrong. Two happened
+with the input closed at Start (a 59.94 file and WHEP at 29.97, December). An open input makes it more likely: a program without
+Manifold made about 1,900 readable starts with it closed and saw none.
+
+Manifold then restarts the output, as designed. **In both of those cases the sound came back at a steady offset** (+395 samples at 59.94, 7.6 ms
+early on the wire; +786 at 29.97). Three flushes did not clear either, the bridge gave up, and only live sources allowed for it.
+
+**The fix:** an offset of up to 100 ms that reads the same twice, 10 ms apart, is allowed for at once: every write's timestamp moves by it
+(`cardTime`), and sound already queued is rewritten in place. Files and live, no flush, no second picture restart. A larger offset still gets
+the three flushes first.
+
+#### Results
+
+Files on the fix, against the picture. The wire reads 0.2 to 0.8 ms on a good start, whatever the build. Late means over 2 ms.
+
+| Rate | 1.0, late | `a1b75d7`, late | Fix, late |
+|---|---|---|---|
+| 23.976 | 0 of 40 | 0 of 40 | 0 of 40 |
+| 24 | 0 of 40 | 0 of 40 | 0 of 40 |
+| 25 | 0 of 40 | 0 of 40 | 0 of 40 |
+| 29.97 | **40 of 140** (worst 9.3 ms) | **43 of 140** (9.8 ms) | 0 of 140 |
+| 30 | **26 of 40** (8.9 ms) | **17 of 40** (9.0 ms) | 0 of 40 |
+| 50 | 0 of 40 | 0 of 40 | 0 of 40 |
+| 59.94 | 0 of 132 | 0 of 132 | 0 of 132 |
+| 60 | 0 of 40 | 0 of 40 | 0 of 40 |
+
+Play from the start and from random places in ProRes files, the builds taking turns, the input closed, read from the log (which matched the wire on 80 of 80 checks).
+
+- **Kinds of start, on the fix:** each of ProRes, H.264 with AAC and DNxHR MXF at all eight rates, one each of Play from the start and from the middle, Pause and Play,
+  seek, loop, end of file, and output stop and start: 168 Plays, 512 beeps on the wire, none over 2 ms. One beep read 1.95 ms early (59.94, AAC);
+  the same run repeated twice read 0.47 to 0.64. Not explained.
+- **Natural silent starts on the fix: 3** (50, 59.94 and 60, the input open). Each was restarted once and came back on its picture, with no
+  offset. **The offset itself was only tested by forcing it** (+395, +786 and −500 samples; 32 Plays): all within 0.72 ms on the wire.
+- **Forced appends:** every one was undone (11 of 11 in these runs).
+- **Clicks:** with numbered samples, 0 wrong samples at 23.976, 29.97 and 59.94 over Play, Pause, seek, loop, end of file, output restart, forced appends and forced offsets.
+- **A file whose rate differs from the output's** (23.976, 25, 29.97 and 50 on 59.94; 25 on 50 and on 29.97): the sound is placed the same as at a matched rate. A picture can only
+  change on a card frame, so a single flash there reads up to one card frame off, on every build.
+- **File identity:** 540 of 540 captures identical to `a1b75d7`.
+- **Live:** nothing worse than `a1b75d7`. 12 new connections a build and source at 23.976, 29.97 and 59.94 (28 for SRT at 23.976): sound on SDI within
+  1.3 ms of `a1b75d7`'s on WHEP, SRT and NDI; delay to the window between −0.8 and −0.1 ms and to SDI between −5 and +5 ms, both within the spread. Three-minute runs (OBS for WHEP and SRT): 1 repeat and 5 skips in 13 runs,
+  against 3 and 4. The standing live-sync check passes at 25 and 59.94, all six sources.
+  Two runs on the fix at 59.94 had one 20 ms gap each in the sound (one SRT, one WHEP). The bridge wrote no silence there, so the gap was in the sound received;
+  none came back in 4 more runs of the fix, and earlier builds had the same. OBS's sound over WHEP slides against its picture at 23.976 and 59.94 on both builds, as already known.
+
+#### Not solved, not measured
+
+- Why a start is silent, or comes back with an offset. Asked of Blackmagic (`BLACKMAGIC_SILENT_START.md`).
+- A natural offset on the fix: none came up.
+- Other cards and driver versions: the 480-sample limit is measured on this DeckLink 8K Pro only.
+- Interlaced output and 2160p.
+
+**Test switches** (DEBUG builds): `MANIFOLD_SDI_EDGE_FAULT=short`; `MANIFOLD_SDI_AUDIO_START_FAULT=skew:<n>` and `stall+skew:<n>`.

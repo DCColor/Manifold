@@ -4300,7 +4300,11 @@ within ±0.1 ms, by the build's own timestamps. What it holds it **to** is `K`: 
   microphone, or through the reference monitor and the Scarlett's output on one recorder. Then set `K` (per device if it differs) from
   the measurement and remove this caveat.
 
-## ☐ POST-RELEASE: appended run-end edges — the card plays up to ~58 ms past a Pause
+## ☑ FIXED 2026-12-31: appended run-end edges — the card plays up to ~58 ms past a Pause
+
+**Cause and fix: `CARD_CLOCK_FINDINGS.md` §10.32.** The card appends any write that starts within 10 ms of its queue's end. The same fault put
+file sound late at Play (*File sound on SDI up to 10 ms late*, below). Rewrites now start at least 20 ms before the end, and one that is
+appended anyway is detected and put right. The entry below is the original.
 
 **Decided (Robbie, 2026-11-14): logged only for 0.9.3.** Closes `CARD_CLOCK_FINDINGS.md` §10.24 decision 5 (§10.31, *Decisions and
 attended checks*). Occasionally, when a run ends (a Pause, or a fill at the end of the file), the card **appends** the bridge's rewrite
@@ -6258,11 +6262,13 @@ Gate off, the card dropped 3 frames at one switch, before the flush notice and s
 
 `CARD_CLOCK_FINDINGS.md` §10.23. Gate on, `.build-cc`.
 
+**Corrected 2026-12-31 (§10.32): the silent start does NOT need the card's input open.** Two happened with it closed at Start, so a user can meet it. An open input makes it more likely. Follow-ups 5 and 6 below say otherwise and are superseded on that point; the recovery stays and is needed.
+
 **Follow-up 6, 2026-11-12 (§10.26 "Follow-up 6"): decided (Robbie).** The silent start needs the card's input open at output start: 0 in 408 starts with it closed against 7 in 303 with it open. **Classified as a test-rig condition** (Manifold never opens a DeckLink input; here the capture tool holds the input on the output's sub-device). The automatic recovery stays as the safety net. Not pursued further; the Desktop Video 16.5 before/after is dropped. A sub-device mapping that separates the test input from the output, and 100 restarts on it, are in `docs/ROADMAP_IDEAS.md`, after 0.9.3.
 
 **Follow-up 5, 2026-11-12 evening (§10.26 "Follow-up 5"; chain21; uncommitted):**
 - **Decided (Robbie):** the recovery's 500 ms stop-to-start wait is accepted. The 0.60 ms-early recovered sessions at 23.976 and the non-zero output-stop gap are low-priority open findings, not pursued now (below). No hardware loopback: Stage 2 is verified by software timestamps plus one attended Audio Hijack check (§10.27, revised). Stage 2 waits for Robbie's go.
-- **Silent start: so far only with the card's input open at Start.** Capture closed, 0 in 306 restarts at 59.94 on driver 16.4 (`nc21a/b/c-5994`), 0 in 408 with `nc17`. Capture open: 7 in 303, and 3 in 52 on the same build (`rs20-5994`), p = 0.003. The closed rate's 95 % upper bound is 0.73 %, so it is not shown to be 0. Opening capture mid-session (`mid21-5994`, input closed at every start) interrupted no playing audio in 100 opens and was followed by 0 silent starts in 102. Manifold never opens a DeckLink input, so in the field it needs another application holding the card's input. Open input or the clock movement it causes: UNKNOWN. The recovery stays. `docs/BLACKMAGIC_SILENT_START.md` is rewritten around the question.
+- **Silent start: so far only with the card's input open at Start (wrong, see the correction above).** Capture closed, 0 in 306 restarts at 59.94 on driver 16.4 (`nc21a/b/c-5994`), 0 in 408 with `nc17`. Capture open: 7 in 303, and 3 in 52 on the same build (`rs20-5994`), p = 0.003. The closed rate's 95 % upper bound is 0.73 %, so it is not shown to be 0. Opening capture mid-session (`mid21-5994`, input closed at every start) interrupted no playing audio in 100 opens and was followed by 0 silent starts in 102. Open input or the clock movement it causes: UNKNOWN. The recovery stays. `docs/BLACKMAGIC_SILENT_START.md` is rewritten around the question.
 
 **Follow-up 4, 2026-11-12 (§10.26; chain17–20; uncommitted):**
 - **Output restart while playing: FIXED** (including the silent-start recovery's restart). Two causes: the 200 ms audio preroll kept the queue outside the committed window, so the run latched 1–3 frames after the picture's first move (the "3 frames" at 59.94); and just after an output start the tap led the picture by up to 4.87 s, past its 4 s window, so the run's first samples were gone (the 387 ms at 23.976). Now a file on the card's timeline prerolls 80 ms, or the video preroll's duration if longer (`DeckLinkBridge.mm`, `beginAudioPreroll`), and the tap keeps 8 s (`AudioTapBuffer.swift`). Verified on the wire, gate on: 50 restarts while playing per rate, every one starting at the card's constant position in its frame (26–28 samples at 59.94, 9 at 23.976) at the control offset, 0 samples missing in 169 sessions; 3 natural and 20 injected silent starts (while playing) recovered, the sound after each at its frame's start with nothing lost, and at the control offset except 2 at 23.976 (0.60 ms early, open below) (`rs20-*`).
@@ -6285,13 +6291,13 @@ Gate off, the card dropped 3 frames at one switch, before the flush notice and s
 **Follow-up 2, same day (§10.24; chain14; uncommitted). Status of each item below:**
 - **Silent start: NOT fixed, and in shipped builds.** 1 of 101 restarts at 59.94 gate on, 1 of 51 gate off on the old start sequence (today's path), 0 of 102 at 23.976. The bridge now detects it (`checkStart`) and logs `!! output start`, but flushing and rescheduling does not revive the card (its queue stayed at 5,999 through 3 restarts); only a full output stop and start has. Recovery method: Robbie's decision (§10.24).
 - **Offset start: not seen in 254 starts** (every start gap −2 to +4 samples) after three start-sequence fixes against the SDK manual: EndAudioPreroll after the audio preroll completes, StartScheduledPlayback serialized with RenderAudioSamples, the stop waiting for ScheduledPlaybackHasStopped.
-- **Appended edge: detected, not corrected.** 5 in chain14, all `fill` edges at the end of the file.
+- **Appended edge: detected, not corrected (fixed 2026-12-31, §10.32).** 5 in chain14, all `fill` edges at the end of the file.
 - **C6 late run after a seek: fixed** (the line from the first showings; the 29.97 loop-seek run is exact). **C6 25p first showings:** 1 rewrite of +5 samples in 600 s. Each run's last frame before a Pause or seek can read 9–17 ms early: it is first shown paused, after the run ends (§10.24).
 - **Seek loss in the decode path: fixed.** Three seeks at 59.94 (two loop wraps, one seek to 310) still lose 78–126 samples, from a latch that reaches the card late. Decision pending.
 - **Slot-67 skip: fixed** (0 of 203 restarts). 6 one-frame holds at random slots in 101 gate-on restarts at 59.94 remain, sound following each.
 
-- **The card's audio does not start, or starts offset, at output start.** 5 of 100 restarts while playing at 59.94 (0 of 100 at 23.976): no SDI sound for the session; the callback ran, the card never consumed its 9,600-sample preroll (`!! holding over 1 s`). Same mechanism, partial: the card's audio consumption point sat +989 samples off its video stream time for a whole first session (f-tr-2398: sound +20.35 ms off), and +386 in chain11 (`v-tr-5994-off`, +7.45 ms). Normal sessions: 2–4 samples. Cause UNKNOWN. The bridge can measure it from its own edge lines.
-- **An edge's rewrite was appended by the card, not added** (c6-tr-2398, the first Pause, 1 edge in chain13): 474 samples of sound past the run's end, then their exact inverse. Cause UNKNOWN; detectable from the buffered count.
+- **The card's audio does not start, or starts offset, at output start.** 5 of 100 restarts while playing at 59.94 (0 of 100 at 23.976): no SDI sound for the session; the callback ran, the card never consumed its 9,600-sample preroll (`!! holding over 1 s`). Same mechanism, partial: the card's audio consumption point sat +989 samples off its video stream time for a whole first session (f-tr-2398: sound +20.35 ms off), and +386 in chain11 (`v-tr-5994-off`, +7.45 ms). Normal sessions: 2–4 samples. Cause UNKNOWN; since 2026-12-31 the offset is measured and allowed for (§10.32).
+- **An edge's rewrite was appended by the card, not added** (c6-tr-2398, the first Pause, 1 edge in chain13): 474 samples of sound past the run's end, then their exact inverse. Cause found 2026-12-31: §10.32.
 - **C6: a run after a seek can sit a card frame late** (c6-tr-2997, after the loop seek: −17.26 ms for the run). The line comes from the latch slot's due time, which was a card frame past its pts. Fix direction in §10.23.
 - **C6 at 25p on 59.94:** 90 of 14,949 frames first shown up to 0.18 ms before their sound (line fixed at the latch, picture's due wandering under steering).
 - **Seeks while playing still lose 15–29 samples at 59.94:** the audio reader starts at the seek target, and the landing frame's sound starts before it. Decode path, not the bridge.
@@ -8667,6 +8673,36 @@ Picking a stream with no settings reset it to 0 ms and Auto. A Save after that w
 | File ▸ Open Recent | lists files only; a stream never appears there |
 | NDI: the source already playing | unchanged (its override had been reset too) |
 | SRT to another SRT stream | not refused: it switches, and takes the new stream's settings, as before |
+
+---
+
+## ✅ FIXED 2026-12-31 (on `a1b75d7`, uncommitted) — PRE-EXISTING since 0.9.3 — File sound on SDI up to 10 ms late
+
+**Seen:** at 29.97 and 30, 29 to 65 % of Plays were 2 to 10 ms late on SDI, until the next Play. The computer's sound was right. The
+other rates were not late at Play. A separate, rare fault put a whole output session 7.6 ms early at 59.94.
+
+**Why, two faults** (`CARD_CLOCK_FINDINGS.md` §10.32):
+
+- **The card appends a rewrite that starts within 10 ms of its queue's end**, instead of adding it in place. Everything after it plays late. At
+  29.97 and 30 Play's rewrite often starts there.
+- **After a silent start, the restarted output can play at a steady offset.** Files did not allow for it. The silent start also happens with the card's
+  input closed, so a user can meet it.
+
+**Fixed** (`DeckLinkBridge.mm`): a rewrite starts at least 20 ms before the queue's end; one that is appended anyway is detected and put right; a
+steady start offset is measured and allowed for, for files and live. No added delay, no flush, no picture restart beyond the silent start's own.
+
+| Rate | Late Plays (over 2 ms), 1.0 | `a1b75d7` | Fix |
+|---|---|---|---|
+| 23.976 | 0 of 40 | 0 of 40 | 0 of 40 |
+| 24 | 0 of 40 | 0 of 40 | 0 of 40 |
+| 25 | 0 of 40 | 0 of 40 | 0 of 40 |
+| 29.97 | **40 of 140** (worst 9.3 ms) | **43 of 140** (9.8 ms) | 0 of 140 |
+| 30 | **26 of 40** (8.9 ms) | **17 of 40** (9.0 ms) | 0 of 40 |
+| 50 | 0 of 40 | 0 of 40 | 0 of 40 |
+| 59.94 | 0 of 132 | 0 of 132 | 0 of 132 |
+| 60 | 0 of 40 | 0 of 40 | 0 of 40 |
+
+- **Still open:** why a start is silent (asked of Blackmagic). The offset after one was tested by forcing it only.
 
 ---
 

@@ -418,6 +418,7 @@ static const int64_t kStartSettleFrames = 480;        // measure once 10 ms has 
 static const int64_t kStartTimeoutFrames = 12000;     // 250 ms
 static const int64_t kStartRestartLeadFrames = 960;   // a restarted stream's first sample: 20 ms past the card's position
 static const int kStartMaxRestarts = 3;
+static const int64_t kStartSkewMaxFrames = 4800;      // an offset up to 100 ms is allowed for instead of flushed (natural: 395 and 786)
 
 #ifdef DEBUG
 // Test switches for the output-start check (DEBUG builds only, read once per start; nothing persisted):
@@ -428,8 +429,10 @@ static const int kStartMaxRestarts = 3;
 //                                             "not consuming" branch on a healthy card. Not on a recovery's own start (§10.25),
 //                                             so every injected silent start can be seen recovered.
 //   MANIFOLD_SDI_AUDIO_START_FAULT=gap:<n>    the first measurement reads n samples off: the "offset" branch on a healthy card.
-//   MANIFOLD_SDI_AUDIO_START_FAULT=skew:<n>   every restart's sound really plays n samples early, so the check gives up: the fault
-//                                             seen once in 654 launches (+786 samples).
+//   MANIFOLD_SDI_AUDIO_START_FAULT=skew:<n>   the output's sound really plays n samples early throughout: the fault seen after two
+//                                             natural silent starts (+786 and +395 samples). `stall+skew:<n>`: a silent start first, then
+//                                             that offset on the recovery's own start, as it happened.
+//   MANIFOLD_SDI_EDGE_FAULT=short             rewrites start at their edge, so the card appends the short ones (§10.32): tests the undoing.
 //   MANIFOLD_SDI_AUDIO_PREROLL=video|200      the audio preroll's depth: the video preroll's frames, or 200 ms (§10.25 item 2).
 static bool envIs(const char *name, const char *value) { const char *v = getenv(name); return v && strcmp(v, value) == 0; }
 #endif
@@ -575,6 +578,8 @@ public:
         m_outScratch.assign(maxFrames * m_audio.dlChannels, 0);    // wire layout (padded channels)
         if (m_audio.handed) {   // Stage 1c: what was scheduled where, and the run's sound read ahead of the queue
             m_hist.assign((size_t)kHistFrames * m_audio.dlChannels, 0);
+            m_edgeWas.assign((size_t)kEdgeFrames * m_audio.dlChannels, 0);
+            m_edgeDelta.assign((size_t)kEdgeFrames * m_audio.dlChannels, 0);
             m_pre.assign((size_t)kPreFrames * m_audio.srcChannels, 0);
             m_preKey.assign((size_t)kPreFrames, -1);
             m_preRun.assign((size_t)kPreFrames, 0);
@@ -588,13 +593,22 @@ public:
             m_audioStreamFrames = m_audioOrigin = 10 * (int64_t)m_audio.sampleRate;
         }
         if (const char *f = getenv("MANIFOLD_SDI_AUDIO_START_FAULT"); f && strncmp(f, "gap:", 4) == 0 && !m_outputRestart) m_faultGap = atoll(f + 4);
-        if (const char *f = getenv("MANIFOLD_SDI_AUDIO_START_FAULT"); f && strncmp(f, "skew:", 5) == 0) m_faultGap = m_faultSkew = atoll(f + 5);
+        if (const char *f = getenv("MANIFOLD_SDI_AUDIO_START_FAULT"); f) {
+            // The card's whole stream really plays n samples early: on every start, or (`stall+skew`) only on the recovery's start.
+            if (strncmp(f, "skew:", 5) == 0) m_faultSkew = atoll(f + 5);
+            if (strncmp(f, "stall+skew:", 11) == 0) {
+                if (m_outputRestart) m_faultSkew = atoll(f + 11);
+                else m_audioStreamFrames = m_audioOrigin = 10 * (int64_t)m_audio.sampleRate;
+            }
+            if (m_faultSkew > 0) m_audioStreamFrames = m_audioOrigin = m_faultSkew;
+        }
+        m_faultShortEdges = envIs("MANIFOLD_SDI_EDGE_FAULT", "short");   // rewrites start at their edge, as before §10.32: the card appends the short ones
         // §10.26: a start that consumed normally is handed to the silent-start recovery anyway, so the whole-output restart is exercised
         // without `stall`'s preroll 10 s ahead (whose ~470,000 queued samples the stop has to discard).
         if (envIs("MANIFOLD_SDI_AUDIO_START_FAULT", "recover") && !m_outputRestart) m_faultRecover = true;
-        if (m_legacyStart || !m_recoverStart || m_audioOrigin || m_faultGap || m_faultRecover || getenv("MANIFOLD_SDI_AUDIO_PREROLL"))
+        if (m_legacyStart || !m_recoverStart || m_audioOrigin || m_faultGap || m_faultSkew || m_faultRecover || getenv("MANIFOLD_SDI_AUDIO_PREROLL"))
             fprintf(stdout, "[SDI-AUDIO] test switches: start %s, recovery %s, fault %s, preroll %s\n", m_legacyStart ? "LEGACY" : "as the SDK",
-                    m_recoverStart ? "on" : "OFF (measure only)", m_audioOrigin || m_faultGap || m_faultRecover ? getenv("MANIFOLD_SDI_AUDIO_START_FAULT") : "none",
+                    m_recoverStart ? "on" : "OFF (measure only)", m_audioOrigin || m_faultGap || m_faultSkew || m_faultRecover ? getenv("MANIFOLD_SDI_AUDIO_START_FAULT") : "none",
                     m_prerollVideoOnly ? "the video preroll's frames" : m_prerollFull ? "200 ms (forced)" : "as production");
 #endif
         m_audioEnabled = true;
@@ -719,12 +733,13 @@ public:
         fprintf(stdout, "[SDI-AUDIO] stopped — latches %llu, run ends %llu (%llu off the line on a timed pull), re-latches %llu, late edges %llu (%lld samples), edges on a deep queue %llu, "
                         "missing %lld samples (%lld filled in later), audio callbacks %llu, rate-mismatch runs %llu (grid fixed at confirm %llu, frames shown before their sound %llu, worst %.1f samples), "
                         "seek starts found by the fine search %llu (%lld samples recovered), lines re-derived from first showings %llu, "
-                        "edges appended by the card %llu, provisional latches moved to a held first frame %llu, re-derived from the next frame %llu, %s\n",
+                        "edges appended by the card %llu (%llu put right), queue topped up for a rewrite %llu, queue ends corrected %llu, provisional latches moved to a held first frame %llu, re-derived from the next frame %llu, %s\n",
                 (unsigned long long)m_latches, (unsigned long long)m_runEnds, (unsigned long long)m_timedEnds, (unsigned long long)m_relatches,
                 (unsigned long long)m_lateEdges, (long long)m_lateEdgeFrames, (unsigned long long)m_deepEdges, (long long)m_runMissingFrames, (long long)m_filledLate,
                 (unsigned long long)m_audioCallbacks.load(), (unsigned long long)m_cadRuns, (unsigned long long)m_cadGridFixes, (unsigned long long)m_envMisses,
                 m_envWorst, (unsigned long long)m_fineStarts, (long long)m_fineRecovered, (unsigned long long)m_cadRederives,
-                (unsigned long long)m_appendedEdges, (unsigned long long)m_provHolds, (unsigned long long)m_provRederives,
+                (unsigned long long)m_appendedEdges, (unsigned long long)m_appendsUndone, (unsigned long long)m_reachTopUps, (unsigned long long)m_endFixes,
+                (unsigned long long)m_provHolds, (unsigned long long)m_provRederives,
                 m_audio.cardTimeline ? "card timeline (gate on)" : "gate off: no runs, the §10.21 loop");
     }
 
@@ -896,9 +911,7 @@ public:
         m_output->GetBufferedVideoFrameCount(&bufferedVideo);
         const double audioStreamTime = (double)m_audioStreamFrames / rate;
         const double handedStreamTime = (double)handedIdx * (double)m_frameDuration / (double)m_timeScale;
-        // m_startSkew: the card is playing its sound that far ahead of its stream time (`restartStartAudio` gave up). 0 on a good start.
-        const double skew = m_byTime.load() ? 0 : (double)m_startSkew / rate;
-        const double ideal = handedPts + (audioStreamTime - handedStreamTime) - skew + m_audio.trimSeconds;
+        const double ideal = handedPts + (audioStreamTime - handedStreamTime) + m_audio.trimSeconds;
 
         int32_t correction = 0;
         char corrKind = 'c';   // [AUDIO-CORR] only
@@ -1126,6 +1139,10 @@ private:
 
     // --- D4b-2 audio helpers (audio callback thread only) ---
 
+    // The timestamp that makes a sample play at stream time `p`. They are the same on a good start; after a start whose sound runs off its
+    // picture by a steady offset (`adoptStartSkew`), they differ by it.
+    int64_t cardTime(int64_t p) const { return p + m_startSkew - m_faultSkew; }
+
     // The ONE schedule call. `sampleFramesWritten` MUST be non-NULL: passing NULL makes
     // ScheduleAudioSamples BLOCK until the card can accept every frame — fatal on a callback thread.
     // With it, the call returns immediately and reports a short write, which we honor (the cursor and
@@ -1139,7 +1156,7 @@ private:
         if (frameCount <= 0) return 0;
         uint32_t written = 0;
         const HRESULT hr = m_output->ScheduleAudioSamples(buffer, (uint32_t)frameCount,
-                                                          m_audioStreamFrames - (m_sc.restarts ? m_faultSkew : 0),
+                                                          cardTime(m_audioStreamFrames),
                                                           (BMDTimeScale)m_audio.sampleRate,
                                                           &written);   // non-NULL → never blocks
         if (hr != S_OK) return 0;
@@ -1167,7 +1184,9 @@ private:
     // "consuming" by 250 ms. A start off its picture clears the card's audio and restarts the stream 20 ms ahead, up to
     // kStartMaxRestarts times, one line each. A start that consumes nothing goes to `silentStart`: the service restarts the whole
     // output (§10.25). Audio callback only (`m_sc` is armed by the start before the stream is marked started).
-    struct StartCheck { bool active = false; int restarts = 0; int64_t origin = 0, expect = 0; };
+    // An offset up to kStartSkewMaxFrames is steady for the whole output and a flush does not clear it (6 restarts in the 2 natural cases,
+    // §10.32), so once two readings 10 ms apart agree the sound is placed by it, with no flush. A larger one is flushed as before.
+    struct StartCheck { bool active = false; int restarts = 0; int64_t origin = 0, expect = 0; int64_t gap = 0, gapAt = -1; };
     void checkStart() {
         const BMDTimeScale rate = (BMDTimeScale)m_audio.sampleRate;
         BMDTimeValue n1 = 0, n2 = 0; double sp = 0; uint32_t q = 0;
@@ -1181,7 +1200,7 @@ private:
         const int64_t consumed = point - m_sc.origin;
         int64_t gap = point - now;
 #ifdef DEBUG
-        if (m_faultGap && m_sc.restarts == 0) gap += m_faultGap;
+        if (m_faultGap && m_sc.restarts == 0) { gap += m_faultGap; if (std::llabs(m_faultGap) <= kStartSkewMaxFrames) m_faultGap = 0; }
 #endif
 #ifdef DEBUG
         if (m_faultRecover && consumed > 0 && std::llabs(gap) <= kStartGapToleranceFrames) {
@@ -1200,6 +1219,12 @@ private:
                     m_outputRestart ? " (the silent-start recovery's output restart)" : "",
                     (unsigned long long)m_audioCbSkipped);
             fflush(stdout);
+        } else if (consumed > 0 && m_recoverStart && std::llabs(gap) <= kStartSkewMaxFrames) {
+            if (m_sc.gapAt >= 0 && std::llabs(gap - m_sc.gap) <= 4) {
+                if (now - m_sc.gapAt < kStartSettleFrames) return;
+                m_sc.active = false;
+                adoptStartSkew(gap, now, q);
+            } else { m_sc.gap = gap; m_sc.gapAt = now; }
         } else if (consumed > 0) {
             restartStartAudio("started off its picture", gap, now, q);
         } else if (now >= m_sc.expect + kStartTimeoutFrames) {
@@ -1222,16 +1247,69 @@ private:
         fflush(stdout);
     }
 
+    // The card plays this output's sound `gap` samples ahead of its timestamps (behind, if negative), for as long as the output runs. From
+    // here every position is the one it plays at, and `cardTime` gives the card the timestamp for it. What is queued is re-labelled to match,
+    // and a run that has already latched is rewritten where it should be. Both paths, files and live (§10.32).
+    void adoptStartSkew(int64_t gap, int64_t now, uint32_t queued) {
+        m_startSkew += gap;
+        const int64_t end = m_audioStreamFrames;
+        if (!m_hist.empty()) {   // only what is still to play matters: from the card's position to the queue's end
+            const uint32_t dc = m_audio.dlChannels;
+            const int64_t from = std::max<int64_t>(now + gap, std::max<int64_t>(m_audioOrigin, end - kHistFrames / 2));
+            auto move = [&](int64_t p) {
+                const int64_t to = p - gap;
+                if (to >= 0) memcpy(&m_hist[(size_t)(to % kHistFrames) * dc], &m_hist[(size_t)(p % kHistFrames) * dc], dc * sizeof(int32_t));
+            };
+            if (gap > 0) for (int64_t p = from; p < end; p++) move(p);
+            else for (int64_t p = end - 1; p >= from; p--) move(p);
+        }
+        m_audioStreamFrames -= gap; m_audioOrigin -= gap;
+        if (m_pendingFrom >= 0) m_pendingFrom -= gap;
+        m_cursorAnchored = false; m_errEma = 0.0;
+        fprintf(stdout, "[SDI-AUDIO] output start: the card's sound runs %+lld samples (%+.1f ms) off its picture (now %lld, queued %u to %lld); placed by it "
+                        "from here, no restart\n", (long long)gap, (double)gap / m_audio.sampleRate * 1000.0, (long long)now, queued, (long long)end);
+        fflush(stdout);
+        if (m_runActive) {
+            m_preTo = m_run.start; m_run.serial = ++m_runSerial;
+            rewriteFrom(m_run.start, false, "the start's offset", false, true);
+        }
+    }
+
+    // The queue's end should be where the timestamps say. If it is not, for 3 callbacks at the same distance, something was appended or lost
+    // that no write of ours saw (a callback that came after the queue ran dry): the end is taken as it is, so the sound is on its picture
+    // again from there. Never expected; logged and counted.
+    void checkQueueEnd() {
+        BMDTimeValue a = 0, b = 0; double speed = 0; uint32_t q = 0;
+        m_output->GetScheduledStreamTime((BMDTimeScale)m_audio.sampleRate, &a, &speed);
+        m_output->GetBufferedAudioSampleFrameCount(&q);
+        m_output->GetScheduledStreamTime((BMDTimeScale)m_audio.sampleRate, &b, &speed);
+        if (b - a > 8 || q == 0) return;
+        const int64_t past = (int64_t)a + (int64_t)q - m_audioStreamFrames;
+        if (past <= kAppendToleranceFrames && past >= -3 * kAppendToleranceFrames) { m_endSeen = 0; return; }
+        if (m_endSeen && std::llabs(past - m_endPast) > 6) m_endSeen = 0;
+        m_endPast = past;
+        if (++m_endSeen < 3) return;
+        m_endSeen = 0; m_endFixes++;
+        fprintf(stdout, "[SDI-AUDIO] !! the card's queue ends %+lld samples from where it should (now %lld, queued %u, our end %lld): taken as it is\n",
+                (long long)past, (long long)a, q, (long long)m_audioStreamFrames);
+        fflush(stdout);
+        if (past > 0) {   // what fills it is not known to us: counted as silence
+            const uint32_t dc = m_audio.dlChannels;
+            for (int64_t p = m_audioStreamFrames; p < m_audioStreamFrames + std::min<int64_t>(past, kHistFrames); p++)
+                memset(&m_hist[(size_t)(p % kHistFrames) * dc], 0, dc * sizeof(int32_t));
+        }
+        m_audioStreamFrames += past;
+    }
+
     void restartStartAudio(const char *what, int64_t gap, int64_t now, uint32_t queued) {
         const BMDTimeScale rate = (BMDTimeScale)m_audio.sampleRate;
         if (!m_recoverStart || m_sc.restarts >= kStartMaxRestarts) {
             m_sc.active = false;
-            // The offset is steady for the rest of the output, so a live source's sound is placed by it instead (`skew`).
-            if (m_recoverStart) { m_startSkew = gap; m_cursorAnchored = false; }
             fprintf(stdout, "[SDI-AUDIO] !! output start: the card's sound %s (consumption point %+lld samples, now %lld, queued %u to %lld); %s\n",
                     what, (long long)gap, (long long)now, queued, (long long)m_audioStreamFrames,
-                    m_recoverStart ? "giving up after the restarts; a live source's sound allows for it" : "NOT restarted (measure only)");
+                    m_recoverStart ? "giving up after the restarts" : "NOT restarted (measure only)");
             fflush(stdout);
+            if (m_recoverStart) adoptStartSkew(gap, now, queued);
             return;
         }
         m_sc.restarts++;
@@ -1527,55 +1605,134 @@ private:
     // window (kRunsDepthFrames), every queued sample is committed, and the card ADDS what is scheduled over it: so (desired − what was
     // scheduled there, from the history ring) leaves exactly the desired sound, from 1 ms past the card's position to the queue's end.
     // `remap`: a mapping change inside a run, rewritten from 1 ms past the card by design; not a late edge.
+    //
+    // WHERE THE WRITE STARTS (§10.32). The card takes a write that starts within 10 ms (480 samples) of its queue's end as the queue's
+    // continuation, whatever its timestamp and however long it is: it goes on after the end, and everything scheduled later plays late by
+    // its length. So no rewrite starts nearer the end than kRewriteReachFrames: it starts early, with zeros up to the edge (added, they
+    // change nothing), and a queue too short for that is topped up first. One write, never in pieces: a last piece would start too near.
     int64_t rewriteFrom(int64_t edge, bool silent, const char *why, bool quiet = false, bool remap = false) {
         if (edge >= m_audioStreamFrames) return 0;   // not scheduled yet: the top-up will write it
         BMDTimeValue now = 0; double speed = 0; uint32_t buffered = 0;
         m_output->GetScheduledStreamTime((BMDTimeScale)m_audio.sampleRate, &now, &speed);
         m_output->GetBufferedAudioSampleFrameCount(&buffered);
         // Nothing below the stream's first scheduled position exists to rewrite (after an output-start restart, §10.24).
-        const int64_t lo = std::max<int64_t>({ edge, (int64_t)now + kEdgeGuardFrames, m_audioOrigin }), hi = m_audioStreamFrames;
-        int64_t pcm = 0, missing = 0, written = 0, firstMissing = INT64_MAX;
-        for (int64_t a = lo; a < hi; ) {
-            const int32_t n = (int32_t)std::min<int64_t>(hi - a, m_maxCallbackFrames);
-            int32_t *dst = m_outScratch.data();
-            fillDesired(a, n, silent, dst, pcm, missing, &firstMissing);
-            const uint32_t dc = m_audio.dlChannels;
-            for (int64_t i = 0; i < (int64_t)n * dc; i++) {
-                const size_t h = (size_t)((a + i / dc) % kHistFrames) * dc + (size_t)(i % dc);
-                const int64_t want = dst[i], had = m_hist[h];
-                m_hist[h] = (int32_t)want;
-                dst[i] = (int32_t)std::max<int64_t>(INT32_MIN, std::min<int64_t>(INT32_MAX, want - had));
-            }
-            uint32_t w = 0;
-            m_output->ScheduleAudioSamples(dst, (uint32_t)n, a, (BMDTimeScale)m_audio.sampleRate, &w);
-            written += w;
-            if (w < (uint32_t)n) { m_shortSchedules++; break; }
-            a += n;
-        }
-        // §10.24, item 5: the card ADDS a rewrite into what it holds, so its queued count does not grow. Once in chain13 (c6-tr-2398,
-        // a Pause) it APPENDED the rewrite after the queue's end instead: the sound ran on by the rewrite's length, then its inverse.
-        // Detected here from the queued count (grown by more than half of what was written); logged, no correction yet.
-        if (written > 0) {
-            uint32_t after = 0; m_output->GetBufferedAudioSampleFrameCount(&after);
-            if ((int64_t)after > (int64_t)buffered + written / 2) {
+        const int64_t floor = std::max<int64_t>((int64_t)now + kEdgeGuardFrames, m_audioOrigin);
+        const int64_t lo = std::max(edge, floor), hi = m_audioStreamFrames;
+        const int64_t late = remap ? 0 : std::max<int64_t>(0, lo - edge);
+        int64_t pcm = 0, missing = 0, written = 0, start = lo, firstMissing = INT64_MAX;
+        if (lo < hi) {
+            start = std::min(lo, std::max(floor, hi - (int64_t)kRewriteReachFrames));
+#ifdef DEBUG
+            if (m_faultShortEdges) start = lo;
+#endif
+            if (hi - start < kRewriteReachFrames && !faultShortEdges()) topUpForRewrite((int32_t)(kRewriteReachFrames - (hi - start)), silent);
+            written = overlay(start, lo, hi, silent, pcm, missing, firstMissing);
+            const int64_t added = appendedBy();
+            if (added > 0) {
                 m_appendedEdges++;
-                fprintf(stdout, "[SDI-AUDIO] !! edge (%s) at stream %lld APPENDED by the card, not added: queued %u before the rewrite, %u after, "
-                                "%lld samples rewritten (%lld..%lld)\n",
-                        why, (long long)edge, buffered, after, (long long)written, (long long)lo, (long long)hi);
+                const bool ok = undoAppend(start, lo, written, added, silent);
+                fprintf(stdout, "[SDI-AUDIO] !! edge (%s) at stream %lld APPENDED by the card, not added: queued %u before the rewrite, %lld too many after, "
+                                "%lld samples rewritten (%lld..%lld); %s\n",
+                        why, (long long)edge, buffered, (long long)added, (long long)written, (long long)start, (long long)hi,
+                        ok ? "put right" : "NOT put right");
                 fflush(stdout);
             }
         }
         m_pendingFrom = firstMissing == INT64_MAX ? -1 : firstMissing;   // still to fill when the sound arrives
         if (quiet) { if (pcm > 0) m_filledLate += pcm; return 0; }
-        const int64_t late = remap ? 0 : std::max<int64_t>(0, lo - edge);
         if (late > 0) { m_lateEdges++; m_lateEdgeFrames += late; }
         if (buffered > (uint32_t)kRunsCommittedFrames) m_deepEdges++;
         fprintf(stdout, "[SDI-AUDIO] edge (%s) at stream %lld: now %lld, queued %u to %lld; rewrote %lld..%lld (%lld written, %lld of them sound, "
-                        "%lld missing), late %lld samples%s\n",
+                        "%lld missing), started at %lld, late %lld samples%s\n",
                 why, (long long)edge, (long long)now, buffered, (long long)hi, (long long)lo, (long long)hi, (long long)written, (long long)pcm,
-                (long long)missing, (long long)late, buffered > (uint32_t)kRunsCommittedFrames ? " · QUEUE DEEPER THAN THE COMMITTED WINDOW" : "");
+                (long long)missing, (long long)start, (long long)late,
+                buffered > (uint32_t)kRunsCommittedFrames ? " · QUEUE DEEPER THAN THE COMMITTED WINDOW" : "");
         fflush(stdout);
         return late;
+    }
+
+    bool faultShortEdges() const {
+#ifdef DEBUG
+        return m_faultShortEdges;
+#else
+        return false;
+#endif
+    }
+
+    // One write over [start, hi): zeros to `lo`, then (desired − history). What it puts on the card is kept (`m_edgeWas`, `m_edgeDelta`) so an
+    // append can be undone. No allocation: the buffers are sized at the start; a queue longer than they are is rewritten up to their end.
+    int64_t overlay(int64_t start, int64_t lo, int64_t hi, bool silent, int64_t &pcm, int64_t &missing, int64_t &firstMissing) {
+        const uint32_t dc = m_audio.dlChannels;
+        const int32_t n = (int32_t)std::min<int64_t>(hi - start, kEdgeFrames);
+        memset(m_edgeDelta.data(), 0, (size_t)n * dc * sizeof(int32_t));
+        for (int64_t a = lo; a < start + n; ) {
+            const int32_t k = (int32_t)std::min<int64_t>(start + n - a, m_maxCallbackFrames);
+            fillDesired(a, k, silent, &m_edgeDelta[(size_t)(a - start) * dc], pcm, missing, &firstMissing);
+            a += k;
+        }
+        for (int32_t f = 0; f < n; f++) {
+            int32_t *h = &m_hist[(size_t)((start + f) % kHistFrames) * dc], *d = &m_edgeDelta[(size_t)f * dc];
+            for (uint32_t c = 0; c < dc; c++) {
+                m_edgeWas[(size_t)f * dc + c] = h[c];
+                if (start + f < lo) continue;   // before the edge: unchanged
+                const int64_t want = d[c], had = h[c];
+                h[c] = (int32_t)want;
+                d[c] = (int32_t)std::max<int64_t>(INT32_MIN, std::min<int64_t>(INT32_MAX, want - had));
+            }
+        }
+        uint32_t w = 0;
+        m_output->ScheduleAudioSamples(m_edgeDelta.data(), (uint32_t)n, cardTime(start), (BMDTimeScale)m_audio.sampleRate, &w);
+        if (w < (uint32_t)n) m_shortSchedules++;
+        return w;
+    }
+
+    // The queue continued by `n` samples of what the runs say, in a plain write at its end: room for a rewrite to start early enough.
+    void topUpForRewrite(int32_t n, bool silent) {
+        int64_t pcm = 0, missing = 0, firstMissing = INT64_MAX;
+        n = std::min(n, m_maxCallbackFrames);
+        const int64_t s = m_audioStreamFrames;
+        fillDesired(s, n, silent, m_outScratch.data(), pcm, missing, &firstMissing);
+        remember(s, n, m_outScratch.data());
+        scheduleFrames(m_outScratch.data(), n);
+        if (missing > 0) { m_runMissingFrames += missing; m_underruns++; }
+        m_reachTopUps++;
+    }
+
+    // How many samples the card's queue now ends past where it should: 0 when every write was added or continued in place. The queue's end is
+    // the card's position plus what it holds; it reads 2–15 samples short of ours in a normal stream.
+    int64_t appendedBy() const {
+        for (int k = 0; k < 4; k++) {
+            BMDTimeValue a = 0, b = 0; double speed = 0; uint32_t q = 0;
+            m_output->GetScheduledStreamTime((BMDTimeScale)m_audio.sampleRate, &a, &speed);
+            m_output->GetBufferedAudioSampleFrameCount(&q);
+            m_output->GetScheduledStreamTime((BMDTimeScale)m_audio.sampleRate, &b, &speed);
+            if (b - a > 8) continue;   // preempted between the reads
+            const int64_t past = (int64_t)a + (int64_t)q - m_audioStreamFrames;
+            return past > kAppendToleranceFrames ? past : 0;
+        }
+        return 0;
+    }
+
+    // The card put a rewrite after its queue's end. The queue then holds [start, hi) as it was, and the rewrite's own samples in
+    // [hi, hi + written). Say so in the history and make the queue's end ours; then one more write, from 1 ms past the card, with the
+    // difference to what should play everywhere, puts both right before either is heard. No flush, no gap, the picture untouched.
+    bool undoAppend(int64_t start, int64_t lo, int64_t written, int64_t added, bool silent) {
+        const int64_t hi = m_audioStreamFrames;
+        if (written <= 0 || written > kEdgeFrames || std::llabs(added - written) > kAppendToleranceFrames) return false;
+        const uint32_t dc = m_audio.dlChannels;
+        for (int64_t f = 0; f < written; f++) memcpy(&m_hist[(size_t)((start + f) % kHistFrames) * dc], &m_edgeWas[(size_t)f * dc], dc * sizeof(int32_t));
+        remember(hi, (int32_t)written, m_edgeDelta.data());
+        m_audioStreamFrames = hi + written;
+        BMDTimeValue now = 0; double speed = 0;
+        m_output->GetScheduledStreamTime((BMDTimeScale)m_audio.sampleRate, &now, &speed);
+        const int64_t from = std::max<int64_t>((int64_t)now + kEdgeGuardFrames, m_audioOrigin);
+        if (m_audioStreamFrames - from < kRewriteReachFrames) topUpForRewrite((int32_t)(kRewriteReachFrames - (m_audioStreamFrames - from)), silent);
+        int64_t pcm = 0, missing = 0, firstMissing = INT64_MAX;
+        // Nothing before the edge: what an older run left there is not in `fillDesired`.
+        overlay(from, std::max(lo, from), m_audioStreamFrames, silent, pcm, missing, firstMissing);
+        const bool ok = appendedBy() == 0;
+        if (ok) m_appendsUndone++;
+        return ok;
     }
 
     void latchRun(const Slot &slot, int64_t startSlot, bool withPrev, bool silent, const char *why) {
@@ -1929,6 +2086,7 @@ private:
             m_gateOpenAt = (int64_t)now;
         }
         m_wasSilent = silent;
+        if (live && !m_sc.active) checkQueueEnd();
         uint32_t queued = 0;
         m_output->GetBufferedAudioSampleFrameCount(&queued);
         processSlots(silent, live, queued);
@@ -2191,6 +2349,10 @@ private:
     int64_t m_faultSkew = 0;                      // DEBUG test switch
     bool m_faultRecover = false;                  // DEBUG test switch (MANIFOLD_SDI_AUDIO_START_FAULT=recover, §10.26)
     std::atomic<bool> m_stoppedSignal{false};     // ScheduledPlaybackHasStopped seen
+    std::vector<int32_t> m_edgeWas, m_edgeDelta;       // the last rewrite: what was there, and what it wrote (`undoAppend`)
+    int64_t m_endPast = 0; int m_endSeen = 0; uint64_t m_endFixes = 0;   // `checkQueueEnd`
+    uint64_t m_appendsUndone = 0, m_reachTopUps = 0;   // §10.32
+    bool m_faultShortEdges = false;                    // DEBUG test switch
     uint64_t m_appendedEdges = 0, m_cadRederives = 0;   // §10.24 items 5 and 2
     uint64_t m_audioCallbacksSeen = 0;            // video thread: the count at the last check
     int64_t m_holdSince = -1; bool m_holdLogged = false;   // audio thread: the runs path holding at depth
@@ -2202,6 +2364,9 @@ private:
     double m_steerErr = NAN;                          // gate off: the exact error, samples (+: the picture is ahead of the sound)
     static const int64_t kHistFrames = 65536;         // what was scheduled at each stream position, for the edges' rewrite
     static const int64_t kEdgeGuardFrames = 48;       // an edge rewrites no nearer than 1 ms after the card's position (C0, C0b: 1 ms lands)
+    static const int64_t kRewriteReachFrames = 960;   // a rewrite starts at least this far before the queue's end: the card's limit is 480 (§10.32)
+    static const int64_t kAppendToleranceFrames = 16; // the queue's end past ours by more than this: the card appended something
+    static const int64_t kEdgeFrames = 12000;         // the longest rewrite, 250 ms: past any queue the runs hold
     static const int64_t kRunsDepthFrames = 3840;     // a file's queue: 80 ms, under the committed window (4715–5976 measured, C0)
     static const int64_t kRunsCommittedFrames = 4400; // a queue at most this deep is all committed: a latch waits for it
     uint64_t m_deepEdges = 0, m_timedEnds = 0;
@@ -2237,7 +2402,7 @@ private:
     uint64_t m_eventSilenceFrames = 0;
     uint64_t m_shortReads = 0;              // ring had SOME but not all → short schedule (no hole)
     uint64_t m_shortSchedules = 0;          // card accepted fewer frames than offered
-    int64_t m_startSkew = 0;                // samples the card's sound runs ahead of its picture for this whole output (§10.24); live only
+    int64_t m_startSkew = 0;                // samples the card's sound runs ahead of its timestamps for this whole output (§10.32, `cardTime`)
     PictureSlipFollower m_slip;             // live only: finds a picture slip for the anchor loop
     uint64_t m_slipSteps = 0;               // steps it has caused
     uint64_t m_resyncs = 0;                 // smoothed drift exceeded the band → cursor snapped

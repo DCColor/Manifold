@@ -79,11 +79,11 @@ What: switch Robbie's DeckLink 8K Pro G2 to the "SDI 1 In or Out" connector mapp
 - SDI 4 = device (4), output for tests, looped to SDI 2 = device (3), input, for capture.
 
 Then 100 output restarts while playing at 59.94 with an input open on a different sub-device (device (3)), to confirm the
-silent start does not occur. If confirmed, recommend that mapping in the release notes to 8K Pro owners who also capture.
+silent start gets rarer. (It will not go away: it also happens with the input closed, §10.32.) If confirmed, recommend that mapping in the release notes to 8K Pro owners who also capture.
 
-Why: the silent start at output start (no SDI sound for the session, recovered by a full output restart) has so far needed
-the card's input open on the output's own sub-device at Start: 0 in 408 starts closed, 7 in 303 open (CARD_CLOCK_FINDINGS.md
-§10.26, follow-ups 5 and 6). Classified as a test-rig condition; the recovery stays as the safety net.
+Why: the silent start at output start (no SDI sound for the session, recovered by a full output restart) is more likely
+with the card's input open on the output's own sub-device at Start: 0 in 408 starts closed, 7 in 303 open (CARD_CLOCK_FINDINGS.md
+§10.26). It does not need it: two happened with the input closed (§10.32). The recovery is needed either way.
 
 Depends on: nothing in Manifold. The output-device menu item below makes the mapping easier to use.
 Size guess: an afternoon (the mapping change, a guarded 30 min run).
