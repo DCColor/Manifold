@@ -128,6 +128,13 @@ When the deployment target is next raised, add the same rule as Graviton-Release
   /opt/homebrew or PATH. Never modify another project's files or binaries (GradeShare, Flip, Index, _deps). Tools
   already present may be run, read-only; if a needed tool is missing, stop and ask.
 
+- **Don't let builds and captures pile up.** Three rules, from the 2026-12-24 disk audit (370 GB):
+  - **Builds:** only `.build-cc` (current), `.build-run` (Robbie's) and `.build-base` (a comparison build, overwritten
+    each time). A soak candidate keeps its own folder only until its release ships.
+  - **Raw exports and captures** go in a `raw.noindex` folder inside the task's folder. Delete that folder in the session
+    that commits the results; keep the logs, scripts and scores.
+  - **Anything worth keeping** (patches, reusable scripts, fixtures, cited logs) moves out of `_scratch` before the
+    commit: to the repo, `~/Code/Manifold/fixtures/` or `~/Code/Manifold/Archive/`.
 - `Profile` is the default build configuration and it has `DEBUG=1` — dev affordances are
   reachable by keystroke. Every build cut to date has been Profile. Since 1.0 the DMG is
   `Manifold-<version>-<build>.dmg` for every configuration, and the published signal that tells a

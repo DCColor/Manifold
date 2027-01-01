@@ -715,6 +715,22 @@ tone test (⌃⌥A), renderer-input A/B, audio lead ladder and NDI WAV recorder,
 
 ---
 
+## ☐ PRE-SHIP, FROM 1.0.1: `release-mac.sh` must save each release's dSYM beside its DMG
+
+**Decided (Robbie, 2026-12-27). Not built.** No published build has a dSYM: the 2026-12-24 disk audit found none in any of the 34
+release runs under `~/Code/Manifold/Builds/Manifold`. A crash report from a user's Mac can't be turned into function names and line
+numbers without the dSYM from that exact build, and rebuilding the same commit later does not produce a matching one.
+
+- **Why there is none:** every release so far is the Profile configuration, and `project.yml` sets `DEBUG_INFORMATION_FORMAT: dwarf`
+  for Profile, "for faster turnaround". So the archive has nothing to save.
+- **What to change:** pass `DEBUG_INFORMATION_FORMAT=dwarf-with-dsym` to the archive step in `scripts/release-mac.sh`, so day-to-day
+  Profile builds stay fast. Then copy `Manifold.app.dSYM` out of the `.xcarchive` into the run folder, beside the DMG.
+- **Done means:** the release stops if the dSYM is missing or its UUID (`dwarfdump --uuid`) differs from the signed app's binary, and
+  the checklist in `Manifold-BUILD.md` has a line for it. The dSYM is never uploaded.
+- **Not recoverable:** 1.0 and earlier.
+
+---
+
 ## ☐ PRE-SHIP: American English — a RECURRING DRIFT, not a one-time sweep
 
 **Status:** OPEN, required before public launch. **Raised:** 2026-08-27 as a sweep.

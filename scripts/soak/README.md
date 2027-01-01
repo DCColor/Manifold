@@ -35,8 +35,10 @@ SR fit (§18.7). Nothing here is part of the app build.
 - `node` (≥ 22, for its built-in WebSocket), `python3`, `ffmpeg`, `swiftc`.
 - **Analysis dependencies kept outside the repo on purpose** (BUGS.md, "Sync calibration mode"):
   - `avsync.py`, the flash/beep detector, in `$AVSYNC_DIR` (default `$CODE_ROOT/Manifold/fixtures/manifold-avsync`);
-  - the device-output mute tracker `reference_track.py`, its venv and `ref-1200s.wav`, in
-    `$AUDIBLE_EVENTS_DIR` (default `$CODE_ROOT/Manifold/fixtures/manifold-audible-events`).
+  - the device-output mute tracker `reference_track.py` and its venv, in
+    `$AUDIBLE_EVENTS_DIR` (default `$CODE_ROOT/Manifold/fixtures/manifold-audible-events`);
+  - its reference, `mutes-pitch-ref-1200s.wav`, in `$TEST_SOURCES_DIR` (default
+    `$CODE_ROOT/Manifold/fixtures/Manifold-Test-Sources`).
 
 Outputs (timelines, stdout captures, the RTSP sender probe, the watcher's CPU log, analysis cuts,
 replay binaries) go to `$SOAK_OUT` (default `$CODE_ROOT/_scratch/manifold-soak`, with `CODE_ROOT` defaulting to
