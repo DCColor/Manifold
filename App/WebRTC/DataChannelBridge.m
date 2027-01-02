@@ -681,6 +681,14 @@ static uint64_t ManifoldWHEPNowNs(void) {
     return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
 }
 
+/// A track's earliest packet of the second so far, for its timestamp (`onEarliestPacket`).
+typedef struct { BOOL have; uint32_t rtp; uint64_t hostNs, startNs; } ManifoldWHEPEarliest;
+
+/// The RTP timestamp of a packet of at least 12 bytes.
+static uint32_t ManifoldWHEPTimestamp(const uint8_t *packet) {
+    return ((uint32_t)packet[4] << 24) | ((uint32_t)packet[5] << 16) | ((uint32_t)packet[6] << 8) | (uint32_t)packet[7];
+}
+
 #if MANIFOLD_WHEP_SR_PROBE
 
 /// 32.32 NTP as it appears on the wire -> a readable wall clock, for the one line per SSRC
@@ -921,6 +929,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // sender-clock distance between those two instants IS the per-session A/V offset.
     BOOL     _srHaveTa0, _srHaveTv0;
     uint32_t _srTa0, _srTv0;
+    ManifoldWHEPEarliest _audioEarliest, _videoEarliest;   ///< Each on its own track's thread only.
 
     BOOL     _srFirstPairLogged;
     double   _srDeltaFirst;                    // delta at the first SR pair, seconds
@@ -1650,6 +1659,20 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 #endif
 }
 
+/// One media packet of a track, on that track's thread. Reports the previous second's earliest packet when a new second starts.
+- (void)notePacketArrival:(ManifoldWHEPEarliest *)e rtp:(uint32_t)rtp clock:(int64_t)clock isAudio:(BOOL)isAudio {
+    const uint64_t now = ManifoldWHEPNowNs();
+    if (e->have && now - e->startNs >= NSEC_PER_SEC) {
+        void (^sink)(BOOL, uint32_t, uint64_t) = self.onEarliestPacket;   // atomic read
+        if (sink) sink(isAudio, e->rtp, e->hostNs);
+        e->have = NO;
+    }
+    // Earlier for its timestamp than the earliest so far: it came less later than its timestamp is.
+    const int64_t later = (int64_t)(now - e->hostNs), stamped = (int64_t)(int32_t)(rtp - e->rtp) * (int64_t)NSEC_PER_SEC / clock;
+    if (!e->have) *e = (ManifoldWHEPEarliest){ .have = YES, .rtp = rtp, .hostNs = now, .startNs = now };
+    else if (later < stamped) { e->rtp = rtp; e->hostNs = now; }
+}
+
 /// Every SR matched to our SSRC, to the Swift fit (step 4e-2). The origins are read under the probe's
 /// lock — they are written on the two track threads — and the block is called outside it.
 - (void)deliverSenderReport:(const ManifoldRTCPSenderReport *)info isAudio:(BOOL)isAudio {
@@ -1773,6 +1796,9 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         }
     }
     // libdatachannel's track thread. See the callback comment above: no hop, no logging.
+    if (length >= 12 && (packet[0] >> 6) == 2 && _codecOfPayloadType[packet[1] & 0x7Fu] != ManifoldWHEPVideoCodecUndecided) {
+        [self notePacketArrival:&_videoEarliest rtp:ManifoldWHEPTimestamp(packet) clock:90000 isAudio:NO];
+    }
     os_unfair_lock_lock(&_rtpLock);
     _accessUnitsThisCall = 0;
     if (length >= 12 && (packet[0] >> 6) == 2) {
@@ -1939,6 +1965,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         _audioSSRC = ssrc;
         _audioHaveSSRC = YES;
     }
+
+    [self notePacketArrival:&_audioEarliest rtp:ManifoldWHEPTimestamp(packet) clock:48000 isAudio:YES];
 
     // Order, loss, requests and the wait for a repair are RTPReceiver's, as for video (OpusRTPReceiver.h).
     NSMutableArray<NSData *> *requests = nil;
@@ -2712,6 +2740,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     self.onVideoCodecChange = nil;
     self.onAudioPacket = nil;   // same reason: the network thread must not reach a torn-down sink
     self.onSenderReport = nil;
+    self.onEarliestPacket = nil;
     self.timeLeftForFrame = nil;
     self.timeLeftForAudio = nil;
     if (_holdTimer) dispatch_source_cancel(_holdTimer);   // one already running finds NULL below

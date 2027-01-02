@@ -4988,6 +4988,14 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
                               audioOrigin: audioOrigin, videoOrigin: videoOrigin)
     }
 
+    /// One second's least-delayed packet on a track, for the fit's check of the reports (`ArrivalLine`). Network thread.
+    public nonisolated func liveAudioEarliestPacket(isAudio: Bool, rtp: UInt32, host: Double) {
+        mirror.lock.lock()
+        let fit = mirror.active ? mirror.srFit : nil
+        mirror.lock.unlock()
+        fit?.noteArrival(isAudio ? .audio : .video, rtp: rtp, host: host)
+    }
+
     /// The negotiated answer, for the fit's CNAME note (§2.6 decision b). Logged once; never gates.
     public nonisolated func liveAudioAnswerSDP(_ sdp: String) {
         mirror.lock.lock()

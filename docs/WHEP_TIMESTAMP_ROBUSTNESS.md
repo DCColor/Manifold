@@ -1,6 +1,6 @@
 # WHEP Sender Timestamp Robustness: Post-Release Design
 
-Status: proposed, post-release. Written 2026-09-30, at the close of the WHEP lip-sync investigation (AUDIO_RESAMPLER_DESIGN.md §18.20–§18.25, AV_SYNC_FINDINGS.md §6.7–§6.9).
+Status: §4.1 built 2027-01-02 (`ArrivalLine.swift`; results in BUGS.md, "WHEP: sound slides from the picture…"); the rest is proposed. Written 2026-09-30, at the close of the WHEP lip-sync investigation (AUDIO_RESAMPLER_DESIGN.md §18.20–§18.25, AV_SYNC_FINDINGS.md §6.7–§6.9).
 
 ## 1. The problem
 
@@ -24,7 +24,7 @@ Confirmed in source (OBS 32.2.2 `plugins/obs-webrtc/whip-output.cpp` lines 127�
 Whether the viewer sees it depends on the relay, not on Manifold.
 
 - **The relay supplies usable sender reports** (SRs consistent with its timestamps and based on real time). Manifold's SR line fit follows the +66.6 ppm slope and cancels the error, so lip-sync holds.
-- **It doesn't.** Lip-sync starts correct and drifts steadily: about 4 ms per minute, about 92 ms at 23 min, and about 240 ms per hour. Reconnecting resets it. A fixed audio offset can't compensate, because the error grows.
+- **It doesn't.** Lip-sync starts correct and drifts steadily: about 4 ms per minute, about 92 ms at 23 min, and about 240 ms per hour. Restarting the sender resets it; reconnecting the viewer does not (measured 2027-01-02). A fixed audio offset can't compensate, because the error grows.
 
 | Relay | SR behavior | Result | Basis |
 |---|---|---|---|
@@ -46,6 +46,12 @@ Not affected: OBS over RTMP or SRT (different timestamp code), and OBS recording
 ## 4. Proposed work
 
 ### 4.1 Per-track arrival-rate estimation (main item)
+
+**Built 2027-01-02.** What was built differs from the proposal below in these ways:
+
+- It measures the line between the two tracks, not each track's rate, so delay common to both cancels and minutes are enough (5 s blocks, 45 s to 10 min).
+- It takes over only when the reports walk steadily away from the arrival line, and then stays. Until then the reports' line is used unchanged.
+- It never takes over where a server sends no reports: there is nothing for it to disagree with.
 
 Estimate each track's RTP clock rate against Manifold's local receive clock, independently of SRs, so a mis-stamped sender is corrected even when the relay supplies no usable SRs.
 
@@ -77,7 +83,7 @@ File with obs-studio (obs-webrtc output, which uses libdatachannel's `getTimesta
 
 Run SRS and Broadcast Box (Docker on Proxmox) alongside MediaMTX, each with the DeckLink sender:
 - at 23.976, and at 25 as a control (expected: no error)
-- one 59.94 run, to confirm the predicted −111 ppm
+- ~~one 59.94 run, to confirm the predicted −111 ppm~~ (done 2027-01-02 on MediaMTX and Cloudflare: −111 ppm)
 
 This turns the guesses in §2 into measurements.
 

@@ -781,6 +781,10 @@ final class WHEPClient: ObservableObject {
             session.onSenderReport = { report in
                 WHEPFrameRouter.shared.liveAudioSenderReport?(report)
             }
+            // Each second's earliest packet per track, to the same line: the check on the reports.
+            session.onEarliestPacket = { isAudio, rtp, hostNs in
+                WHEPFrameRouter.shared.liveAudioEarliestPacket?(isAudio, rtp, Double(hostNs) / 1e9)
+            }
             // The answer's CNAMEs, for the fit's one decision-(b) line. Never gates anything.
             WHEPFrameRouter.shared.liveAudioAnswerSDP?(answer)
         } else {

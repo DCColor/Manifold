@@ -281,6 +281,8 @@ final class WHEPFrameRouter {
     /// Every RTCP Sender Report for the session's audio or video SSRC, to the engine's SR line
     /// (step 4e-2); its first pair is the gate's other half on RTP audio. Network threads.
     var liveAudioSenderReport: ((ManifoldWHEPSenderReport) -> Void)?
+    /// Each second's least-delayed packet per track (is it audio, timestamp, when it came in seconds), to the same line.
+    var liveAudioEarliestPacket: ((Bool, UInt32, Double) -> Void)?
     /// The negotiated SDP answer, for the SR line's CNAME note (§2.6 decision b).
     var liveAudioAnswerSDP: ((String) -> Void)?
     /// Closes it. Must be called on teardown or the renderer keeps a dead session's timebase.

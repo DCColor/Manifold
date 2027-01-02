@@ -269,6 +269,11 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 /// next one, a second later, carries the same information.
 @property (copy, nullable) void (^onSenderReport)(ManifoldWHEPSenderReport report);
 
+/// Fires about once a second per track with that second's least-delayed RTP packet: the one that came earliest for its
+/// timestamp. `hostNs` is a steady clock, the same for both tracks. The SR line checks the reports against it, and uses it
+/// when they do not describe the session's timestamps (`ArrivalLine`). NETWORK THREAD, like `onSenderReport`.
+@property (copy, nullable) void (^onEarliestPacket)(BOOL isAudio, uint32_t rtp, uint64_t hostNs);
+
 /// Whether the negotiated answer actually accepted the audio m-section — i.e. whether audio can
 /// be expected at all on this connection. NO means the server declined it (port 0, or the section
 /// absent), and a receiver should say "this stream carries no audio" rather than wait forever.

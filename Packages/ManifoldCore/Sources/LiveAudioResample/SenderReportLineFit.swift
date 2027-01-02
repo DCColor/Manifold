@@ -246,6 +246,9 @@ public final class SenderReportLineFit: @unchecked Sendable {
     public let crossCheck: SenderReportSlopeCrossCheck
     /// The fallback correction inside the last evaluation, so the SR-only offset can be recovered.
     private var lastCorrection = 0.0
+    /// The same line from the packets' arrival, for a session whose reports leave its slope out.
+    private var arrival = ArrivalLine()
+    public var followsArrival: Bool { lock.lock(); defer { lock.unlock() }; return arrival.engaged }
 
     // MARK: - Per-stream SR state (under `lock`)
 
@@ -348,6 +351,20 @@ public final class SenderReportLineFit: @unchecked Sendable {
         fireFirst?()
     }
 
+    /// The least-delayed packet of about a second on one track: its timestamp and when it came, on any one steady clock in
+    /// seconds. Every packet counts, not only reports (`ArrivalLine`). Skipped until the track's origin is known.
+    public func noteArrival(_ stream: Stream, rtp: UInt32, host: Double) {
+        lock.lock()
+        var events: [String] = []
+        if let origin = stream == .audio ? audio.origin : video.origin {
+            events = arrival.noteArrival(audio: stream == .audio, rtp: rtp, origin: origin,
+                                         clock: Double(stream == .audio ? parameters.audioClockRate : parameters.videoClockRate),
+                                         host: host)
+        }
+        lock.unlock()
+        events.forEach { emit("\(tag) ⚠️ ARRIVAL LINE \($0)") }
+    }
+
     /// One pair already reduced to (x, Δ). The SR path above calls the same code; this entry exists
     /// for replaying logged Δ series, which carry no raw SR fields.
     public func notePair(videoTime x: Double, delta: Double) {
@@ -416,9 +433,11 @@ public final class SenderReportLineFit: @unchecked Sendable {
         }
         // The level hold's correction (zero unless engaged or releasing): engaged, the target is the
         // renderer queue's own line, holding its session-start level (SenderReportSlopeCrossCheck).
-        let c = crossCheck.correction(atVideoTime: x, srOffset: l.offset(at: x), srSlope: l.slope)
+        // The line the packets give, only once the reports are shown not to describe this session (`ArrivalLine`).
+        let use = arrival.evaluate(atVideoTime: x, reports: l) ?? (l.offset(at: x), l.slope)
+        let c = crossCheck.correction(atVideoTime: x, srOffset: use.offset, srSlope: use.slope)
         lastCorrection = c.offset
-        return Evaluation(offset: l.offset(at: x) + c.offset, slope: l.slope + c.slope, state: state)
+        return Evaluation(offset: use.offset + c.offset, slope: use.slope + c.slope, state: state)
     }
 
     /// What is missing for the first pair, for the gate's fallback line.
@@ -599,6 +618,7 @@ public final class SenderReportLineFit: @unchecked Sendable {
     private func ingestLocked(x: Double, delta: Double, events: inout [String]) {
         guard x.isFinite, delta.isFinite else { return }
         let before = usableLineLocked()
+        arrival.notePair(x: x, delta: delta)
         admitLocked(x: x, delta: delta, events: &events)
         // Offset step at the newest pair, as the loop sees it — whichever path the pair took.
         if let before, let after = usableLineLocked() {

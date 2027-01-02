@@ -1889,6 +1889,9 @@ final class DeckRegistry {
                                           audioOrigin: r.haveAudioOrigin.boolValue ? r.audioOrigin : nil,
                                           videoOrigin: r.haveVideoOrigin.boolValue ? r.videoOrigin : nil)
         }
+        WHEPFrameRouter.shared.liveAudioEarliestPacket = { [weak engine] isAudio, rtp, host in
+            engine?.liveAudioEarliestPacket(isAudio: isAudio, rtp: rtp, host: host)
+        }
         WHEPFrameRouter.shared.liveAudioAnswerSDP = { [weak engine] sdp in
             engine?.liveAudioAnswerSDP(sdp)
         }

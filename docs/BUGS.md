@@ -8773,6 +8773,53 @@ reported Dropped*, and Exception 2 of the 0.9.3 soak (`docs/Manifold-BUILD.md`, 
 
 ---
 
+## ✅ FIXED 2027-01-02 — PRE-EXISTING, 1.0 INCLUDED — WHEP: sound slides from the picture when the server's clock reports miss the sender's timestamp error
+
+**In plain language:** with OBS at 59.94 through MediaMTX on its default settings, sound fell behind the picture by about 6.7 ms a minute, for as long as
+the stream ran. At 23.976 it slid the other way, in bursts. It now stays where it started.
+
+**Why the existing correction missed it**
+
+- OBS stamps each picture's time rounded, so the picture's timestamps run slow at 59.94 (−111 ppm) and fast at 23.976 (+67 ppm): the upstream entry below.
+- Manifold corrects that from the server's clock reports (Sender Reports). Cloudflare's carry the error, so its streams held.
+- MediaMTX on default settings throws OBS's reports away and writes its own from when packets arrive, and it only ever moves them earlier. At 59.94 they
+  stayed flat, 0.0 ppm. They came every second, and none was missing, rejected or limited: they were wrong.
+- Manifold's cross-check saw the mismatch and logged it every minute. Its correction has been observe-only since 2026-09-30, so nothing was applied.
+
+**Fixed** (`ArrivalLine.swift`, used by `SenderReportLineFit`)
+
+- Manifold also measures the sound-to-picture line from when packets arrive. It uses it only once the reports have walked steadily away from it, by at least 4 ms
+  and well outside the noise. Until then the output is identical to the bit.
+- The change-over is a slope of at most 150 ppm (a quarter of a cent of pitch), never a jump. No delay is added.
+- No rule names a server, a frame rate or OBS.
+
+**Measured live, OBS, SDI on** (SDI / computer, against the start of the run; before is `57a90f2`)
+
+| | Before | Fix |
+|---|---|---|
+| 59.94, MediaMTX | +163.9 / +162.8 ms in 25 min, still sliding | 1 h: ends +0.7 / +3.2 ms, at most 9.8 out. An earlier hour: no slide, but one +21 ms jump from the sender at 5 min, which stayed |
+| 59.94, Cloudflare | no slide in 25 min | 1 h: ends +1.0 / +1.0 ms, at most 8.8 out; never takes over |
+| 23.976, MediaMTX | −34.7 / −34.8 ms at worst in 25 min | ends −1.2 / −2.0 ms, −9.1 at worst, before it took over |
+| 25 and 29.97, MediaMTX | no slide in 20 min | no slide in 20 min; never takes over |
+
+- About 216 saved logs replayed: it takes over in 43, all 59.94 or 23.976 through MediaMTX, and in none at 24, 25 or 29.97 or from Cloudflare.
+- At 59.94 it took over 51 to 106 s in, with 5 to 9 ms already gone, which it takes back. At 23.976 it took 150 s.
+
+**What it does not do**
+
+- **A slide from before Manifold connected stays.** Joining a 59.94 stream through MediaMTX that has run an hour starts about 400 ms out and holds there. It
+  can't be told from a sender whose picture simply takes longer to encode than its sound. **Restarting Manifold does not reset the slide. Restarting OBS does.**
+- **Sudden jumps sent by the sender stay**, usually of 21 ms (1,024 samples). The sender puts 21 ms of silence in its sound, or drops a picture, and its
+  timing says nothing. Seen on both builds. In two of these runs the sent sound was saved by a receiver with no Manifold code, and it had the same jump at the same
+  moment. With the test clip in OBS, three came 304 to 311 s after the stream started; why is not known.
+- **After a 3 s freeze of OBS** sound came back 14 ms off once, and within 1 ms once. The timing was the same before and after, so nothing could show it.
+- **A server that sends no reports at all** is not corrected.
+- **A false take-over** came once in 144 simulated two-hour sessions with realistic noise. If one track's delay wanders slowly by itself it is likelier,
+  and moves the sound typically 4 to 18 ms, 24.5 at worst.
+- Not tested live: servers other than MediaMTX and Cloudflare, and a real network drop and reconnect.
+
+---
+
 ## ✅ FIXED 2026-12-31 (`a1b75d7`) — PRE-EXISTING, 1.0 INCLUDED — Live on SDI: pictures repeat and skip in bouts, and a slip left the sound out for about 20 s
 
 This entry was left out of the commit. It closes the one below it, which has the symptom and the first measurements.
@@ -8808,7 +8855,8 @@ This entry was left out of the commit. It closes the one below it, which has the
 **Still open**
 
 - **NDI in the first seconds after connecting:** about a third of beeps in the short checks were 5 ms or more out, much as before.
-- **OBS over WHEP at 59.94:** its sound slides about 6.6 ms a minute from the picture, because OBS's own clock reports are wrong by that much.
+- ~~**OBS over WHEP at 59.94:** its sound slides about 6.6 ms a minute from the picture, because OBS's own clock reports are wrong by that much.~~ **Fixed
+  2027-01-02, and the reason given here was wrong** (the entry above): OBS's timestamps are off, and the reports that hid it are MediaMTX's own, not OBS's.
 
 ---
 
@@ -9748,7 +9796,11 @@ carry the audio↔video slope as discrete jumps rather than a smooth line — Me
 
 ---
 
-## ⚠️ KNOWN LIMITATION THIS RELEASE (2026-09-30) — MediaMTX with OBS over WHEP can drift beyond ±20 ms in long sessions; the level correction is observe-only
+## ✅ FIXED 2027-01-02 (was a KNOWN LIMITATION, 2026-09-30) — MediaMTX with OBS over WHEP can drift beyond ±20 ms in long sessions; the level correction is observe-only
+
+**Closed by** "WHEP: sound slides from the picture when the server's clock reports miss the sender's timestamp error" (2027-01-02), which measures the line
+from packet arrival instead. The level correction described here is still observe-only and is not what fixed it. What follows is as written in September,
+with two corrections marked.
 
 **Status:** KNOWN LIMITATION (Robbie, 2026-09-30, decision B). **Source:** `AUDIO_RESAMPLER_DESIGN.md`
 §18.20, §18.21. **Affects:** WHEP from servers whose Sender Reports do not carry the media's A/V line
@@ -9759,14 +9811,14 @@ carry the audio↔video slope as discrete jumps rather than a smooth line — Me
   - Why: OBS stamps 23.976 video slightly fast, +66.6 ppm (the upstream entry below).
   - MediaMTX on default settings throws away the sender's timing reports, which would correct it, and
     makes its own from packet arrival. No receiver-side rule recovers the lost information (§18.22).
-  - Lip-sync starts right and drifts steadily (≈ 4 ms a minute); reconnecting resets it.
+  - Lip-sync starts right and drifts steadily (≈ 4 ms a minute); ~~reconnecting resets it~~ (**wrong**, measured 2027-01-02: only restarting OBS does).
 - **The remedy is server-side:** set `useAbsoluteTimestamp: true` on the MediaMTX path. MediaMTX then
   passes OBS's own timing reports, which correct the error. **Passed with two OBS sources:** BLIPS_NOISE
   B − A +3.9 ms (§18.23); Resolve → SDI → DeckLink → OBS, −5.45 ms (§18.25).
 - **Cloudflare corrects it automatically:** its timing reports map OBS's timestamps to real time. It
   held over 4.5 h (§18.8) and with the SDI sender (+4.15 ms, §18.24).
 - **Other frame rates** (arithmetic, not measured): 24, 25, 29.97, 30, 50 and 60 fps are unaffected;
-  59.94 comes out −111 ppm.
+  59.94 comes out −111 ppm. (**Measured 2027-01-02:** 59.94 at −111 ppm, 25 and 29.97 unaffected.)
 - **The absolute offset on a relay that times by arrival** is set at session start. The per-source
   audio offset (entry below) is the remedy for it.
 - **Post-release:** `docs/WHEP_TIMESTAMP_ROBUSTNESS.md` (per-track arrival-rate estimation, so Manifold
