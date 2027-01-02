@@ -3,8 +3,8 @@
 //
 //  ⚠️ DEBUG-ONLY TEST HOOK (docs/TEST_HOOK_AUDIT.md §5.3). Included by DataChannelBridge.m alone, inside `#if DEBUG`.
 //
-//  Loses chosen incoming WHEP video packets, so the real server is asked for real repairs. It exists only when
-//  MANIFOLD_WHEP_DROP_PLAN is set: without it no socket, no thread and no change to the SDP.
+//  Loses chosen incoming WHEP packets, so the real server is asked for real repairs: video by MANIFOLD_WHEP_DROP_PLAN,
+//  audio by MANIFOLD_WHEP_AUDIO_DROP_PLAN, each on its own. Without either: no socket, no thread, no change to the SDP.
 //
 //  WHY A RELAY AND NOT A TEST IN -ingestRTP. By then the packet has been through SRTP, which remembers its sequence
 //  number and refuses the server's copy as a replay (RTPReceiver.h, route 3: 73 of 73). A packet has to be lost BEFORE
@@ -15,7 +15,7 @@
 //  and anything out of order, always passes.
 //
 //  THE PLAN: parts separated by commas, each `seconds:starts[xmin-max]`. `starts` is how many losses begin per 100,000
-//  packets, `min-max` how many packets in a row each takes (1 if absent). The clock starts at the first video packet, and
+//  packets, `min-max` how many packets in a row each takes (1 if absent). The clock starts at the first packet of its kind, and
 //  nothing is dropped after the last part. `30:0,210:20,120:30x2-12` is 30 s clean, 210 s at 0.02% singles, 120 s of
 //  bursts. The same plan picks by the same random sequence every time.
 //
@@ -43,32 +43,47 @@ typedef struct {
     bool     logged;
 } ManifoldWHEPDrop;
 
+typedef enum { ManifoldWHEPDropVideo = 0, ManifoldWHEPDropAudio = 1, ManifoldWHEPDropKinds = 2 } ManifoldWHEPDropKind;
+static const char *const kManifoldWHEPDropName[ManifoldWHEPDropKinds] = { "video", "audio" };
+static const char *const kManifoldWHEPDropVariable[ManifoldWHEPDropKinds] = { "MANIFOLD_WHEP_DROP_PLAN", "MANIFOLD_WHEP_AUDIO_DROP_PLAN" };
+
+static bool ManifoldWHEPDropWanted(void) {
+    return getenv(kManifoldWHEPDropVariable[0]) != NULL || getenv(kManifoldWHEPDropVariable[1]) != NULL;
+}
+
+/// One plan and what it did. Video and audio each have one.
 typedef struct {
     ManifoldWHEPDropPart parts[MD_DROP_MAX_PARTS];
-    int       partCount;
-    bool      video[128];               // the payload types that are video
-    int       front, up;                // front: loopback, facing libdatachannel. up: connected to the server.
-    pthread_t thread;
-    atomic_bool stop;
+    int       partCount;                // 0: no plan for this kind
     // Relay thread only.
-    struct sockaddr_in app;
-    bool      haveApp, haveTop;
+    bool      haveTop;
     uint16_t  top;
     uint64_t  random;
     uint32_t  runLeft;
-    // Under `lock`.
-    os_unfair_lock lock;
+    // Under the relay's `lock`.
     uint64_t  startNs;
     int       part, announced;          // `part` == partCount: the plan is over
     uint32_t  runs;
     uint64_t  packets[MD_DROP_MAX_PARTS + 1], networkMissing[MD_DROP_MAX_PARTS + 1];
     int       dropCount;
     ManifoldWHEPDrop drops[MD_DROP_MAX];
+} ManifoldWHEPDropLane;
+
+typedef struct {
+    ManifoldWHEPDropLane lanes[ManifoldWHEPDropKinds];
+    int8_t    kind[128];                // each payload type's ManifoldWHEPDropKind, -1 for none
+    int       front, up;                // front: loopback, facing libdatachannel. up: connected to the server.
+    pthread_t thread;
+    atomic_bool stop;
+    // Relay thread only.
+    struct sockaddr_in app;
+    bool      haveApp;
+    os_unfair_lock lock;
 } ManifoldWHEPDropRelay;
 
-/// False, with nothing usable in `relay`, unless every part reads.
-static bool ManifoldWHEPDropParsePlan(const char *plan, ManifoldWHEPDropRelay *relay) {
-    relay->partCount = 0;
+/// False, with nothing usable in `lane`, unless every part reads.
+static bool ManifoldWHEPDropParsePlan(const char *plan, ManifoldWHEPDropLane *lane) {
+    lane->partCount = 0;
     for (NSString *text in [@(plan) componentsSeparatedByString:@","]) {
         ManifoldWHEPDropPart part = { .minRun = 1, .maxRun = 1 };
         int used = 0;
@@ -80,25 +95,27 @@ static bool ManifoldWHEPDropParsePlan(const char *plan, ManifoldWHEPDropRelay *r
             ok = sscanf(s + used, "x%u-%u%n", &part.minRun, &part.maxRun, &more) == 2 && used + more == length;
         }
         if (!ok || part.seconds <= 0 || part.startsPer100k > 100000 || part.minRun < 1 || part.maxRun < part.minRun
-            || part.maxRun > 64 || relay->partCount == MD_DROP_MAX_PARTS) return false;
-        relay->parts[relay->partCount++] = part;
+            || part.maxRun > 64 || lane->partCount == MD_DROP_MAX_PARTS) return false;
+        lane->parts[lane->partCount++] = part;
     }
-    return relay->partCount > 0;
+    return lane->partCount > 0;
 }
 
-static uint32_t ManifoldWHEPDropRandom(ManifoldWHEPDropRelay *r) {   // xorshift64
+static uint32_t ManifoldWHEPDropRandom(ManifoldWHEPDropLane *r) {   // xorshift64
     r->random ^= r->random << 13; r->random ^= r->random >> 7; r->random ^= r->random << 17;
     return (uint32_t)(r->random >> 32);
 }
 
 /// Relay thread. True if this datagram from the server is to be lost.
-static bool ManifoldWHEPDropDecide(ManifoldWHEPDropRelay *r, const uint8_t *d, ssize_t size) {
+static bool ManifoldWHEPDropDecide(ManifoldWHEPDropRelay *relay, const uint8_t *d, ssize_t size) {
     if (size < 12 || (d[0] >> 6) != 2) return false;                 // STUN, DTLS
-    if (!r->video[d[1] & 0x7F]) return false;                        // audio, RTCP
+    const int kind = relay->kind[d[1] & 0x7F];
+    if (kind < 0 || relay->lanes[kind].partCount == 0) return false; // RTCP, or no plan for it
+    ManifoldWHEPDropLane *r = &relay->lanes[kind];
     const uint16_t seq = (uint16_t)(d[2] << 8 | d[3]);
     const uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
 
-    os_unfair_lock_lock(&r->lock);
+    os_unfair_lock_lock(&relay->lock);
     if (r->startNs == 0) r->startNs = now;
     double left = (double)(now - r->startNs) / 1e9;
     int part = 0;
@@ -130,7 +147,7 @@ static bool ManifoldWHEPDropDecide(ManifoldWHEPDropRelay *r, const uint8_t *d, s
             if (r->drops[i].seq == seq) { if (r->drops[i].backNs == 0) r->drops[i].backNs = now; break; }
         }
     }
-    os_unfair_lock_unlock(&r->lock);
+    os_unfair_lock_unlock(&relay->lock);
     return drop;
 }
 
@@ -168,17 +185,20 @@ static NSString *ManifoldWHEPDropOffer(NSString *sdp) {
 
 /// Starts a relay to the answer's first IPv4 UDP candidate, and rewrites `*answer` to have that candidate only, at the
 /// relay's address. NULL, `*answer` untouched and the reason logged, if it cannot.
-static ManifoldWHEPDropRelay *ManifoldWHEPDropStart(const char *plan, NSString **answer,
+static ManifoldWHEPDropRelay *ManifoldWHEPDropStart(NSString **answer,
                                                     const ManifoldWHEPVideoCodec codecOfPayloadType[128]) {
     ManifoldWHEPDropRelay *r = calloc(1, sizeof(*r));
     if (!r) return NULL;
     r->front = r->up = -1;
     r->lock = OS_UNFAIR_LOCK_INIT;
-    r->random = 0x9E3779B97F4A7C15ull;
-    for (int pt = 0; pt < 128; pt++) r->video[pt] = codecOfPayloadType[pt] != ManifoldWHEPVideoCodecUndecided;
-    r->announced = -1;
+    for (int pt = 0; pt < 128; pt++) r->kind[pt] = codecOfPayloadType[pt] != ManifoldWHEPVideoCodecUndecided ? ManifoldWHEPDropVideo : -1;
     NSString *why = nil;
-    if (!ManifoldWHEPDropParsePlan(plan, r)) why = @"the plan does not read";
+    for (int k = 0; k < ManifoldWHEPDropKinds; k++) {
+        r->lanes[k].random = 0x9E3779B97F4A7C15ull;
+        r->lanes[k].announced = -1;
+        const char *plan = getenv(kManifoldWHEPDropVariable[k]);
+        if (plan && !ManifoldWHEPDropParsePlan(plan, &r->lanes[k])) why = [NSString stringWithFormat:@"the %s plan does not read", kManifoldWHEPDropName[k]];
+    }
 
     struct sockaddr_in server = { .sin_len = sizeof(server), .sin_family = AF_INET };
     struct sockaddr_in local = server;
@@ -189,6 +209,9 @@ static ManifoldWHEPDropRelay *ManifoldWHEPDropStart(const char *plan, NSString *
     // candidate:<foundation> <component> <transport> <priority> <address> <port> typ …
     NSString *address = nil, *port = nil;
     for (NSString *line in lines) {
+        int pt = -1;
+        if (sscanf(line.UTF8String, "a=rtpmap:%d", &pt) == 1 && pt >= 0 && pt < 128
+            && [line.lowercaseString containsString:@" opus/"]) r->kind[pt] = ManifoldWHEPDropAudio;
         if (address || ![line hasPrefix:@"a=candidate:"]) continue;
         NSArray<NSString *> *f = [line componentsSeparatedByString:@" "];
         if (f.count < 8 || ![f[1] isEqual:@"1"] || [f[2] caseInsensitiveCompare:@"udp"] != NSOrderedSame) continue;
@@ -212,7 +235,7 @@ static ManifoldWHEPDropRelay *ManifoldWHEPDropStart(const char *plan, NSString *
         }
     }
     if (why) {
-        NSLog(@"[WHEP-DROP] MANIFOLD_WHEP_DROP_PLAN ignored, nothing will be dropped: %@", why);
+        NSLog(@"[WHEP-DROP] the drop plan is ignored, nothing will be dropped: %@", why);
         if (r->front >= 0) close(r->front);
         if (r->up >= 0) close(r->up);
         free(r);
@@ -229,28 +252,34 @@ static ManifoldWHEPDropRelay *ManifoldWHEPDropStart(const char *plan, NSString *
         [out addObject:[f componentsJoinedByString:@" "]];
     }
     *answer = [out componentsJoinedByString:newline];
-    NSLog(@"[WHEP-DROP] ⚠️ TEST HOOK ON (MANIFOLD_WHEP_DROP_PLAN=%s): incoming video packets will be lost on purpose, "
-          @"before SRTP. Repairs are never dropped.", plan);
+    for (int k = 0; k < ManifoldWHEPDropKinds; k++) {
+        if (r->lanes[k].partCount == 0) continue;
+        NSLog(@"[WHEP-DROP] ⚠️ TEST HOOK ON (%s=%s): incoming %s packets will be lost on purpose, before SRTP. Repairs are "
+              @"never dropped.", kManifoldWHEPDropVariable[k], getenv(kManifoldWHEPDropVariable[k]), kManifoldWHEPDropName[k]);
+    }
     return r;
 }
 
-/// Hold timer or network thread, `_rtpLock` held.
-static void ManifoldWHEPDropNoteAsked(ManifoldWHEPDropRelay *r, const uint16_t *seqs, unsigned int count) {
+/// Hold timer or network thread, the bridge's lock for that kind held.
+static void ManifoldWHEPDropNoteAsked(ManifoldWHEPDropRelay *relay, ManifoldWHEPDropKind kind, const uint16_t *seqs, unsigned int count) {
+    ManifoldWHEPDropLane *r = &relay->lanes[kind];
     const uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-    os_unfair_lock_lock(&r->lock);
+    os_unfair_lock_lock(&relay->lock);
     for (unsigned int k = 0; k < count; k++) {
         for (int i = r->dropCount - 1; i >= 0 && now - r->drops[i].droppedNs < 5 * NSEC_PER_SEC; i--) {
             if (r->drops[i].seq == seqs[k]) { if (r->drops[i].askedNs == 0) r->drops[i].askedNs = now; break; }
         }
     }
-    os_unfair_lock_unlock(&r->lock);
+    os_unfair_lock_unlock(&relay->lock);
 }
 
 /// Main, once a second and at the end: each part as it begins, and each dropped packet once it is back or 2 s old.
-static void ManifoldWHEPDropLog(ManifoldWHEPDropRelay *r, bool final) {
+static void ManifoldWHEPDropLogLane(ManifoldWHEPDropRelay *relay, ManifoldWHEPDropKind kind, bool final) {
+    ManifoldWHEPDropLane *r = &relay->lanes[kind];
+    if (r->partCount == 0) return;
     NSMutableArray<NSString *> *out = [NSMutableArray array];
     const uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-    os_unfair_lock_lock(&r->lock);
+    os_unfair_lock_lock(&relay->lock);
     if (r->startNs != 0 && r->announced != r->part) {
         r->announced = r->part;
         const ManifoldWHEPDropPart p = r->part < r->partCount ? r->parts[r->part] : (ManifoldWHEPDropPart){0};
@@ -274,13 +303,17 @@ static void ManifoldWHEPDropLog(ManifoldWHEPDropRelay *r, bool final) {
             for (int i = 0; i < r->dropCount; i++) {
                 if (r->drops[i].part == k) { dropped++; if (r->drops[i].backNs) back++; }
             }
-            [out addObject:[NSString stringWithFormat:@"total, part %d: %llu video packets from the server, %llu dropped here, "
+            [out addObject:[NSString stringWithFormat:@"total, part %d: %llu packets from the server, %llu dropped here, "
                             @"%llu of those came back, %llu already missing or out of order on the network",
                             k + 1, r->packets[k], dropped, back, r->networkMissing[k]]];
         }
     }
-    os_unfair_lock_unlock(&r->lock);
-    for (NSString *line in out) NSLog(@"[WHEP-DROP] %@", line);
+    os_unfair_lock_unlock(&relay->lock);
+    for (NSString *line in out) NSLog(@"[WHEP-DROP] %s: %@", kManifoldWHEPDropName[kind], line);
+}
+
+static void ManifoldWHEPDropLog(ManifoldWHEPDropRelay *r, bool final) {
+    for (int k = 0; k < ManifoldWHEPDropKinds; k++) ManifoldWHEPDropLogLane(r, (ManifoldWHEPDropKind)k, final);
 }
 
 /// After the PeerConnection is gone.

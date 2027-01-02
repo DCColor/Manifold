@@ -748,6 +748,7 @@ final class WHEPClient: ObservableObject {
             ManifoldWHEPVideoFormat(payloadType: UInt8($0.payloadType), codec: $0.codec == .hevc ? .HEVC : .H264,
                                     acceptsNack: $0.acceptsNack, maxDONDiff: UInt($0.maxDONDiff))
         }
+        session.audioAcceptsNack = WHEPAudioAnswer.acceptsNack(answer)
         var error: NSString?
         guard session.setRemoteAnswer(answer, videoFormats: formats, error: &error) else {
             NSLog("[WHEP] FAILED at setRemoteDescription: %@", error ?? "unknown")
@@ -769,8 +770,10 @@ final class WHEPClient: ObservableObject {
             // 2 is what our offer asked for (`opus/48000/2`); the decoder re-establishes the real
             // count from what actually decodes, so a mono sender still meters as mono.
             WHEPFrameRouter.shared.startAudio(channels: 2)
-            session.onAudioPacket = { opus, rtpTimestamp, _, _ in
-                WHEPFrameRouter.shared.audioReceiver?.receive(opus, rtpTimestamp: rtpTimestamp)
+            session.timeLeftForAudio = { WHEPFrameRouter.shared.audioReceiver?.nanosecondsLeft() ?? 0 }
+            session.onAudioPacket = { opus, rtpTimestamp, lostBefore, heldBack in
+                WHEPFrameRouter.shared.audioReceiver?.receive(opus, rtpTimestamp: rtpTimestamp, lostBefore: Int(lostBefore),
+                                                              heldBack: heldBack)
             }
             // Every Sender Report, audio and video, to the session's SR line (step 4e-2,
             // docs/AUDIO_RESAMPLER_DESIGN.md §2.6); its first pair also opens the first anchor's gate
@@ -783,6 +786,17 @@ final class WHEPClient: ObservableObject {
         } else {
             WHEPFrameRouter.shared.declareNoAudio()
         }
+    }
+
+    /// What became of this session's lost audio packets: in the log at the end, and in the diagnostics. nil with no session, or no
+    /// sound in it.
+    var audioLossSummary: String? {
+        guard let session, session.audioNegotiated else { return nil }
+        let loss = session.audioLoss, hidden = WHEPFrameRouter.shared.audioReceiver?.hidden ?? .init()
+        return "\(loss.missing) lost · \(loss.inTime) came in time (resent, or only late) · \(hidden.packets) hidden · "
+            + "\(loss.tooLate) came too late or twice, dropped · resend requests "
+            + (session.audioAcceptsNack ? "on, \(loss.asked) made" : "off: the server did not agree to them")
+            + (hidden.failures > 0 ? " · \(hidden.failures) could NOT be hidden" : "")
     }
 
     // MARK: - Teardown
@@ -798,6 +812,7 @@ final class WHEPClient: ObservableObject {
         cancelDisconnectBackstop()
         guard let session else { return }
         NSLog("[WHEP] tearing down (+%@)", elapsed())
+        if let lost = audioLossSummary { NSLog("[WHEP-AUDIO] session totals: %@", lost) }
 
         decodeStatsTimer?.invalidate()
         decodeStatsTimer = nil

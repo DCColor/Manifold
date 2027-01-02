@@ -93,6 +93,8 @@ public final class AudioTapBuffer: @unchecked Sendable {
     private var currentFormat: Format?
     private var buffersIngested = 0
     private var lastLoggedFrames = 0
+    /// Where SDI's reading has got to. See `secondsUntilRead`.
+    private var readFront = LiveReadFront()
 
     /// Rolling window length. 4 s, raised from 2 s with the file pumps' tap look-ahead
     /// (docs/AUDIO_RESAMPLER_DESIGN.md §19.12).
@@ -176,6 +178,7 @@ public final class AudioTapBuffer: @unchecked Sendable {
         framesWritten = 0
         lastLoggedFrames = 0
         basePTS = .nan
+        readFront = LiveReadFront()
     }
 
     // MARK: - The live session's audio offset on the SDI read (§19.1)
@@ -720,6 +723,14 @@ public final class AudioTapBuffer: @unchecked Sendable {
         }
     }
 
+    /// How long until SDI asks for sound newer than any here, if it goes on reading at normal speed. nil when nothing is
+    /// reading. For a caller deciding how long a missing packet can be waited for. Any thread.
+    public func secondsUntilRead(host: Double = CACurrentMediaTime()) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        guard !basePTS.isNaN, sampleRate > 0 else { return nil }
+        return readFront.seconds(until: basePTS + Double(framesWritten) / sampleRate, host: host)
+    }
+
     private func readLocked(framesStartingAt startTime: Double, frameCount: Int,
                             into dst: UnsafeMutablePointer<Int32>) -> Int {
         guard capacityFrames > 0, channels > 0, !basePTS.isNaN, framesWritten > 0, frameCount > 0 else { return 0 }
@@ -727,6 +738,7 @@ public final class AudioTapBuffer: @unchecked Sendable {
         let firstHeld = framesWritten - held    // absolute frame index of oldest retained frame
         let end = framesWritten                 // exclusive
         let startFrame = Int(((startTime - basePTS) * sampleRate).rounded())
+        readFront.note(end: startTime + Double(frameCount) / sampleRate, host: CACurrentMediaTime())
         if startFrame < firstHeld || startFrame >= end { return 0 }
         var copied = 0
         for i in 0..<frameCount {

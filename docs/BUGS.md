@@ -8773,7 +8773,46 @@ reported Dropped*, and Exception 2 of the 0.9.3 soak (`docs/Manifold-BUILD.md`, 
 
 ---
 
-## ☐ OPEN — NEW 2026-12-26 — PRE-EXISTING — Live on SDI: when the picture slips a frame, SDI sound is up to a frame out for about 20 s
+## ✅ FIXED 2026-12-31 (`a1b75d7`) — PRE-EXISTING, 1.0 INCLUDED — Live on SDI: pictures repeat and skip in bouts, and a slip left the sound out for about 20 s
+
+This entry was left out of the commit. It closes the one below it, which has the symptom and the first measurements.
+
+**Why**
+
+- **Repeats and skips:** the card was given the newest waiting picture. When two fell due close together, one was skipped and the next shown twice.
+- **Sound:** after a slip, SDI sound walked back to the picture over about 17 s.
+
+**Fixed**
+
+- **Pictures go in order** (`MetalVideoRenderer.swift`): the oldest waiting picture goes to the card. It is dropped only after waiting more than a card frame
+  plus one pacer tick and 2 ms (two ticks for NDI, except at 50 and 59.94).
+- **Tick edge** (`TickEdgeNudge.swift`): when pictures fall due right on a pacer tick, the pick moves 2.5 ms ahead.
+- **Sound follows a slip** in one crossfaded step (`PictureSlipFollower.h`, `DeckLinkBridge.mm`, `LiveReadOffsetFader.swift`): 0.22 to 0.24 s on the wire.
+- **NDI's hold** is learned faster (`PullSourcePictureDelay.swift`).
+
+**Measured on SDI, repeats in 10 minutes** (before is `f2f9134`):
+
+| | Before | Fix |
+|---|---|---|
+| WHEP, five rates | 17 to 429 | 0 to 3 |
+| SRT, five rates | 0 to 117 | 0 to 3 |
+| NDI, five rates | 82 to 2,778 | 0 to 1 |
+
+- Sound 5 ms or more out: WHEP and SRT 3 to 13% of the time before, under 0.1% after. NDI 4 to 97% before, 0 to 2.4% after.
+- An hour of WHEP: 1 repeat at 23.976, 13 at 59.94. Cloudflare at 23.976, 20 minutes each: H.264 none, HEVC 10.
+- File pictures: 540 of 540 captures identical.
+
+**What it costs:** SDI delay, by median: WHEP −1 to +6 ms, SRT +1 to +13, NDI about +5 to +17. Nothing in the window. The limit was a third of a frame. SRT at 25 sits on it
+(+13.3 of 13.3 by median, +7.2 by mean); WHEP at 59.94 is close (+4.7 of 5.6).
+
+**Still open**
+
+- **NDI in the first seconds after connecting:** about a third of beeps in the short checks were 5 ms or more out, much as before.
+- **OBS over WHEP at 59.94:** its sound slides about 6.6 ms a minute from the picture, because OBS's own clock reports are wrong by that much.
+
+---
+
+## ✅ FIXED 2026-12-31 (`a1b75d7`) — PRE-EXISTING — Live on SDI: when the picture slips a frame, SDI sound is up to a frame out for about 20 s
 
 A live stream hands the card its newest picture. On a connection whose pictures arrive close to the card's own frame edge, a picture can go out a frame early or late, and the sound walks back to it at 2 ms a second.
 Seen on 3 of 5 H.264 and 2 of 5 HEVC WHEP connections before the sync fix, and 4 of 5 and 0 of 5 after: it depends on the connection. The sound no longer clicks while it does this. The same family as
@@ -10357,7 +10396,11 @@ slope.
 
 ---
 
-## ☐ OPEN 2026-09-27 — the resampler stage's input-step bridge has hard edges: a re-pin or a lost packet is a click and a silence
+## ☐ OPEN 2026-09-27, THE LOST-PACKET PART FIXED 2027-01-01 — the resampler stage's input-step bridge has hard edges: a re-pin or a lost packet is a click and a silence
+
+**Update 2027-01-01.** A lost WHEP packet no longer reaches this bridge: it is resent or hidden first (the lost Opus packet entry, below), so there is
+no hole and no edge. The 2.5 ms hole at every WHEP start was fixed 2026-12-26. **Still open:** an SRT or NDI re-pin, and a WHEP sender that goes silent
+without sending packets. The bridge itself is unchanged.
 
 **Status:** ☐ **OPEN, follow-up.** Unchanged since step 3, and left as it is by step 5 on purpose
 (`AUDIO_RESAMPLER_DESIGN.md` §16.1). **Affects:** every live transport, at each input-axis step up to
@@ -10392,7 +10435,86 @@ content-hole counts are unchanged.
 
 ---
 
-## ☐ OPEN 2026-09-25 — a lost Opus packet plays as 20 ms of digital silence; use packet-loss concealment
+## ✅ FIXED 2027-01-01 — a lost Opus packet plays as 20 ms of digital silence
+
+**Now:** a lost audio packet is asked for again, if the server agrees. If it isn't back when it has to play, the decoder hides it. No delay is added.
+
+**Worse on SDI than this entry knew.** Three packets lost in a row (60 ms) made a hole of 200 to 340 ms there. `AudioTapBuffer` treats a step over 50 ms as
+a seek and drops everything it holds. One or two in a row cost their own 20 or 40 ms.
+
+**How it works**
+
+- **One loss implementation.** `OpusRTPReceiver.c` puts audio through the video's `RTPReceiver.c`: same counting, requests, waiting and order.
+- **Asking.** The offer has `a=rtcp-fb:111 nack`. Requests go out only if the answer agrees (`WHEPAudioAnswer`). Otherwise packets are only put back in
+  order, for up to 100 ms.
+- **Waiting.** Packets behind a missing one wait until the computer or SDI, whichever is first, has nearly run out: 60 ms in hand plus the output
+  device's reported latency, or 40 ms on SDI. That only uses sound already queued (`LiveAudioSink.secondsUntilNeeded`).
+- **Hiding.** An Opus packet with its header and no data makes `AudioConverter` carry on the sound before it: exactly 960 frames each time, and it joins
+  the next real packet. An *empty* packet returns nothing, which is why this looked impossible. Past 60 ms the sound fades out over 40 ms, because
+  the decoder turns to noise after about 100 ms. Real sound then returns over 5 ms. libopus is not needed.
+- **Too late** is dropped. **A silent sender** (the timestamp jumps, the numbering doesn't) is not a loss and is left alone.
+- **Counted:** lost, in time, hidden and too late, in the log (`[WHEP-AUDIO] loss`, `session totals`) and in Export Diagnostics (`WHEP audio loss`).
+
+**Measured 2027-01-01**, with the app's own bridge, receiver, decoder, resampler and SDI buffer against a local libdatachannel server. The renderer and the card were simulated:
+
+| Same losses, music: 8 gaps, 14 packets | Silent, computer | Silent, SDI |
+|---|---|---|
+| `c1c4d9a` | 8 gaps, 270 ms | 8 gaps, 680 ms |
+| Fix, nothing resent | 0 | 0 |
+| Fix, resent 30 ms later | 0 | 0, and bit-identical to no loss |
+
+- Random loss at 0.1% and 1%, 58 s each, speech and music: every loss silent before, none after.
+- Round trips up to 120 ms were always in time, 150 ms for 8 of 14, 180 ms never. What came too late was hidden.
+- With nothing lost, the decoded sound and SDI are bit-identical to `c1c4d9a`.
+- In the app, once, from MediaMTX on computer sound: 46 of 46 lost packets hidden, no silent run, no starvation, no splice.
+
+**Limits**
+
+- **MediaMTX 1.21.1 does not agree to resend audio**, so there losses are only hidden.
+- A loss, one good packet, then another loss leaves a small corner in a pure tone. Opus conceals a second loss that soon with noise. Speech and music showed none.
+- If a gap outlasts the queue, nothing arrives to end it, and the starvation hold acts as before.
+- Manifold's WHEP sound is stereo only (the offer, and `WHEPOpusDecoder`). The fade is tested at 1, 2, 6 and 8 channels; concealing a multichannel stream is not.
+- `useinbandfec` data is still not used: `AudioConverter` has no call for it.
+
+**Checked in the app, 2027-01-01** (`c1c4d9a` and the fix, same clip, same lost packets). SDI is what the card sent, captured on its own input. "Computer" is the sound
+Manifold handed to macOS, not a recording of the output device.
+
+| 23.976, real app | Lost | Silent holes, `c1c4d9a` | Silent holes, fix |
+|---|---|---|---|
+| Local server, SDI | 24 times, 1 or 3 packets | 24, up to 281 ms | 0 |
+| Local server, computer | the same | 24, up to 59 ms | 0 |
+| Local server, SDI, then computer | 20 times: two, one good, one more | 40, then 40 | 0, then 0 |
+| Cloudflare from OBS, SDI, forced | 24 times, 1 or 3 packets | 24, up to 280 ms | 0 |
+| Cloudflare from OBS, SDI, an hour each, nothing forced | 8 times; 1 time on the fix | 8, up to 39 ms | 0 |
+
+- No click at any loss on the fix. `c1c4d9a` clicked at nearly every one.
+- Sync is the same before and after a loss: a beep moved 0.25 ms at most on SDI across a loss, and 1.9 ms on the computer, which is that measurement's own wander.
+- A server that agreed to resend returned 9 of 9 in time. One that didn't was never asked.
+- Sync, delay and repeated pictures: WHEP at 23.976, 29.97 and 59.94, SRT, NDI and files match `c1c4d9a`. `scripts/live-sync/run.py` passes at 25 and 59.94.
+  NDI's sound on SDI and on the computer was over 5 ms apart in some 23.976 runs on both builds (5 of 20 on the fix, 3 of 20 on `c1c4d9a`): not told apart.
+
+**Tried and dropped. Please don't repeat this.**
+
+- **Cloudflare does not resend audio.** Its answer leaves out `nack` for Opus, and it sent nothing back when asked anyway. On Cloudflare a loss can only be hidden.
+- **Three ways of hiding were scored and listened to.** The number is how far the level was from the undamaged sound after a loss (90th percentile; 3 losses in the
+  realistic clip, 7 in the harsh one):
+
+| | Speech, realistic | Speech, harsh | Music, realistic | Music, harsh |
+|---|---|---|---|---|
+| **A. The decoder's own (shipped)** | 15.3 dB | 26.6 dB | 3.1 dB | 12.2 dB |
+| B. A, with the level evened out afterwards | 1.9 dB | 17.7 dB | 3.1 dB | 5.0 dB |
+| libopus | 27.3 dB | 27.3 dB | 3.5 dB | 12.4 dB |
+| Resent packet | 0 | 0 | 0 | 0 |
+
+- **Decided by Robbie, by ear, 2027-01-01: A.** Speech sounded good and music fine. B scored better but is extra processing on real sound for a dip that was not
+  a problem to hear. libopus was no better, and would be a new library to ship.
+
+**Known limit, accepted.** A loss right at the start of a word or note can still dip for a moment: the decoder has only the quiet before it to go on. The worst one
+measured was 28 dB down, back within 1 dB in about 120 ms. Only a resent packet avoids it. Not a bug to reopen.
+
+**Tests:** `scripts/ctest/opus_rtp_receiver_test.c`, `OpusLossConcealmentTests`, `LiveReadFrontTests`. `MANIFOLD_WHEP_AUDIO_DROP_PLAN` loses packets in a DEBUG build.
+
+The entry as it was:
 
 **Status:** ☐ **OPEN, follow-up.** Nothing is broken relative to before step 3; the loss sounds the
 same as it did then. **Affects:** WHEP audio on any path that loses packets. **Heard:** Cloudflare,

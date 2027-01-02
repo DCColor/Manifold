@@ -818,6 +818,18 @@ public final class LiveAudioResampleSteering: @unchecked Sendable {
         return advanceFigure(frontier: f).3
     }
 
+    /// How much sound the renderer still has to play, for a caller deciding how long a missing packet can be waited for. Takes
+    /// only this lock, never `transition`, so it cannot wait for a write. nil before the first anchor (nothing is playing); 0
+    /// during a starvation hold and while a write is settling, when the figure would be wrong.
+    public func queuedSeconds() -> Double? {
+        lock.lock()
+        guard anchored, !retired else { lock.unlock(); return nil }
+        guard let f = frontier, held == nil, hostNow() >= settleUntil else { lock.unlock(); return 0 }
+        lock.unlock()
+        let queue = f - readTimebase()
+        return queue.isFinite ? max(0, queue) : 0
+    }
+
     /// Record an event that moves content — a LiveClock position jump, an input axis re-pin, a stage
     /// axis break — for the next splice to be matched against. Any thread; takes only this lock.
     ///
@@ -878,8 +890,10 @@ public final class LiveAudioResampleSteering: @unchecked Sendable {
     /// `enqueuedFrontier` is the output-axis END of what the renderer will hold once this call's
     /// buffers are enqueued (the caller enqueues them immediately after). `frontier − timebase` is
     /// the renderer queue's absolute depth, logged per window and never acted on.
+    /// `afterWait`: the buffer was kept back on purpose behind a missing packet, so the queue it finds is not what this
+    /// connection usually leaves. It is left out of the history the largest allowed advance is judged by.
     @discardableResult
-    public func sample(enqueuedFrontier: Double? = nil) -> PairedRead? {
+    public func sample(enqueuedFrontier: Double? = nil, afterWait: Bool = false) -> PairedRead? {
         transition.lock(); defer { transition.unlock() }
         lock.lock()
         let live = anchored && !retired
@@ -915,7 +929,7 @@ public final class LiveAudioResampleSteering: @unchecked Sendable {
         // ── The queue's far end, and its low-water mark just before this enqueue (§18.16) ──
         if held == nil, let f = frontier, timebase.isFinite {
             lowWater = min(lowWater, f - timebase); sessionLowWater = min(sessionLowWater, f - timebase)
-            noteQueueLocked(host: t1, queue: f - timebase)
+            if !afterWait { noteQueueLocked(host: t1, queue: f - timebase) }
         }
         if let f = enqueuedFrontier, f.isFinite { frontier = max(frontier ?? f, f) }
         // ── Held: restart once the refill leaves the resume fill queued past the held point ──

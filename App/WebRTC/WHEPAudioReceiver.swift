@@ -28,7 +28,9 @@
 
 import Foundation
 import AVFoundation
+import os              // OSAllocatedUnfairLock
 import QuartzCore      // CACurrentMediaTime — the heartbeat's clock
+import LiveConnectionWatch // OpusLossConcealment
 import ManifoldCore
 
 /// Owns the Opus decode + presentation timing for one WHEP session.
@@ -87,6 +89,19 @@ final class WHEPAudioReceiver {
     private var sampleBufferFailures = 0
     private var lastHeartbeat: CFTimeInterval = 0
     private var driftProbe: ((Double) -> Double?)?
+    // ── Lost packets (docs/BUGS.md, "a lost Opus packet plays as 20 ms of digital silence") ──
+    /// Where the last packet's sound ends, its first byte and its length: what a gap after it is measured from and made of.
+    private var lastAudio: (endTicks: Int64, toc: UInt8, frames: Int)?
+    private var concealment = OpusLossConcealment.Level()
+    private var lastHideLog = -Double.infinity
+    /// Written on `queue`, read from any thread (`hidden`, `nanosecondsLeft`).
+    private let shared = OSAllocatedUnfairLock(initialState: Shared())
+    private struct Shared { var hidden = Hidden(); var framesInHand = 0; var sink: FrameEngine.LiveAudioSink? }
+
+    /// What was done about packets that never came in time.
+    struct Hidden { var packets = 0, gaps = 0, frames = 0, failures = 0 }
+    var hidden: Hidden { shared.withLock { $0.hidden } }
+
     /// Packets discarded while the live clock was still unanchored. Reported, never silent.
     private var heldBeforeClock = 0
 
@@ -98,6 +113,8 @@ final class WHEPAudioReceiver {
                driftProbe: @escaping (Double) -> Double?) {
         queue.async {
             self.sink = sink
+            self.shared.withLock { $0 = Shared(sink: sink) }
+            self.lastAudio = nil; self.concealment = .init(); self.lastHideLog = -Double.infinity
             self.channelCount = max(1, min(channels, 2))
             self.decoder = WHEPOpusDecoder(channelCount: self.channelCount)
             self.driftProbe = driftProbe
@@ -126,22 +143,40 @@ final class WHEPAudioReceiver {
     func stop() {
         queue.sync {
             if self.packets > 0 {
-                NSLog("[WHEP-AUDIO] session end — %d packet(s), %.2f s decoded",
-                      self.packets, Double(self.framesDecoded) / WHEPOpusDecoder.sampleRate)
+                let h = self.hidden
+                NSLog("[WHEP-AUDIO] session end — %d packet(s), %.2f s decoded · %d lost packet(s) hidden in %d gap(s), %.0f ms%@",
+                      self.packets, Double(self.framesDecoded) / WHEPOpusDecoder.sampleRate, h.packets, h.gaps,
+                      Double(h.frames) / WHEPOpusDecoder.sampleRate * 1000, h.failures > 0 ? " · \(h.failures) NOT hidden" : "")
             }
+            self.shared.withLock { $0.sink = nil }
             self.sink = nil; self.decoder = nil; self.driftProbe = nil
             self.clockAnchored = false
         }
     }
 
-    /// One Opus packet, straight off the network thread. Copies and gets off immediately.
-    func receive(_ opus: Data, rtpTimestamp: UInt32) {
-        queue.async { self.handle(opus, rtpTimestamp: rtpTimestamp) }
+    /// One Opus packet, straight off the network thread. Copies and gets off immediately. `lostBefore`, `heldBack`: see
+    /// `ManifoldWHEPSession.onAudioPacket`.
+    func receive(_ opus: Data, rtpTimestamp: UInt32, lostBefore: Int = 0, heldBack: Bool = false) {
+        let frames = opus.withUnsafeBytes { FrameEngine.opusPacketFrames($0) } ?? 0
+        shared.withLock { $0.framesInHand += frames }
+        queue.async {
+            self.handle(opus, rtpTimestamp: rtpTimestamp, lostBefore: lostBefore, heldBack: heldBack)
+            self.shared.withLock { $0.framesInHand -= frames }
+        }
+    }
+
+    /// How long the packet after the last one received can still be waited for: until the computer or SDI has to play it.
+    /// Before anything plays, 100 ms, which only puts packets in order. Any thread; never blocks.
+    func nanosecondsLeft() -> Int64 {
+        let (sink, inHand) = shared.withLock { ($0.sink, $0.framesInHand) }
+        guard let sink else { return 0 }
+        guard let left = sink.secondsUntilNeeded() else { return 100_000_000 }
+        return Int64((left + Double(inHand) / WHEPOpusDecoder.sampleRate) * 1e9)
     }
 
     // MARK: - On the audio queue
 
-    private func handle(_ opus: Data, rtpTimestamp: UInt32) {
+    private func handle(_ opus: Data, rtpTimestamp: UInt32, lostBefore: Int, heldBack: Bool) {
         received += 1
         guard let sink, let decoder else {
             heartbeat(note: sink == nil ? "NO SINK" : "NO DECODER")
@@ -193,6 +228,8 @@ final class WHEPAudioReceiver {
                 + "(absolute RTP time, not rebased through now(); held %d packet(s) waiting for "
                 + "the first video frame; SSRCs ASSUMED aligned)", heldBeforeClock)
         }
+        if lostBefore > 0 { hide(lostBefore, until: senderTicks, sink: sink, decoder: decoder) }
+
         // The heartbeat MUST fire on this path too: "every decode returned nothing" is the single
         // failure this instrumentation exists to name, and returning early without logging is how
         // it would stay invisible.
@@ -221,9 +258,19 @@ final class WHEPAudioReceiver {
 
         let frames = pcm.count / channelCount
         framesDecoded += frames
+        if let toc = opus.first { lastAudio = (ptsTicks + Int64(frames), toc, frames + trimmed) }
+        // The first real sound after a gap long enough to have faded out comes back over 5 ms. Nothing else is touched.
+        var returning: [Int32] = []
+        concealment.endGap()
+        if concealment.isReturning {
+            returning = Array(pcm)
+            concealment.applyReal(&returning, channels: channelCount)
+        }
         guard frames > 0,
-              let sb = Self.makeSampleBuffer(pcm, frames: frames, channels: channelCount,
-                                             ptsTicks: ptsTicks) else {
+              let sb = returning.isEmpty
+                ? Self.makeSampleBuffer(pcm, frames: frames, channels: channelCount, ptsTicks: ptsTicks)
+                : returning.withUnsafeBufferPointer({
+                    Self.makeSampleBuffer($0, frames: frames, channels: channelCount, ptsTicks: ptsTicks) }) else {
             sampleBufferFailures += 1
             heartbeat()
             return
@@ -245,11 +292,54 @@ final class WHEPAudioReceiver {
             heartbeat(note: "NON-FINITE PTS — refusing to enqueue")
             return
         }
-        sink.enqueue(sb)
+        sink.enqueue(sb, afterWait: heldBack)
         enqueued += 1
 
         lastLogFrames = framesDecoded
         heartbeat(presentation: presentation)
+    }
+
+    /// Fills the place of `count` packets that did not come in time, up to the packet at `until`: the decoder's own
+    /// continuation of the sound before them (`OpusLossConcealment`). Exactly the missing frames, on the same axis, so nothing
+    /// after it moves. Silence the sender itself left (a timestamp that jumps further than the lost packets reach) stays.
+    private func hide(_ count: Int, until: Int64, sink: FrameEngine.LiveAudioSink, decoder: WHEPOpusDecoder) {
+        guard let last = lastAudio else { return }   // nothing was playing
+        let missing = until - last.endTicks
+        guard missing > 0, missing <= Int64(WHEPOpusDecoder.sampleRate) else { return }
+        let wanted = min(Int(missing), count * last.frames)
+        let plan = OpusLossConcealment.packets(toc: last.toc, frames: wanted)
+        var at = last.endTicks, failures = 0
+        func play(_ samples: [Int32]) {
+            let frames = samples.count / channelCount
+            samples.withUnsafeBufferPointer {
+                guard let sb = Self.makeSampleBuffer($0, frames: frames, channels: channelCount, ptsTicks: at) else {
+                    sampleBufferFailures += 1; return
+                }
+                sink.enqueue(sb, afterWait: true)
+            }
+            at += Int64(frames)
+        }
+        for packet in plan.packets {
+            var samples = withUnsafeBytes(of: packet.header) { decoder.decode($0) }.map(Array.init) ?? []
+            if samples.isEmpty { failures += 1 }
+            let exact = packet.frames * channelCount
+            if samples.count > exact { samples.removeLast(samples.count - exact) }
+            if samples.count < exact { samples += [Int32](repeating: 0, count: exact - samples.count) }
+            concealment.applyHidden(&samples, channels: channelCount)
+            play(samples)
+        }
+        if wanted > plan.covered { play([Int32](repeating: 0, count: (wanted - plan.covered) * channelCount)) }
+
+        let total = shared.withLock { [failures] s -> Hidden in
+            s.hidden.packets += count; s.hidden.gaps += 1; s.hidden.frames += wanted; s.hidden.failures += failures
+            return s.hidden
+        }
+        let now = CACurrentMediaTime()
+        guard failures > 0 || now - lastHideLog >= 1 else { return }   // the totals cover any not logged
+        lastHideLog = now
+        NSLog("[WHEP-AUDIO] hid %d lost packet(s), %.1f ms, before rtp %u%@ · session: %d packet(s) in %d gap(s)",
+              count, Double(wanted) / WHEPOpusDecoder.sampleRate * 1000, UInt32(truncatingIfNeeded: previousTimestamp ?? 0),
+              failures > 0 ? " — THE DECODER GAVE NOTHING for \(failures) of them: silence" : "", total.packets, total.gaps)
     }
 
     /// ⚠️ ONE SECOND OF WALL CLOCK, NOT ONE SECOND OF DECODED AUDIO. The previous cadence was

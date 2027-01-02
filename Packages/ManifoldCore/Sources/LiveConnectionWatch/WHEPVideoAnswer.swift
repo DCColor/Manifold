@@ -88,14 +88,17 @@ public struct WHEPVideoAnswer: Equatable, Sendable {
 
     // MARK: - SDP
 
-    /// The first `m=video` section. SDP ends its lines in CRLF, which is ONE Character in Swift: splitting on "\n" finds
+    /// The first `m=video` section.
+    private static func videoSection(of sdp: String) -> [String] { section("video", of: sdp) }
+
+    /// The first section of a media type. SDP ends its lines in CRLF, which is ONE Character in Swift: splitting on "\n" finds
     /// nothing. `isNewline` is true of it, and of a bare LF.
-    private static func videoSection(of sdp: String) -> [String] {
+    fileprivate static func section(_ media: String, of sdp: String) -> [String] {
         var out: [String] = []
         for line in sdp.split(whereSeparator: \.isNewline) {
             if line.hasPrefix("m=") {
                 if !out.isEmpty { break }
-                if line.hasPrefix("m=video ") { out.append(String(line)) }
+                if line.hasPrefix("m=\(media) ") { out.append(String(line)) }
             } else if !out.isEmpty {
                 out.append(String(line))
             }
@@ -103,12 +106,12 @@ public struct WHEPVideoAnswer: Equatable, Sendable {
         return out.map { String($0.reversed().drop(while: \.isWhitespace).reversed()) }
     }
 
-    private static func fields(_ s: some StringProtocol) -> [String] {
+    fileprivate static func fields(_ s: some StringProtocol) -> [String] {
         s.split(whereSeparator: { $0 == " " }).map { String($0) }
     }
 
     /// The fields after `prefix` on each line that has it.
-    private static func values(_ prefix: String, in section: [String]) -> [[String]] {
+    fileprivate static func values(_ prefix: String, in section: [String]) -> [[String]] {
         section.filter { $0.hasPrefix(prefix) }.map { fields($0.dropFirst(prefix.count)) }
     }
 
@@ -141,6 +144,23 @@ public struct WHEPVideoAnswer: Equatable, Sendable {
             }
             return Format(payloadType: pt, codec: codec, acceptsNack: terms.contains(["nack"]),
                           acceptsPLI: terms.contains(["nack", "pli"]), maxDONDiff: don)
+        }
+    }
+}
+
+/// What a WHEP server agreed for the sound, from the same raw answer and for the same reason as `WHEPVideoAnswer`.
+public enum WHEPAudioAnswer {
+    /// Whether lost Opus packets are resent on request: `a=rtcp-fb:<pt> nack`, or `*`, on a payload type that is Opus.
+    /// "nack pli" is not it. False when the audio is declined.
+    public static func acceptsNack(_ answer: String) -> Bool {
+        let section = WHEPVideoAnswer.section("audio", of: answer)
+        let mLine = section.first.map { WHEPVideoAnswer.fields($0) } ?? []
+        guard mLine.count > 3, mLine[1] != "0", !section.contains("a=inactive") else { return false }
+        let opus = Set(WHEPVideoAnswer.values("a=rtpmap:", in: section).filter {
+            $0.count >= 2 && $0[1].prefix(while: { $0 != "/" }).lowercased() == "opus"
+        }.map { $0[0] })
+        return WHEPVideoAnswer.values("a=rtcp-fb:", in: section).contains {
+            Array($0.dropFirst()).map { $0.lowercased() } == ["nack"] && ($0[0] == "*" ? !opus.isEmpty : opus.contains($0[0]))
         }
     }
 }

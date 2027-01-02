@@ -972,6 +972,7 @@ static void MDGiveUpHole(ManifoldRTPReceiver *dp, uint16_t seq, uint64_t now) {
     }
     // A gap mid-NAL means the reassembled NAL would be silently corrupt.
     dp->format.abandonFragment(dp->formatContext);
+    if (dp->format.packetsGivenUp) dp->format.packetsGivenUp(dp->formatContext, missing);
     dp->nextSeq = seq;
 }
 
@@ -1200,6 +1201,7 @@ void ManifoldRTPReceiverSubmit(ManifoldRTPReceiver *dp, const uint8_t *packet, s
         ahead       = 0;
     }
     dp->restartSuspected = false;
+    if (wasMissing) dp->stats.packetsRepairedInTime++;
 
     if (ahead == 0) {
         MDReleasePacket(dp, seq, timestamp, marker, payload, payloadSize);

@@ -42,7 +42,7 @@ typedef enum {
     ManifoldRTPDamageTail,
 } ManifoldRTPDamage;
 
-/// What a codec supplies. Every function is required, is called on the producer thread from inside
+/// What a codec supplies. Every function is required unless it says otherwise, is called on the producer thread from inside
 /// Submit or Flush with the context given to Create, and must not block or call back into the receiver.
 typedef struct {
     /// One accepted packet's payload: header, extension and padding removed. `size` is at least 1.
@@ -57,6 +57,9 @@ typedef struct {
     /// The access unit is over. Called at EVERY boundary, open or not, and must clear the damage mark
     /// either way.
     void (*closeAccessUnit)(void *context);
+    /// OPTIONAL, may be NULL. `count` packets just before the next payload will never be handed over: their repair did not
+    /// come in time.
+    void (*packetsGivenUp)(void *context, unsigned int count);
 } ManifoldRTPPayloadFormat;
 
 // ── Counters ──────────────────────────────────────────────────────────────────
@@ -358,6 +361,7 @@ typedef struct {
     uint64_t holdExpiredUsMax;         ///< The longest wait that ended without its repair.
     uint64_t holdPacketsMax;           ///< Most packets held at once.
     uint64_t packetsTooLateToPlace;    ///< Arrived after their place in the order had passed. Dropped.
+    uint64_t packetsRepairedInTime;    ///< Declared missing, then arrived while their place was still open. Used.
 
     // ── Access-unit boundary ─────────────────────────────────────────────────
     uint64_t accessUnitsByTimestamp;   ///< AUs closed by an RTP-timestamp change, i.e. a LOST marker bit.

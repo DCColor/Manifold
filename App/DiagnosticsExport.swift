@@ -878,6 +878,9 @@ enum DiagnosticsReport {
         } else {
             out += "WHEP round trip  : (no WHEP session at export time)\n"
         }
+        if let lost = WHEPClient.shared.audioLossSummary {
+            out += "WHEP audio loss  : \(lost)\n"
+        }
         if let benefit = WHEPClient.shared.nackBenefitSummary {
             out += "NACK benefit     : \(benefit)\n"
             out += """

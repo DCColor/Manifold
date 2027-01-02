@@ -914,7 +914,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
     }
 
     /// The output presentation latency Core Audio reports for the device with this UID.
-    private static func outputLatency(uid: String) -> (seconds: Double, device: UInt32, stream: UInt32, safety: UInt32, rate: Double)? {
+    private nonisolated static func outputLatency(uid: String) -> (seconds: Double, device: UInt32, stream: UInt32, safety: UInt32, rate: Double)? {
         var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice, mScope: kAudioObjectPropertyScopeGlobal,
                                            mElement: kAudioObjectPropertyElementMain)
         var cf = uid as CFString
@@ -941,6 +941,19 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         sz = UInt32(MemoryLayout<Double>.size)
         guard AudioObjectGetPropertyData(id, &p, 0, nil, &sz, &rate) == noErr, rate > 0 else { return nil }
         return (Double(device + stream + safety) / rate, device, stream, safety, rate)
+    }
+
+    /// The same for the renderer's device, nil meaning the system's default output. 0 if it cannot be read.
+    fileprivate nonisolated static func outputLatencySeconds(ofDevice uid: String?) -> Double {
+        if let uid { return outputLatency(uid: uid)?.seconds ?? 0 }
+        var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
+                                           mElement: kAudioObjectPropertyElementMain)
+        var id = AudioObjectID(0); var n = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &n, &id) == noErr, id != 0 else { return 0 }
+        a.mSelector = kAudioDevicePropertyDeviceUID
+        var name: Unmanaged<CFString>?; n = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &a, 0, nil, &n, &name) == noErr, let name else { return 0 }
+        return outputLatency(uid: name.takeRetainedValue() as String)?.seconds ?? 0
     }
 
     /// Stage 2 is steering this arm's sound.
@@ -4309,7 +4322,9 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
         ///
         /// Mute, the fader, the shuttle gate and `deckLinkOwnsAudio` all act on the renderer,
         /// downstream of both, and are unchanged (§4.5).
-        public func enqueue(_ sampleBuffer: CMSampleBuffer) {
+        ///
+        /// `afterWait`: see `LiveAudioResampleSteering.sample`.
+        public func enqueue(_ sampleBuffer: CMSampleBuffer, afterWait: Bool = false) {
             tap.ingest(sampleBuffer, path: path)
             // Calibration mode (§19.10): the transport's buffer, on its axis (content time), as the
             // tap gets it. One lock and a nil test while calibration is off.
@@ -4323,7 +4338,7 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             // applies from the next block. One paired read per sink call (§2.1's cadence).
             // The renderer queue's absolute depth is measured against the END of what is about to
             // be enqueued — log-only (the steering window line); nothing acts on it.
-            let read = steering.sample(enqueuedFrontier: Self.outputEnd(of: out.last))
+            let read = steering.sample(enqueuedFrontier: Self.outputEnd(of: out.last), afterWait: afterWait)
             #if DEBUG || MANIFOLD_TELEMETRY
             // ⚠️ ON THE RESAMPLER'S OUTPUT SIDE, AND THAT IS §4.1 ITEM 1. These used to sit before the
             // tee, reading the transport's buffer — which, once the stage is in the path, is no
@@ -4337,6 +4352,37 @@ public final class FrameEngine: ObservableObject, PlaybackEngine {
             if probe != nil { noteStarvationAndZeros(out, read: read) }
             #endif
             for sb in out { renderer.enqueue(sb) }
+        }
+
+        // ── HOW LONG A MISSING PACKET CAN BE WAITED FOR ──
+        /// Kept in hand on the computer: the starvation hold acts at 20 ms, and a packet still has to be decoded, resampled
+        /// and enqueued. SDI has no hold, only the decode.
+        private static let computerReserve = 0.060, sdiReserve = 0.040
+        private let latencyLock = NSLock()
+        private var deviceLatency = 0.0, latencyReadHost = -Double.infinity
+
+        /// Seconds until the computer or SDI, whichever is first, has to have sound after the last that was enqueued. nil
+        /// when neither is playing yet. Nothing here adds delay: it is how much of the existing queue is left. Any thread.
+        public func secondsUntilNeeded() -> Double? {
+            let computer = steering.queuedSeconds().map { $0 - Self.computerReserve - outputDeviceLatency() }
+            let sdi = tap.secondsUntilRead().map { $0 - Self.sdiReserve }
+            guard let computer else { return sdi }
+            return min(computer, sdi ?? computer)
+        }
+
+        /// As last read. Read again at most every 2 s, and elsewhere: Core Audio can take its time to answer.
+        private func outputDeviceLatency() -> Double {
+            let now = CACurrentMediaTime()
+            latencyLock.lock(); defer { latencyLock.unlock() }
+            if now - latencyReadHost > 2 {
+                latencyReadHost = now
+                DispatchQueue.global(qos: .utility).async { [weak self] in
+                    guard let self else { return }
+                    let seconds = FrameEngine.outputLatencySeconds(ofDevice: self.renderer.audioOutputDeviceUniqueID)
+                    self.latencyLock.lock(); self.deviceLatency = seconds; self.latencyLock.unlock()
+                }
+            }
+            return deviceLatency
         }
 
         /// The transport re-pinned its sample axis to the source (`audioPTSTicks`'s 25 ms tolerance).

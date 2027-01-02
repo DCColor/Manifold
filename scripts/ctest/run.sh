@@ -5,9 +5,10 @@
 #                                  (docs/COLOR_MANAGEMENT_FINDINGS.md §6.10, Stage 3, decision 9)
 #   rtp_depacketizer_test          the RTP receiver and its RFC 6184 and RFC 7798 payload formats
 #                                  (docs/HEVC_WHEP_PLAN.md §4, Stage 1)
+#   opus_rtp_receiver_test         the same receiver with WHEP's audio packets (docs/BUGS.md, the lost Opus packet entry)
 #   zsh scripts/ctest/run.sh
 # Builds into a temporary directory with the same sources the app compiles, under AddressSanitizer
-# and UndefinedBehaviorSanitizer, warnings as errors. Fails if either harness does; both always run.
+# and UndefinedBehaviorSanitizer, warnings as errors. Fails if any harness does; all always run.
 set -eu
 REPO=${0:A:h:h:h}
 RTCP=$REPO/Packages/ManifoldCore/Sources/RTCPWire
@@ -39,9 +40,20 @@ rtp() {
     -o "$OUT/rtp_depacketizer_test" && "$OUT/rtp_depacketizer_test"
 }
 
+opus() {
+  clang $FLAGS -Dclock_gettime_nsec_np=ManifoldTestNow \
+    "$REPO/scripts/ctest/opus_rtp_receiver_test.c" \
+    "$REPO/App/WebRTC/OpusRTPReceiver.c" \
+    "$REPO/App/WebRTC/RTPReceiver.c" \
+    "$RTCP/RTCPWire.c" \
+    -o "$OUT/opus_rtp_receiver_test" && "$OUT/opus_rtp_receiver_test"
+}
+
 STATUS=0
 builder & A=$!
 rtp & B=$!
+opus & C=$!
 wait $A || STATUS=1
 wait $B || STATUS=1
+wait $C || STATUS=1
 exit $STATUS

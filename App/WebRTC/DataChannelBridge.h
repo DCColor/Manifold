@@ -229,7 +229,11 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 
 #pragma mark - Inbound audio (RTP → Opus packets)
 
-/// Fires once per received Opus packet, on libdatachannel's network thread, in arrival order.
+/// Whether the answer agreed to resend lost audio packets (`WHEPAudioAnswer`). SET THIS BEFORE -setRemoteAnswer:.
+@property (nonatomic) BOOL audioAcceptsNack;
+
+/// Fires once per Opus packet, in SEQUENCE order: packets behind a missing one wait for it, until the sound before it has nearly
+/// run out (`timeLeftForAudio`).
 ///
 /// `opus` is ONE Opus packet — the RTP payload with the header stripped and nothing else done to
 /// it. RFC 7587 puts exactly one Opus packet in each RTP payload with no fragmentation and no
@@ -237,18 +241,23 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 /// remainder IS the codec packet. `rtpTimestamp` is the raw 32-bit RTP timestamp at the Opus
 /// clock rate (48 kHz), still wrapped — the receiver unwraps it.
 ///
-/// `sequenceNumber` is carried so a consumer can see loss; this seam does not conceal it.
-/// `marker` is passed through unexamined.
+/// `lostBefore`: packets given up just before this one; the consumer hides them. `heldBack`: this one arrived earlier and waited
+/// behind a missing packet, so what it finds in the sound queue says nothing about the network.
 ///
-/// ⚠️ THE CALLBACK RUNS ON THE NETWORK THREAD and must not block: the Processor is serialized per
-/// PeerConnection, so time spent here delays every subsequent callback on this connection,
+/// ⚠️ THE CALLBACK RUNS ON THE NETWORK THREAD OR A TIMER QUEUE, WITH A LOCK HELD, and must not block or call the session: the
+/// Processor is serialized per PeerConnection, so time spent here delays every subsequent callback on this connection,
 /// VIDEO INCLUDED. Copy what you need and get off.
 ///
 /// SET THIS BEFORE -setRemoteAnswer:. Atomic, for the same reason `onVideoAccessUnit` is.
 @property (copy, nullable) void (^onAudioPacket)(NSData *opus,
                                                  uint32_t rtpTimestamp,
-                                                 uint16_t sequenceNumber,
-                                                 BOOL marker);
+                                                 NSUInteger lostBefore,
+                                                 BOOL heldBack);
+
+/// `timeLeftForFrame`'s counterpart for the sound: nanoseconds until whoever plays it first (the computer or SDI) needs the
+/// packet after the last one delivered. Zero or less ends the wait. Asked only while a packet is missing, with a lock held: it
+/// must not block, or call the session. Atomic.
+@property (copy, nullable) int64_t (^timeLeftForAudio)(void);
 
 /// Fires on EVERY RTCP Sender Report for this session's audio or video SSRC (selected by SSRC, not
 /// by position in the compound packet), with the stream's NTP/RTP pair and the two rebase origins
@@ -265,6 +274,19 @@ typedef NS_ENUM(int32_t, ManifoldWHEPVideoCodec) {
 /// absent), and a receiver should say "this stream carries no audio" rather than wait forever.
 /// Valid only after -setRemoteAnswer: returns YES.
 @property (nonatomic, readonly) BOOL audioNegotiated;
+
+/// What became of the packets that went missing. `missing` = `inTime` + `givenUp` + those still being waited for.
+typedef struct {
+    uint64_t gaps, missing;
+    uint64_t inTime;      ///< Came while their place was open, resent or only out of order, and were played.
+    uint64_t givenUp;     ///< Still missing when they had to play. Hidden by `WHEPAudioReceiver`.
+    uint64_t tooLate;     ///< Arrived after that, or twice. Dropped.
+    uint64_t asked;       ///< Sequence numbers requested, repeats included.
+    uint64_t malformed;
+    uint64_t waitUsMax;   ///< The longest wait that got its packet.
+} ManifoldWHEPAudioLoss;
+
+@property (nonatomic, readonly) ManifoldWHEPAudioLoss audioLoss;
 
 /// Human-readable audio counters — packets, bytes, loss, and whether any arrived at all.
 /// nil if the audio track was never negotiated.

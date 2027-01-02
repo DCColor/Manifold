@@ -28,6 +28,7 @@
 #import "H264Depacketizer.h"
 #import "HEVCDepacketizer.h"
 #import "RTCPNack.h"
+#import "OpusRTPReceiver.h"
 #import "RTCPWire.h"
 
 #import <os/lock.h>
@@ -96,6 +97,8 @@ static inline bool ManifoldWebRTCIsLiveVerbose(void) {
 // that -snapshotStats in particular has a visible prototype: it returns a struct by value.
 - (void)ingestRTP:(const uint8_t *)packet length:(size_t)length;
 - (void)ingestAudioRTP:(const uint8_t *)packet length:(size_t)length;
+- (void)deliverOpus:(const uint8_t *)opus length:(size_t)length timestamp:(uint32_t)timestamp lostBefore:(unsigned int)lostBefore;
+- (void)requestAudioSequences:(const uint16_t *)seqs count:(unsigned int)count ssrc:(uint32_t)ssrc;
 - (void)enqueueAccessUnit:(const ManifoldH264AccessUnit *)accessUnit;
 - (void)enqueueHEVCAccessUnit:(const ManifoldHEVCAccessUnit *)accessUnit;
 - (BOOL)admitAccessUnitWithTimestamp:(uint32_t)timestamp keyframe:(BOOL)keyframe;
@@ -285,6 +288,7 @@ static const char *const kManifoldWHEPAudioMSection =
     "a=mid:1\n"
     "a=recvonly\n"
     "a=rtpmap:111 opus/48000/2\n"
+    "a=rtcp-fb:111 nack\n"
     "a=fmtp:111 minptime=10;useinbandfec=1\n";
 
 // ── C callbacks. Called on libdatachannel's Processor threads. ───────────────────────
@@ -404,6 +408,25 @@ static int64_t ManifoldWHEPTimeLeft(uint32_t rtpTimestamp, void *context) {
     ManifoldWHEPSession *session = (__bridge ManifoldWHEPSession *)context;
     int64_t (^timeLeft)(uint32_t) = session.timeLeftForFrame;   // atomic property
     return timeLeft ? timeLeft(rtpTimestamp) : 0;
+}
+
+/// Inside ManifoldRTPReceiverSubmit or Service on the audio's receiver, `_audioLock` held. The three below.
+static void ManifoldWHEPOpusReady(const uint8_t *opus, size_t size, uint32_t rtpTimestamp, unsigned int lostBefore, void *context) {
+    ManifoldWHEPSession *session = (__bridge ManifoldWHEPSession *)context;
+    [session deliverOpus:opus length:size timestamp:rtpTimestamp lostBefore:lostBefore];
+}
+
+static void ManifoldWHEPAudioNackReady(const uint16_t *seqs, unsigned int count, uint32_t ssrc, void *context) {
+    ManifoldWHEPSession *session = (__bridge ManifoldWHEPSession *)context;
+    [session requestAudioSequences:seqs count:count ssrc:ssrc];
+}
+
+/// Only while a packet is missing. The timestamp is not needed: what matters is how much sound is left to play before the hole.
+static int64_t ManifoldWHEPAudioTimeLeft(uint32_t rtpTimestamp, void *context) {
+    (void)rtpTimestamp;
+    ManifoldWHEPSession *session = (__bridge ManifoldWHEPSession *)context;
+    int64_t (^timeLeft)(void) = session.timeLeftForAudio;   // atomic property
+    return timeLeft ? timeLeft() : 0;
 }
 
 /// The default loss policy, with the NACK control group if the environment asks for one (docs/TEST_HOOK_AUDIT.md §5.3).
@@ -768,9 +791,19 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     /// costs a wrong log line and nothing else, which is the same trade the video counters make.
     uint64_t _audioPackets, _audioBytes, _audioRTCP, _audioMalformed;
     uint64_t _previousAudioPackets;   ///< For the per-second rate in the stats tick.
-    uint32_t _audioLastSeq;
-    BOOL _audioHaveSeq;
-    uint64_t _audioSeqGaps;
+    // Under `_audioLock`: the audio track's thread and `_audioTimer`'s queue. Never taken with `_rtpLock`.
+    os_unfair_lock _audioLock;
+    ManifoldOpusRTPReceiver *_audioReceiver;
+    uint32_t _audioReceiverSSRC;
+    BOOL     _audioReceiverHasSource;
+    unsigned int _audioOtherSourceRun;
+    BOOL     _audioHeldBack;                // the packets being handed over waited behind a missing one
+    NSMutableArray<NSData *> *_audioRequests;
+    uint64_t _audioNacksSent, _audioNacksRefused;
+    ManifoldWHEPAudioLoss _audioLossBefore;   // earlier sources'
+    dispatch_source_t _audioTimer;          // one shot, set only while packets are held
+    uint64_t _audioTimerAtNs;               // when it will fire; 0 = not set
+    ManifoldWHEPAudioLoss _previousAudioLoss;  // the stats tick's
 
     /// Owned by the session, mutated ONLY under `_rtpLock`. The depacketizer itself is
     /// single-threaded by contract; the lock exists because the 1 Hz logger on main reads
@@ -1039,6 +1072,15 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     dispatch_source_set_timer(session->_holdTimer, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
     dispatch_resume(session->_holdTimer);
 
+    session->_audioLock     = OS_UNFAIR_LOCK_INIT;
+    session->_audioReceiver = ManifoldOpusRTPReceiverCreate(ManifoldWHEPOpusReady, (__bridge void *)session);
+    session->_audioTimer    = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT,
+        dispatch_queue_create("com.graviton.manifold.whep.audio-hold", dispatch_queue_attr_make_with_qos_class(
+            DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)));
+    dispatch_source_set_event_handler(session->_audioTimer, ^{ [weakSession serviceHeldAudio]; });
+    dispatch_source_set_timer(session->_audioTimer, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
+    dispatch_resume(session->_audioTimer);
+
     ManifoldH264DepacketizerSetTimeLeftHandler(session->_depacketizer, ManifoldWHEPTimeLeft, (__bridge void *)session);
     ManifoldH264DepacketizerSetAccessUnitHandler(session->_depacketizer,
                                                  ManifoldWHEPAccessUnitReady,
@@ -1142,7 +1184,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
 
     if (sdp.length == 0) { completion(nil, @"local description was empty"); return; }
 #if DEBUG
-    if (getenv("MANIFOLD_WHEP_DROP_PLAN")) sdp = ManifoldWHEPDropOffer(sdp);
+    if (ManifoldWHEPDropWanted()) sdp = ManifoldWHEPDropOffer(sdp);
 #endif
     completion(sdp, nil);
 }
@@ -1157,11 +1199,13 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
     // Before the answer is applied: media can arrive the instant DTLS completes.
     [self configureReceiversWithFormats:videoFormats];
+    os_unfair_lock_lock(&_audioLock);
+    if (_audioReceiver) [self configureAudioReceiverLocked];
+    os_unfair_lock_unlock(&_audioLock);
+    NSLog(@"[WHEP-AUDIO] lost packets: resend requests %@; one still missing when it has to play is hidden",
+          self.audioAcceptsNack ? @"ON (the server agreed)" : @"off (the server did NOT agree to `nack` for audio)");
 #if DEBUG
-    const char *dropPlan = getenv("MANIFOLD_WHEP_DROP_PLAN");
-    if (dropPlan && !_dropRelay) {
-        _dropRelay = ManifoldWHEPDropStart(dropPlan, &answerSDP, _codecOfPayloadType);
-    }
+    if (ManifoldWHEPDropWanted() && !_dropRelay) _dropRelay = ManifoldWHEPDropStart(&answerSDP, _codecOfPayloadType);
 #endif
     int rc = rtcSetRemoteDescription(_pc, answerSDP.UTF8String, "answer");
     if (rc < 0) {
@@ -1365,7 +1409,7 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     // hand off; no logging beyond the two one-shots below, and nothing that can block.
     if (_nackSendGivenUp || _videoTrack <= 0 || count == 0) return;
 #if DEBUG
-    if (_dropRelay) ManifoldWHEPDropNoteAsked(_dropRelay, seqs, count);
+    if (_dropRelay) ManifoldWHEPDropNoteAsked(_dropRelay, ManifoldWHEPDropVideo, seqs, count);
 #endif
 
     uint8_t packet[MANIFOLD_RTCP_NACK_MAX_BYTES];
@@ -1845,12 +1889,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
 }
 
-/// RFC 3550 header parse + RFC 7587 payload hand-off. Network thread; no hop, no logging.
-///
-/// Deliberately NOT a C depacketizer next to H264Depacketizer.c: there is nothing to depacketize.
-/// RFC 7587 §4.2 puts exactly one Opus packet in each RTP payload — no fragmentation, no
-/// aggregation, no payload descriptor — so the whole job is "skip the header". A file mirroring
-/// the H.264 one would be a header parser wearing a depacketizer's name.
+/// The audio track's thread; no hop, no logging. Sender Reports are taken here; media goes through OpusRTPReceiver, which
+/// hands the packets back in order (-deliverOpus:…).
 - (void)ingestAudioRTP:(const uint8_t *)packet length:(size_t)length {
     if (length < 12) { _audioMalformed++; return; }
 
@@ -1892,49 +1932,66 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         return;
     }
 
-    const BOOL marker = (packet[1] & 0x80) != 0;
-    const uint16_t seq = (uint16_t)((packet[2] << 8) | packet[3]);
-    const uint32_t timestamp = ((uint32_t)packet[4] << 24) | ((uint32_t)packet[5] << 16)
-                             | ((uint32_t)packet[6] << 8)  | (uint32_t)packet[7];
+    const uint32_t ssrc = ((uint32_t)packet[8] << 24) | ((uint32_t)packet[9] << 16)
+                        | ((uint32_t)packet[10] << 8) | (uint32_t)packet[11];
     if (!_audioHaveSSRC) {
         // First SSRC wins, as for video. It is the key the audio SRs are matched against.
-        _audioSSRC = ((uint32_t)packet[8] << 24) | ((uint32_t)packet[9] << 16)
-                   | ((uint32_t)packet[10] << 8) | (uint32_t)packet[11];
+        _audioSSRC = ssrc;
         _audioHaveSSRC = YES;
     }
 
-    // Header length: fixed 12 + 4 per CSRC + the extension block when X is set.
-    const uint8_t csrcCount = packet[0] & 0x0F;
-    size_t headerLength = 12 + (size_t)csrcCount * 4;
-    if (length < headerLength) { _audioMalformed++; return; }
-    if ((packet[0] & 0x10) != 0) {                       // X — one extension header follows
-        if (length < headerLength + 4) { _audioMalformed++; return; }
-        const uint16_t words = (uint16_t)((packet[headerLength + 2] << 8) | packet[headerLength + 3]);
-        headerLength += 4 + (size_t)words * 4;
-        if (length < headerLength) { _audioMalformed++; return; }
+    // Order, loss, requests and the wait for a repair are RTPReceiver's, as for video (OpusRTPReceiver.h).
+    NSMutableArray<NSData *> *requests = nil;
+    os_unfair_lock_lock(&_audioLock);
+    if (_audioReceiver) {
+        // The receiver keeps to one source and one payload type. The sound has always followed a sender that changes either: two
+        // packets in a row from a new source (RFC 3550 §6.2.1's probation, shortened) start a new receiver.
+        if (!_audioReceiverHasSource) { _audioReceiverSSRC = ssrc; _audioReceiverHasSource = YES; }
+        if (ssrc == _audioReceiverSSRC) {
+            _audioOtherSourceRun = 0;
+        } else if (++_audioOtherSourceRun >= 2) {
+            [self restartAudioReceiverForSSRC:ssrc];
+        }
+        ManifoldRTPReceiver *core = ManifoldOpusRTPReceiverCore(_audioReceiver);
+        ManifoldRTPReceiverSetPayloadType(core, payloadType);
+        _audioHeldBack = ManifoldRTPReceiverServiceDelayNs(core) != 0;
+        ManifoldRTPReceiverSubmit(core, packet, length);
+        _audioHeldBack = NO;
+        requests = [self finishAudioPassLocked];
     }
+    os_unfair_lock_unlock(&_audioLock);
+    [self sendAudioRequests:requests];
+}
 
-    // Padding: when P is set the LAST byte gives the pad length, which is part of the payload
-    // span and must come off the end. Getting this wrong feeds the decoder trailing garbage.
-    size_t end = length;
-    if ((packet[0] & 0x20) != 0) {
-        const uint8_t pad = packet[length - 1];
-        if (pad == 0 || (size_t)pad > length - headerLength) { _audioMalformed++; return; }
-        end -= pad;
-    }
-    if (end <= headerLength) { _audioMalformed++; return; }   // header-only: no Opus packet
+/// `_audioLock` held: a new source, so nothing held for the old one is coming. Its counts are kept.
+- (void)restartAudioReceiverForSSRC:(uint32_t)ssrc {
+    ManifoldRTPReceiverFlush(ManifoldOpusRTPReceiverCore(_audioReceiver));
+    _audioLossBefore = [self audioLossLocked];
+    ManifoldOpusRTPReceiver *fresh = ManifoldOpusRTPReceiverCreate(ManifoldWHEPOpusReady, (__bridge void *)self);
+    if (!fresh) return;
+    ManifoldOpusRTPReceiverDestroy(_audioReceiver);
+    _audioReceiver       = fresh;
+    _audioReceiverSSRC   = ssrc;
+    _audioOtherSourceRun = 0;
+    [self configureAudioReceiverLocked];
+}
 
-    // Loss is COUNTED, not concealed. Opus has in-band FEC and the decoder can be told to
-    // conceal, but a receiver that silently papers over gaps cannot report feed quality — and on
-    // a monitoring tool that report is the point. See ManifoldWHEPAudioMessage.
-    if (_audioHaveSeq) {
-        const uint16_t expected = (uint16_t)(_audioLastSeq + 1);
-        if (seq != expected) _audioSeqGaps++;
-    }
-    _audioLastSeq = seq; _audioHaveSeq = YES;
-    _audioPackets++; _audioBytes += (end - headerLength);
+/// `_audioLock` held. How long a missing packet can be waited for is decided by when it has to play (`timeLeftForAudio`).
+- (void)configureAudioReceiverLocked {
+    ManifoldRTPReceiver *core = ManifoldOpusRTPReceiverCore(_audioReceiver);
+    ManifoldRTPLossPolicy policy = ManifoldRTPDefaultLossPolicy();
+    // A server that does not resend can still deliver out of order, but nothing else is coming: 100 ms, not the whole queue.
+    if (!self.audioAcceptsNack) policy.recoveryWindowMs = 100;
+    ManifoldRTPReceiverSetLossPolicy(core, &policy);
+    ManifoldRTPReceiverSetNackRequestHandler(core, self.audioAcceptsNack ? ManifoldWHEPAudioNackReady : NULL,
+                                             (__bridge void *)self);
+    ManifoldRTPReceiverSetTimeLeftHandler(core, ManifoldWHEPAudioTimeLeft, (__bridge void *)self);
+}
 
-    void (^sink)(NSData *, uint32_t, uint16_t, BOOL) = self.onAudioPacket;   // atomic read
+/// Inside Submit or Service, `_audioLock` held: one packet in its turn.
+- (void)deliverOpus:(const uint8_t *)opus length:(size_t)length timestamp:(uint32_t)timestamp lostBefore:(unsigned int)lostBefore {
+    _audioPackets++; _audioBytes += length;
+    void (^sink)(NSData *, uint32_t, NSUInteger, BOOL) = self.onAudioPacket;   // atomic read
     if (!sink) return;
 #if MANIFOLD_WHEP_SR_PROBE
     // T_a0 — captured HERE, past the `!sink` guard, because this is the first packet the
@@ -1946,18 +2003,103 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         os_unfair_lock_unlock(&_srLock);
     }
 #endif
-    sink([NSData dataWithBytes:packet + headerLength length:end - headerLength],
-         timestamp, seq, marker);
+    sink([NSData dataWithBytes:opus length:length], timestamp, lostBefore, _audioHeldBack);
+}
+
+/// Inside Submit or Service, `_audioLock` held. Kept, and sent once the lock is released (-sendAudioRequests:).
+- (void)requestAudioSequences:(const uint16_t *)seqs count:(unsigned int)count ssrc:(uint32_t)ssrc {
+#if DEBUG
+    if (_dropRelay) ManifoldWHEPDropNoteAsked(_dropRelay, ManifoldWHEPDropAudio, seqs, count);
+#endif
+    uint8_t packet[MANIFOLD_RTCP_NACK_MAX_BYTES];
+    const size_t size = ManifoldRTCPBuildNack(packet, sizeof(packet), ssrc, seqs, count);
+    if (size == 0) return;
+    if (!_audioRequests) _audioRequests = [NSMutableArray array];
+    [_audioRequests addObject:[NSData dataWithBytes:packet length:size]];
+}
+
+/// `_audioLock` held, after Submit or Service: the requests it made, with the timer set for what is still held.
+- (nullable NSMutableArray<NSData *> *)finishAudioPassLocked {
+    const uint64_t delay = ManifoldRTPReceiverServiceDelayNs(ManifoldOpusRTPReceiverCore(_audioReceiver));
+    if (delay != 0) {
+        const uint64_t at = ManifoldWHEPNowNs() + delay;
+        if (_audioTimerAtNs == 0 || at < _audioTimerAtNs) {
+            _audioTimerAtNs = at;
+            dispatch_source_set_timer(_audioTimer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)delay), DISPATCH_TIME_FOREVER, 0);
+        }
+    }
+    NSMutableArray<NSData *> *requests = _audioRequests;
+    _audioRequests = nil;
+    return requests;
+}
+
+/// The audio timer's queue: a wait that is over, or a request that is due, with no packet to bring it about.
+- (void)serviceHeldAudio {
+    os_unfair_lock_lock(&_audioLock);
+    _audioTimerAtNs = 0;
+    NSMutableArray<NSData *> *requests = nil;
+    if (_audioReceiver) {
+        _audioHeldBack = YES;
+        ManifoldRTPReceiverService(ManifoldOpusRTPReceiverCore(_audioReceiver));
+        _audioHeldBack = NO;
+        requests = [self finishAudioPassLocked];
+    }
+    os_unfair_lock_unlock(&_audioLock);
+    [self sendAudioRequests:requests];
+}
+
+/// No lock held. libdatachannel lets RTCP out on a receive-only track, as it does the video's.
+- (void)sendAudioRequests:(nullable NSArray<NSData *> *)requests {
+    const int track = _audioTrack;
+    if (track <= 0 || requests.count == 0) return;
+    uint64_t sent = 0;
+    for (NSData *request in requests) {
+        if (rtcSendMessage(track, (const char *)request.bytes, (int)request.length) >= 0) sent++;
+    }
+    os_unfair_lock_lock(&_audioLock);
+    _audioNacksSent    += sent;
+    _audioNacksRefused += requests.count - sent;
+    os_unfair_lock_unlock(&_audioLock);
 }
 
 - (BOOL)audioNegotiated { return _audioNegotiated; }
 
+/// `_audioLock` held.
+- (ManifoldWHEPAudioLoss)audioLossLocked {
+    ManifoldWHEPAudioLoss loss = _audioLossBefore;
+    if (!_audioReceiver) return loss;
+    ManifoldRTPReceiverStats stats;
+    ManifoldRTPReceiverCopyStats(ManifoldOpusRTPReceiverCore(_audioReceiver), &stats);
+    loss.gaps      += stats.seqGaps;
+    loss.missing   += stats.packetsLost;
+    loss.inTime    += stats.packetsRepairedInTime;
+    loss.givenUp   += ManifoldOpusRTPReceiverGivenUp(_audioReceiver);
+    loss.tooLate   += stats.packetsTooLateToPlace;
+    loss.asked     += stats.nackSeqsRequested;
+    loss.malformed += stats.packetsMalformed;
+    loss.waitUsMax  = MAX(loss.waitUsMax, stats.holdFilledUsMax);
+    return loss;
+}
+
+- (ManifoldWHEPAudioLoss)audioLoss {
+    os_unfair_lock_lock(&_audioLock);
+    const ManifoldWHEPAudioLoss loss = [self audioLossLocked];
+    os_unfair_lock_unlock(&_audioLock);
+    return loss;
+}
+
 - (nullable NSString *)audioStatsSummary {
-    if (_audioTrack <= 0) return nil;
-    if (!_audioNegotiated) return @"audio: m-section not accepted by the server — stream carries no audio";
+    if (!_audioNegotiated) return _audioTrack > 0 ? @"audio: m-section not accepted by the server — stream carries no audio" : nil;
+    const ManifoldWHEPAudioLoss loss = [self audioLoss];
     return [NSString stringWithFormat:
-            @"audio: %llu packet(s), %llu byte(s), %llu seq gap(s), %llu RTCP, %llu malformed",
-            _audioPackets, _audioBytes, _audioSeqGaps, _audioRTCP, _audioMalformed];
+            @"audio: %llu packet(s), %llu byte(s), %llu seq gap(s), %llu RTCP, %llu malformed · %llu missing = %llu came in time "
+            @"(longest wait %.0f ms) + %llu given up + %lld pending · %llu too late or twice, dropped · resend requests %@, "
+            @"%llu sent for %llu packet(s), %llu refused",
+            _audioPackets, _audioBytes, loss.gaps, _audioRTCP, _audioMalformed + loss.malformed,
+            loss.missing, loss.inTime, (double)loss.waitUsMax / 1000.0, loss.givenUp,
+            (long long)(loss.missing - loss.inTime - loss.givenUp), loss.tooLate,
+            self.audioAcceptsNack ? @"on" : @"OFF (the server did not agree to them)",
+            _audioNacksSent, loss.asked, _audioNacksRefused];
 }
 
 /// Network thread, `_rtpLock` held, called from inside the depacketizer. Everything here is
@@ -2101,6 +2243,16 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
         _audioQuietTicks = audioDelta == 0 ? _audioQuietTicks + 1 : 0;
         if (ManifoldWebRTCIsLiveVerbose() || (_audioQuietTicks > 0 && _audioQuietTicks % 5 == 0)) {
             NSLog(@"[WHEP-AUDIO] rtp — %llu pkt/s · %@", audioDelta, [self audioStatsSummary]);
+        }
+        // In every build, and only when a packet went missing: what became of each one.
+        const ManifoldWHEPAudioLoss loss = [self audioLoss], was = _previousAudioLoss;
+        if (loss.missing != was.missing || loss.inTime != was.inTime || loss.givenUp != was.givenUp || loss.tooLate != was.tooLate) {
+            NSLog(@"[WHEP-AUDIO] loss — %+lld missing, %+lld came in time, %+lld given up, %+lld too late · session: %llu missing, "
+                  @"%llu in time, %llu given up, %llu too late",
+                  (long long)(loss.missing - was.missing), (long long)(loss.inTime - was.inTime),
+                  (long long)(loss.givenUp - was.givenUp), (long long)(loss.tooLate - was.tooLate),
+                  loss.missing, loss.inTime, loss.givenUp, loss.tooLate);
+            _previousAudioLoss = loss;
         }
     }
 
@@ -2561,7 +2713,17 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     self.onAudioPacket = nil;   // same reason: the network thread must not reach a torn-down sink
     self.onSenderReport = nil;
     self.timeLeftForFrame = nil;
+    self.timeLeftForAudio = nil;
     if (_holdTimer) dispatch_source_cancel(_holdTimer);   // one already running finds NULL below
+    if (_audioTimer) dispatch_source_cancel(_audioTimer);
+
+    // As for the video receiver just below: a callback already running finishes first, or finds NULL.
+    os_unfair_lock_lock(&_audioLock);
+    ManifoldOpusRTPReceiver *audioReceiver = _audioReceiver;
+    _audioLossBefore = [self audioLossLocked];
+    _audioReceiver = NULL;
+    os_unfair_lock_unlock(&_audioLock);
+    ManifoldOpusRTPReceiverDestroy(audioReceiver);
 
     // A message callback may be running RIGHT NOW on the track thread, already past the
     // unregister above. Detach the depacketizer under the lock so that callback either
@@ -2619,6 +2781,8 @@ static void ManifoldWHEPLogSRRaw(BOOL isAudio, const ManifoldRTCPSenderReport *s
     }
     if (_statsTimer) dispatch_source_cancel(_statsTimer);
     if (_holdTimer) dispatch_source_cancel(_holdTimer);
+    if (_audioTimer) dispatch_source_cancel(_audioTimer);
+    ManifoldOpusRTPReceiverDestroy(_audioReceiver);
     if (_depacketizer) ManifoldH264DepacketizerDestroy(_depacketizer);
     if (_hevcDepacketizer) ManifoldHEVCDepacketizerDestroy(_hevcDepacketizer);
 }
